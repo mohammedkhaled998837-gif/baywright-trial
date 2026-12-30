@@ -58,6 +58,9 @@ def transfer(
     target = locations.require_by_code(tx, target_code)
     if source.id == target.id:
         raise ConflictError("a transfer needs two different locations", code=source_code)
+    lot_id = stock.source_lot(
+        tx, item_id=item_id, location_id=source.id, lot_id=lot_id, owner_id=owner_id
+    )
     owner_id = stock.source_owner(
         tx, item_id=item_id, lot_id=lot_id, location_id=source.id, owner_id=owner_id
     )

@@ -46,7 +46,7 @@ def test_a_real_reason_still_writes_off(invoke: Invoke) -> None:
     assert "wrote off 2 MILK-1" in result.stdout
     assert "crate dropped" in result.stdout
     on_hand = json.loads(invoke("--json", "stock", "on-hand", "--item", "MILK-1").stdout)
-    assert "-2" in [row["quantity"] for row in on_hand["stock"]]
+    assert [row["quantity"] for row in on_hand["stock"]] == ["8"]
 
 
 def test_the_money_write_off_keeps_its_own_refusal(invoke: Invoke) -> None:

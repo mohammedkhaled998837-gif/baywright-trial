@@ -99,5 +99,5 @@ jobs:
       - name: smoke test the image
         run: |
           docker run --rm baywright:ci --version
-          docker run --rm -v "$PWD/var:/data" baywright:ci init
-          docker run --rm -v "$PWD/var:/data" baywright:ci health
+          docker run --rm -v baywright-smoke:/data baywright:ci init
+          docker run --rm -v baywright-smoke:/data baywright:ci health

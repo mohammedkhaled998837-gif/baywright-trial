@@ -124,6 +124,27 @@ def _to_move(row: sqlite3.Row) -> StockMove:
     )
 
 
+def source_lot(
+    tx: Transaction,
+    *,
+    item_id: str,
+    location_id: str,
+    lot_id: str | None = None,
+    owner_id: str | None = None,
+) -> str | None:
+    """An omitted lot is safe only when the place holds a single lot of the item."""
+    if lot_id is not None:
+        return lot_id
+    rows = tx.query_all(
+        "SELECT DISTINCT lot_id FROM stock_on_hand WHERE item_id = ? AND location_id = ? "
+        "AND quantity_milli > 0 AND (? IS NULL OR owner_id = ?)",
+        (item_id, location_id, owner_id, owner_id),
+    )
+    if len(rows) > 1:
+        raise ConflictError("this place holds more than one lot", hint="specify --lot")
+    return support.text_or_none(rows[0]["lot_id"]) if rows else None
+
+
 def source_owner(
     tx: Transaction,
     *,

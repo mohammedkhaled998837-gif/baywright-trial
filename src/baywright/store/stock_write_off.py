@@ -60,6 +60,9 @@ def write_off(
         )
     if quantity.milli <= 0:
         raise ConflictError("a write-off removes a positive quantity", quantity=quantity.format())
+    lot_id = stock.source_lot(
+        tx, item_id=item_id, location_id=place.id, lot_id=lot_id, owner_id=owner_id
+    )
     owner_id = stock.source_owner(
         tx, item_id=item_id, lot_id=lot_id, location_id=place.id, owner_id=owner_id
     )

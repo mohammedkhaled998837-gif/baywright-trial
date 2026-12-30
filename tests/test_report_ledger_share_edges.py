@@ -53,9 +53,6 @@ def test_an_empty_ledger_has_no_negative_item(monkeypatch) -> None:
 def test_an_empty_ledger_has_no_still_item(monkeypatch) -> None:
     monkeypatch.setattr(still_items.stock, "by_location", lambda *_a, **_k: {})
     monkeypatch.setattr(still_items.items, "skus_by_id", lambda *_a, **_k: {})
-    monkeypatch.setattr(
-        still_items, "support", SimpleNamespace(check_page_size=lambda limit: limit)
-    )
     assert still_items.never_moved(SimpleNamespace(query_all=lambda *_a, **_k: [])) == []
 
 

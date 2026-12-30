@@ -18,7 +18,7 @@ wheels = [
 
 [[package]]
 name = "baywright"
-version = "0.16.0"
+version = "0.103.0"
 source = { editable = "." }
 dependencies = [
     { name = "click" },
