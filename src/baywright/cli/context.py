@@ -1,0 +1,96 @@
+"""The object a command receives: configuration, clock, identifiers, database."""
+
+from __future__ import annotations
+
+import getpass
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Final, TypeVar
+
+from baywright.clock import Clock, SystemClock
+from baywright.config import Config
+from baywright.db.connection import Database
+from baywright.errors import StorageError
+from baywright.ids import IdFactory, UlidFactory
+
+FALLBACK_ACTOR: Final[str] = "operator"
+
+Result = TypeVar("Result")
+
+
+def resolve_actor(explicit: str | None, config: Config) -> str:
+    """Decide which actor name is recorded on a mutation.
+
+    The order is the flag, then the configured default, then the operating system
+    account that ran the command. The actor is attribution, not authentication:
+    it says who to ask, and SECURITY.md states plainly that it proves nothing.
+    """
+    for candidate in (explicit, config.actor):
+        if candidate is not None and candidate.strip():
+            return candidate.strip()
+    try:
+        account = getpass.getuser().strip()
+    except (KeyError, OSError):  # pragma: no cover - depends on the host account
+        account = ""
+    return account or FALLBACK_ACTOR
+
+
+@dataclass(slots=True)
+class AppContext:
+    """Everything a command needs, built once per invocation."""
+
+    config: Config
+    json_output: bool = False
+    force: bool = False
+    actor: str | None = None
+    clock: Clock = field(default_factory=SystemClock)
+    ids: IdFactory = field(default_factory=UlidFactory)
+    _database: Database | None = field(default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        if isinstance(self.ids, UlidFactory) and not isinstance(self.clock, SystemClock):
+            self.ids = UlidFactory(clock=self.clock)
+
+    @property
+    def effective_actor(self) -> str:
+        return resolve_actor(self.actor, self.config)
+
+    def database(self, *, create: bool = False) -> Database:
+        """Open the database once per invocation and keep it open."""
+        if self._database is None:
+            self._database = Database.open(self.config.database_path, create=create)
+        return self._database
+
+    def require_database(self) -> Database:
+        """Open the database, or explain that the warehouse has not been set up."""
+        try:
+            return self.database()
+        except StorageError as error:
+            raise StorageError(
+                "warehouse database is not initialised",
+                path=str(self.config.database_path),
+                hint="run 'bay init' first",
+            ) from error
+
+    def close(self) -> None:
+        if self._database is not None:
+            self._database.close()
+            self._database = None
+
+    def read(self, operation: Callable[..., Result], /, **arguments: object) -> Result:
+        """Run one store read against the open database and return its result."""
+        return operation(self.require_database().read(), **arguments)
+
+    def write(self, operation: Callable[..., Result], /, **arguments: object) -> Result:
+        """Run one store call inside a write transaction and return its result.
+
+        Every store takes the same identity arguments - the identifier factory,
+        the clock and the actor - so a command that creates or changes a record
+        states only what is specific to it. The transaction is opened here, which
+        is why a command cannot forget to commit or leave one open on an error.
+        """
+        database = self.require_database()
+        with database.transaction() as tx:
+            return operation(
+                tx, ids=self.ids, clock=self.clock, actor=self.effective_actor, **arguments
+            )

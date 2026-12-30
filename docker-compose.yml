@@ -1,0 +1,22 @@
+# A trial run of Baywright without installing Python: the image from the
+# Dockerfile, with the warehouse database on a named volume so it survives
+# `docker compose run --rm`.
+#
+#   docker compose run --rm bay init
+#   docker compose run --rm bay item add --sku MILK-1 --name "Milk 1L"
+#   docker compose run --rm bay health
+#
+# For anything longer than a trial, install the package and run `bay` directly:
+# a CLI in a container cannot see the host's paths, and every `run` starts a new
+# process against the same volume.
+services:
+  bay:
+    build: .
+    image: baywright:local
+    volumes:
+      - bay-data:/data
+    environment:
+      BAY_ACTOR: operator
+
+volumes:
+  bay-data:

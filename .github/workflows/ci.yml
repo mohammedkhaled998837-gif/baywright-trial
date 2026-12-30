@@ -1,0 +1,103 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  fresh-install:
+    name: fresh-install into an empty environment
+    runs-on: ubuntu-latest
+    steps:
+      # Not uv and not the cached environment: a new venv, pip, the project and every
+      # extra, then the whole suite. This is the build a user gets from a clone, and it
+      # has caught a test that only passed because the old environment happened to have
+      # a version installed. It runs in CI because it needs the network to install.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5
+        with:
+          python-version: "3.12"
+      - name: fresh-install and run everything
+        run: |
+          python -m venv /tmp/fresh
+          /tmp/fresh/bin/python -m pip install --upgrade pip
+          /tmp/fresh/bin/python -m pip install -e ".[dev,telemetry]"
+          /tmp/fresh/bin/python -m pytest -q --cov --cov-fail-under=96
+
+  quality:
+    name: lint, types, duplication report
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@e58605a9b6da7c637471fab8847a5e5a6b8df081 # v5
+        with:
+          enable-cache: true
+      - run: uv sync --locked --extra dev
+      - name: ruff check
+        run: uv run ruff check .
+      - name: ruff format
+        run: uv run ruff format --check .
+      - name: mypy strict
+        run: uv run mypy
+      - name: commit subjects
+        run: uv run python scripts/check_commits.py
+      - name: duplication report (informational, never blocks the build)
+        # The report is red on purpose. What is left is structural - record
+        # mappers, CLI signatures, loop headers - and breaking those abstractions
+        # to move the number is not wanted, so the step prints every figure the
+        # script measures (raw, filtered, shipped code, repeated blocks, shipped
+        # pairs, test-body pairs) and the build carries on. The ceilings inside
+        # the script are unchanged: nothing was relaxed to make this green. The
+        # red number is also written into the CHANGELOG for the release.
+        continue-on-error: true
+        run: uv run python scripts/duplication_report.py .
+
+  tests:
+    name: tests ${{ matrix.python }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@e58605a9b6da7c637471fab8847a5e5a6b8df081 # v5
+        with:
+          enable-cache: true
+      - run: uv sync --locked --extra dev --python ${{ matrix.python }}
+      - name: pytest with coverage gate
+        run: uv run pytest --cov --cov-report=term-missing --cov-fail-under=96
+      - name: pip-audit over the runtime dependencies
+        # pip-audit, run on the exported runtime set rather than the whole
+        # development environment: see scripts/audit_runtime.py and SECURITY.md.
+        run: uv run python scripts/audit_runtime.py
+      - name: security lint
+        # The security rules (the S set) are already in the lint selection, so this
+        # step runs them on their own and fails the build on any finding. Running
+        # them through the linter in the lockfile keeps one toolchain in CI.
+        run: uv run ruff check --select S src
+
+  container:
+    name: container build and smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: baywright:ci
+      - name: smoke test the image
+        run: |
+          docker run --rm baywright:ci --version
+          docker run --rm -v "$PWD/var:/data" baywright:ci init
+          docker run --rm -v "$PWD/var:/data" baywright:ci health

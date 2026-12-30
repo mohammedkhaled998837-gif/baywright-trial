@@ -1,0 +1,199 @@
+"""Credit notes against an invoice: what was taken back, and why.
+
+A payment answers an invoice with money; a credit answers it by taking a charge
+back - a rate that was wrong, a service that was not delivered, a goodwill
+adjustment. The invoice itself is still issued once and never edited, so a credit is
+its own dated row beside it, with the reason attached: "why is this invoice smaller
+than the charges" is the question a credit note exists to answer, and a row without a
+reason answers nothing.
+
+Two rules are refused here rather than stored and reconciled later, the same two a
+payment has: a credit of nothing is not a credit, and a credit may not take off more
+than the invoice still owes. The second is checked against the same balance a payment
+is checked against, so the two cannot disagree about what is open.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Final
+
+from baywright.clock import Clock, day_of, from_text
+from baywright.db.connection import Transaction
+from baywright.errors import ConflictError
+from baywright.ids import IdFactory
+from baywright.money import Money
+from baywright.store import balance, invoicing, payments, support, warehouse
+
+CREDIT_PREFIX: Final[str] = "ivc"
+# One page of invoices is what a credit walks; a bigger book wants a window.
+MAX_INVOICES: Final[int] = 500
+
+
+@dataclass(frozen=True, slots=True)
+class Credit:
+    """One amount taken off one invoice, with the reason it was taken off."""
+
+    id: str
+    invoice_id: str
+    invoice_number: str
+    amount: Money
+    currency: str
+    reason: str
+    credited_at: datetime
+
+
+def _to_credit(row: sqlite3.Row) -> Credit:
+    return Credit(
+        id=str(row["id"]),
+        invoice_id=str(row["invoice_id"]),
+        invoice_number=str(row["number"]),
+        amount=Money(int(row["amount_cents"])),
+        currency=str(row["currency"]),
+        reason=str(row["reason"]),
+        credited_at=from_text(str(row["credited_at"])),
+    )
+
+
+def record_credit(
+    tx: Transaction,
+    *,
+    ids: IdFactory,
+    clock: Clock,
+    actor: str,
+    number: str,
+    amount: Money,
+    reason: str,
+    on: date | None = None,
+) -> Credit:
+    """Take an amount off an invoice, refusing more than is still open."""
+    invoice = invoicing.require_live(tx, number, purpose="nothing can be credited against it")
+    if amount.cents <= 0:
+        raise ConflictError(
+            "a credit note has to be more than nothing",
+            number=number,
+            amount=amount.format(),
+        )
+    if not reason.strip():
+        raise ConflictError(
+            "a credit note needs a reason: it is the answer to why the bill is smaller",
+            number=number,
+        )
+    offset = warehouse.offset_hours(tx)
+    if on is not None and on < day_of(from_text(invoice.issued_at), offset_hours=offset):
+        raise ConflictError(
+            "a credit note cannot be dated before the invoice was issued",
+            number=number,
+            issued_on=day_of(from_text(invoice.issued_at), offset_hours=offset).isoformat(),
+        )
+    outstanding = balance.outstanding_of(tx, invoice.id)
+    if amount.cents > outstanding.cents:
+        raise ConflictError(
+            f"that is more than this invoice still owes: {outstanding.format()} is open",
+            number=number,
+            amount=amount.format(),
+            outstanding=outstanding.format(),
+            hint="credit the open balance, or correct the charges behind the invoice",
+        )
+    credit_id = support.audited_insert(
+        tx,
+        ids=ids,
+        clock=clock,
+        actor=actor,
+        table="invoice_credit",
+        prefix=CREDIT_PREFIX,
+        values={
+            "invoice_id": invoice.id,
+            "amount_cents": amount.cents,
+            "currency": invoice.currency,
+            "reason": reason.strip(),
+            "credited_at": support.stamp_on(clock, on, field="credited-on"),
+        },
+        detail={
+            "number": number,
+            "amount": amount.format(),
+            "reason": reason.strip(),
+            "outstanding_after": Money(outstanding.cents - amount.cents).format(),
+        },
+    )
+    row = tx.query_one(
+        "SELECT credit.*, invoice.number AS number FROM invoice_credit credit "
+        "JOIN invoice ON invoice.id = credit.invoice_id WHERE credit.id = ?",
+        (credit_id,),
+    )
+    if row is None:  # pragma: no cover - the row was just written
+        raise ConflictError("the credit note could not be read back", number=number)
+    return _to_credit(row)
+
+
+def credit_notes(tx: Transaction, *, number: str | None = None, limit: int = 100) -> list[Credit]:
+    """Credit notes newest first, optionally for one invoice."""
+    support.check_page_size(limit)
+    rows = tx.query_all(
+        "SELECT credit.*, invoice.number AS number FROM invoice_credit credit "
+        "JOIN invoice ON invoice.id = credit.invoice_id "
+        "WHERE (? IS NULL OR invoice.number = ?) "
+        "ORDER BY credit.credited_at DESC, credit.id LIMIT ?",
+        (number, number, limit),
+    )
+    return [_to_credit(row) for row in rows]
+
+
+def apply_credit(
+    tx: Transaction,
+    *,
+    ids: IdFactory,
+    clock: Clock,
+    actor: str,
+    customer: str,
+    amount: Money,
+    reason: str,
+    on: date | None = None,
+) -> list[Credit]:
+    """Take one credit note off a customer's open bills, oldest first.
+
+    A credit is money owed back, and where it lands is the same question a payment asks, so
+    it walks the same list: the customer's open bills, oldest first, each taking as much as
+    it can. A disputed bill is skipped by that list, because a credit against a charge
+    somebody is arguing about decides the argument before it is had.
+
+    Whatever is left when the bills run out is refused rather than quietly dropped: a credit
+    bigger than the open balance is either a mistake or a refund, and a refund is a payment
+    out, which is a different command with a different record.
+    """
+    if amount.cents <= 0:
+        raise ConflictError("a credit has to be more than nothing", cents=amount.cents)
+    open_bills = payments.open_invoices_of(tx, customer=customer, limit=MAX_INVOICES)
+    if not open_bills:
+        raise ConflictError("this customer owes nothing to take a credit off", customer=customer)
+    written: list[Credit] = []
+    left = amount.cents
+    for invoice in open_bills:
+        if left <= 0:
+            break
+        owed = balance.outstanding_of(tx, invoice.id).cents
+        take = min(owed, left)
+        if take <= 0:
+            continue
+        written.append(
+            record_credit(
+                tx,
+                ids=ids,
+                clock=clock,
+                actor=actor,
+                number=invoice.number,
+                amount=Money(take),
+                reason=reason,
+                on=on,
+            )
+        )
+        left -= take
+    if left > 0:
+        raise ConflictError(
+            "the credit is bigger than the open balance",
+            customer=customer,
+            left=Money(left).format(),
+        )
+    return written

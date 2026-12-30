@@ -1,0 +1,17 @@
+"""A payment cannot be dated before the bill on the warehouse calendar."""
+
+from __future__ import annotations
+
+from tests.conftest import Invoke
+from tests.test_cli_report_calls import an_invoice
+
+
+def test_the_utc_day_of_issue_is_in_the_past_in_the_warehouse(invoke: Invoke, database) -> None:
+    """22:30 UTC is already the next day three hours ahead, so that UTC day is before the bill."""
+    total = an_invoice(invoke)
+    with database.transaction() as tx:
+        tx.execute("UPDATE invoice SET issued_at = '2026-03-01T22:30:00.000000+00:00'")
+        tx.execute("UPDATE warehouse SET timezone_offset_hours = 3")
+    refused = invoke("invoice", "pay", "INV-1", "--amount", total, "--paid-on", "2026-03-01")
+    assert refused.exit_code != 0
+    assert "before the invoice was issued" in refused.stderr

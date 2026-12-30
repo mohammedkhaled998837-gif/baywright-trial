@@ -1,0 +1,467 @@
+# Command reference
+
+Every command the program has, in the order `bay --help` groups them. This page
+is checked against the parser by `tests/test_cli_surface.py`: a command that is
+not here fails the test, and a line here that the parser does not know fails it
+too, so the page cannot drift away from the program.
+
+Global flags come before the command: `--data-dir PATH`, `--config FILE`,
+`--json`, `--actor NAME`, `--force`, `--log-level LEVEL`, `--log-format FORMAT`, `--version`.
+
+A command that writes a file refuses to replace one that is already at that path unless the run
+passes `--force`, so a report never silently overwrites yesterday's.
+
+## Setup and operations
+
+- `bay init` — Create the data directory, the database and the warehouse record.
+- `bay migrate` — Apply every migration the database has not seen yet.
+- `bay health` — Report whether the database, schema and warehouse record are usable.
+- `bay metrics export` — Write the warehouse counters in the Prometheus text format.
+- `bay backup` — Write a copy of the database and the manifest that describes it.
+- `bay backup-verify` — Check a backup against its manifest without restoring it.
+- `bay restore` — Replace the database with a verified backup.
+- `bay export` — Write one kind of record as CSV: items, locations, partners, lots, stock, receipts,
+  orders, invoices, credits, payments, movements or counts.
+- `bay import` — Create records from a CSV file, or report every row that stops it.
+
+## Master data
+
+- `bay item add` — Register an item.
+- `bay item list` — List items by SKU.
+- `bay item history` — Show what was changed on one item, newest first, with who did it.
+- `bay item show` — Show one item by SKU.
+- `bay item weight` — Record what one unit of an item weighs, or clear it.
+- `bay item case-size` — Record how many units a case holds, or clear it.
+- `bay item shelf-life` — Record how long an item keeps, or clear it.
+- `bay item rename` — Correct an item's name, keeping the old one on the audit record and leaving the SKU alone.
+- `bay item set-status` — Block, archive or re-activate an item.
+- `bay item reorder` — Record the level this item should be reordered at, or clear it.
+- `bay location add` — Register a storage location.
+- `bay location history` — Show what was changed on one location, newest first, with who did it.
+- `bay location list` — List locations in pick order.
+- `bay location show` — Show one location by code.
+- `bay location resize` — Change how much a location can hold, refusing a figure below what it already holds.
+- `bay partner add` — Register a partner.
+- `bay partner email` — Record where a partner is written, or clear it.
+- `bay partner list` — List partners by code, optionally filtered by role.
+- `bay partner hold` — Stop new orders from a customer, with the reason written down for whoever answers the phone next; `--review-on DATE` says when to look at it again.
+- `bay partner phone` — Record the number a partner is rung on, or clear it when there is none.
+- `bay partner release` — Lift that hold, so orders are taken again.
+- `bay partner credit-file` — One customer's credit file on a page: the limit, the money open against it, the hold and its reason, the promises, the disputes, the last payment and the bills; `--save` writes it to a file.
+- `bay partner credit-limit` — Record how much a customer may owe at once, clear the limit, or work one out from their own billing with `--suggest`.
+- `bay partner late-fee` — Record the late-fee rate a customer was given, or clear it.
+- `bay partner import-limits` — Set customer credit limits from a CSV file, judging every line first.
+- `bay partner import-terms` — Set customer payment terms from a CSV file.
+- `bay partner import-policies` — Set customer late-fee policies from a CSV file.
+- `bay partner rename` — Correct a partner's name, keeping the old one on the audit record and leaving the code alone.
+- `bay partner terms` — Record how long a customer has to pay.
+- `bay partner show` — Show one partner by code: what they owe, their limit and headroom, promises kept and broken, open disputes, calls, charges and the last payment.
+- `bay partner history` — What was changed on one partner, newest first, with who did it.
+- `bay lot add` — Register a lot against an item.
+- `bay lot list` — List lots in expiry order.
+- `bay lot extend` — Record a corrected expiry date on one lot.
+- `bay lot supplier` — Record which supplier a lot came from, or clear it.
+- `bay lot recode` — Record a corrected lot code.
+- `bay lot received` — Record the day a lot actually arrived.
+- `bay lot hold` — Take a lot out of circulation, with the reason written down for whoever has to decide what to do with it.
+- `bay lot placement` — Where one lot's stock sits, and how much of it never reached a shelf.
+- `bay lot release` — Put a held lot back into circulation, clearing the reason with it.
+- `bay lot set-status` — Hold, release or reject a lot so allocation respects it.
+
+## Inbound
+
+- `bay receipt add` — Open a draft receipt.
+- `bay receipt add-line` — Add a line to a draft receipt.
+- `bay receipt cancel` — Cancel a draft receipt that will not be posted.
+- `bay receipt list` — List receipts newest first.
+- `bay receipt show` — Show one receipt with its lines.
+- `bay receipt post` — Post a draft receipt into stock.
+- `bay putaway suggest` — Show the locations that can take this quantity, best first.
+- `bay putaway place` — Move unplaced stock into a location.
+
+## Outbound
+
+- `bay order add` — Open a draft order; a customer already over their credit limit is refused unless `--allow-over-limit` says the risk was taken on purpose.
+- `bay order add-line` — Add a line to a draft order.
+- `bay order open` — Open a draft order so allocation can see it.
+- `bay order cancel` — Cancel a draft or open order that will not be shipped.
+- `bay order list` — List orders newest first.
+- `bay order pickable` — Check an order's lines against the stock a picker can reach.
+- `bay order show` — Show one order with its lines.
+- `bay order trace` — Every stock movement one order caused.
+- `bay order copy` — Copy one order's customer and lines into a new draft.
+- `bay order requested` — Record the day a customer asked for, or clear it.
+- `bay order note` — Record what the next person needs to know, or clear it.
+- `bay order customer` — Record which customer a draft order is for.
+- `bay order history` — Show what was changed on one order, newest first, with who did it.
+- `bay receipt copy` — Copy one receipt's supplier and lines into a new draft.
+- `bay receipt expected` — Record the day a draft delivery is expected, or clear it.
+- `bay receipt note` — Record what happened at the door, or clear it.
+- `bay receipt trace` — What a receipt claims against what its posting actually moved.
+- `bay receipt supplier` — Record which supplier a draft receipt came from.
+- `bay receipt history` — Show what was changed on one receipt, newest first, with who did it.
+- `bay allocate` — Show the picks that would fill an order, and any shortage.
+- `bay pick` — Pick an open order into the staging location. `--short` picks what
+  the shelf can cover and reports the shortfall.
+- `bay pack` — Confirm that a picked order is packed and ready to ship.
+- `bay ship` — Ship a packed order out of staging. `--short` ships what staging
+  holds and reports the shortfall.
+- `bay wave plan` — Plan one walk over several open orders, in aisle order.
+
+## Inventory control
+
+- `bay stock places` — Where one item's stock sits, place by place.
+- `bay stock replenish` — How much of one item has to come forward to cover the open orders.
+- `bay stock on-hand` — Show what is on hand, by item, lot and location.
+- `bay count open` — Snapshot a location into a new count.
+- `bay count record` — Record what was found on one line of a count.
+- `bay count post` — Post a count, writing one correction per difference.
+- `bay count cancel` — Cancel a count that will not be finished.
+- `bay count list` — List counts newest first.
+- `bay count show` — Show a count, its lines, and the difference on each.
+- `bay expiry report` — List the stock that expires inside the window, soonest first.
+
+## Billing
+
+- `bay billing rate set` — Set the storage rate for one kind of location from a day.
+- `bay billing rate list` — List the storage rates, newest first.
+- `bay billing rate tier` — Price one block of usage differently from the blocks after it.
+- `bay billing run` — Price the storage held over a period and issue the charges.
+- `bay billing show` — List the charges already issued.
+
+## Reports
+
+- `bay statement` — Show one customer's account: every invoice and movement, in order, with a window taken on warehouse days, the balance carried forward at its end, and `--csv` for a file.
+- `bay report aging` — What is still owed, grouped by how long it has been owed, with the bands to choose, `--compare-days` for the same bands against an earlier day, and `--csv` for a file.
+- `bay stock expiry` — One item's stock expiring inside a window of days.
+- `bay stock ledger` — Show one item's moves in order, with the stock after each, the window taken on warehouse days and `--csv` for a file.
+- `bay stock move` — Move stock from one location to another.
+- `bay stock write-off` — Take stock off a location on purpose.
+- `bay report count-post-lag` — How long each count waited to post.
+- `bay report count-accuracy` — How well each location's counts agreed with the ledger in a window, the worst first, with `--csv` for a file.
+- `bay report correction-churn` — How soon after writing a document its details were corrected.
+- `bay report corrected-drafts` — Which documents were corrected after they were written, and whether they had moved on.
+- `bay report cover` — How many days of each item are left at the rate it actually ships, `--thin` for the ones running out, with `--csv` for a file.
+- `bay report replenish` — Items whose pick face cannot cover the open orders, and how much to carry forward.
+- `bay report reorder` — The items at or below the level somebody said to buy at, the shortest first, with the items nobody has decided about named, and `--csv` for a file.
+- `bay report scorecard` — One row per customer over a window: billed, received, orders, fill, days to pay, charges after issue and what is open now, for one `--customer` and with `--csv` for a file.
+- `bay report shrinkage` — What left the warehouse without a customer in a window, by item, with the notes left beside each correction, and `--csv` for a file.
+- `bay report slow-items` — Which active items nobody has bought inside the window, the quietest first, `--days` to move the window, with `--csv` for a file.
+- `bay report stock-age` — How long the stock has sat, the longest-held lot first, `--older-than DAYS` for the slow movers, `--expiring-within DAYS` for what has to move first, with `--csv` for a file.
+- `bay report stock-turn` — How many times each item's holding passed through in a window, the slowest first, with `--csv` for a file.
+- `bay report receipt-lead` — How long each delivery waited between arriving and being posted, by receipt or `--by-supplier`, with `--csv` for a file.
+- `bay report putaway-lag` — How long each posted receipt's stock waited before it reached a shelf.
+- `bay report putaway-worklist` — Every posted receipt line still waiting to reach a shelf, oldest first, `--sku` for one item's lines and `--csv` for a file.
+- `bay report quarantine` — The lots held or rejected, how long, how much, and why.
+- `bay report plans` — The instalment plans running, with the parts paid, missed and still to come, `--at-risk` for the ones that slipped, and `--csv` for a file.
+- `bay report promises` — How each customer's promises held up: kept, broken and still standing, for one `--customer`, `--by-month` for the shape of the next weeks, with `--csv` for a file.
+- `bay report promise-slips` — The bills whose payment day was moved, and how many times, with `--csv` for a file.
+- `bay report customer-base` — Who is new each month and who came back, or `--customers` for the day each relationship started, with `--csv` for a file.
+- `bay report cycle` — How long orders waited in the building before they shipped, by order or `--by-customer`, with `--csv` for a file.
+- `bay report draft-counts` — The counts opened and never finished.
+- `bay report draft-orders` — The orders still sitting in draft.
+- `bay report draft-receipts` — Deliveries opened and never posted, by supplier code, the oldest first, `--older-than DAYS` for the ones nobody finished, with `--csv` for a file.
+- `bay report dormant` — The customers who have neither ordered nor paid inside the window, the ones worth the most first, with `--csv` for a file.
+- `bay report billing-lead` — How long each bill waited between the period ending and the bill going out, by bill or `--by-month`, with `--csv` for a file.
+- `bay report blocked-stock` — What may not be sold and is still taking up the shelf, with `--csv` for a file.
+- `bay report disputes` — What customers are disputing, how long the argument has run, and what it holds, for one `--customer`, with `--csv` for a file.
+- `bay report audit-summary` — What changed lately added up by action and by actor, `--actor` to narrow it and `--csv` for the actions.
+- `bay report basket` — How many different items each customer's orders hold inside a window, with `--csv` for a file.
+- `bay report brief` — The book, what is expected in the next `--weeks`, the letters it needs, the late fees it has earned and the bills nobody has paid anything against, in one pass, with `--save-dir` for the letters and `--csv` for a file.
+- `bay report hold-share` — How much of each supplier's stock is on hold.
+- `bay report holds` — Who is on credit hold and why, and which customers the book says should be; nothing is stopped by reading it.
+- `bay report cancel-share` — Which customers keep cancelling their orders.
+- `bay report calls` — Who to ring today: promises falling due, and late bills with none, for one `--customer`, with `--csv` for a file.
+- `bay report allowances` — What was written off and credited, grouped by the reason somebody wrote, `--since` to bound it and `--csv` for a file.
+- `bay report ar` — The Monday receivables page: open, overdue, promised, broken and expected money, per customer too; `--invoices` writes the book one row per bill as the export a bookkeeper asks for.
+- `bay report collections` — How many reminders a paid bill took, and how long after the first the money arrived, by bill or `--by-customer`, bounded with `--since`, with `--csv` for a file.
+- `bay report settings-gaps` — Which customers have no credit limit, no terms or no late-fee policy recorded, with `--csv` for a file.
+- `bay report expiry-by-item` — Which items expire inside the window, soonest first.
+- `bay report expiry-by-place` — Which shelves hold stock that expires inside the window.
+- `bay report expiry-by-supplier` — Which supplier's stock expires inside the window.
+- `bay report expiry-soon` — Stock expiring inside a window of days, soonest first, with where it sits.
+- `bay report exposure` — How much of the book each customer holds, against the limit they were given, with `--csv` for a file.
+- `bay report dso` — How many days customers take to pay, by month of billing or `--by-customer`, with `--csv` for a file.
+- `bay report capacity` — The locations with no room left, `--full` to set the share that counts, with `--csv` for a file.
+- `bay report cash-days` — What money arrived each day and the running total, `--since` to bound it and `--csv` for a file.
+- `bay report cash` — The money that moved each month, by month or by customer, dated by when it moved, with `--csv` for a file.
+- `bay report balances` — What each customer owes, the ones who owe the most first, with `--csv` for a file.
+- `bay report location-mix` — How many different items each location holds, the most mixed first, with `--csv` for a file.
+- `bay report empty-locations` — The locations holding nothing, the biggest spare capacity first, with `--csv` for a file.
+- `bay report fill-rate` — What shipped against what was ordered in a window, by order or `--by-customer` for the customers we serve worst, with `--csv` for a file.
+- `bay report fees` — What each customer was charged after issue, how many charges and how many were taken back, with `--csv` for a file.
+- `bay report revenue` — What was billed in each month and how much of it came in.
+- `bay report idle-partners` — Partner records nothing has ever happened to, the oldest first, with `--csv` for a file.
+- `bay report invoice-gaps` — The invoice numbers nobody holds a bill for, run by run, with `--csv` for a file.
+- `bay report item-suppliers` — Which suppliers each item has come from.
+- `bay report item-spread` — Which items are scattered over the most shelves, with `--csv` for a file.
+- `bay report late-orders` — The open orders whose requested day has passed.
+- `bay report shortages` — The open orders that cannot be filled, the shortest first.
+- `bay report unchased` — The open bills nobody has asked about inside the window.
+- `bay report forecast` — What is expected to arrive, week by week or `--by-customer`, with `--csv` for a file.
+- `bay report order-frequency` — How often each customer orders and how big the orders are inside a window, with `--csv` for a file.
+- `bay report overdue` — The bills past the day they were due, with `--candidates DAYS` for the ones nobody has paid anything against and `--csv` for a file.
+- `bay report unplaced` — What is still on the dock and how long it has waited, `--older-than DAYS` for the pallets nobody walked, with `--csv` for a file.
+- `bay report zero-stock` — Active items with nothing on the shelf, `--waiting` for the ones somebody has already ordered, with `--csv` for a file.
+- `bay report throughput` — What the warehouse did each day: moves in, out and corrections.
+
+- `bay handling rate set` — Set the handling rate for receiving or shipping.
+- `bay handling rate list` — List the handling rates, newest first.
+- `bay handling run` — Price the handling of a period and issue the charges.
+- `bay handling show` — List the handling charges already issued.
+
+## Invoices
+
+- `bay invoice trace` — Every payment and credit against one bill.
+- `bay invoice issue` — Issue one numbered invoice for a period already priced, to one customer.
+- `bay invoice credit` — Take an amount off an invoice, recording why.
+- `bay invoice credit-batch` — Take one credit off a customer's open bills, oldest first.
+- `bay invoice credits` — List the credit notes, newest first.
+- `bay invoice pay` — Record money received against an invoice.
+- `bay invoice dispute` — Record that the customer is arguing about a bill.
+- `bay invoice import` — Match a statement of receipts to the bills it pays, or settle a line with no invoice against one `--customer`, and record it.
+- `bay invoice history` — Show what was changed on one invoice, newest first, with who did it.
+- `bay invoice late-fees` — Quote the late fee every overdue bill has earned, or write them to the books.
+- `bay invoice fee` — Add a charge to a bill after it was issued, and say what it is for.
+- `bay invoice uncharge` — Take a charge back off a bill, keeping both lines and the reason.
+- `bay invoice fees` — List the charges added after issue, newest first, with `--csv` for a file.
+- `bay invoice chase` — Draft the letters for every bill that needs chasing today, or one `--customer`, log them with `--record` and write them with `--save-dir`, each at the tone its customer has earned.
+- `bay invoice plan` — Split a bill into dated instalments, or record them as promises.
+- `bay invoice promise` — Record the day a customer said a bill would be paid.
+- `bay invoice promises` — List the promises customers gave, the broken ones first, with `--csv` for a file.
+- `bay invoice letter` — Draft the reminder letter for a bill, ready to send, with `--tone auto` following the customer's record and `--save` for a file.
+- `bay invoice remind` — Record that a reminder went out about a bill.
+- `bay invoice reminders` — List the reminders sent, newest first.
+- `bay invoice resolve` — Close a dispute once it has been settled.
+- `bay invoice settle` — Apply one payment across a customer's open invoices, oldest first, or show the split; a bill under dispute is named and left alone.
+- `bay invoice statement` — Show one invoice as a ledger, every movement of its balance.
+- `bay invoice void` — Mark an invoice void, keeping the number and recording why.
+- `bay invoice write-off` — Give up on what an invoice still owes, recording why.
+- `bay invoice write-off-candidates` — Give up on every late bill nothing has been paid against, in one pass.
+- `bay invoice write-offs` — List the write-offs, newest first.
+- `bay invoice payments` — List the payments received, newest first.
+- `bay invoice show` — Show one invoice with the charges it includes.
+- `bay invoice list` — List the invoices issued, newest period first.
+- `bay report change-volume` — How much writing each kind of record takes, and how far it spreads.
+- `bay report chase-by-place` — Where the stock still waiting for a shelf is standing.
+- `bay report chase-aging` — How long the stock still waiting for a shelf has been waiting, in bands.
+- `bay report chase-list` — The receipts with stock still waiting for a shelf, and the supplier to ring.
+- `bay report charge-mix` — How each customer's bill divides between storage rent and handling work, by customer or `--by-month`, with `--csv` for a file.
+- `bay report unbilled` — The charges priced for a period that no live bill carries, by charge or `--by-period`, with `--csv` for a file.
+- `bay report bill-check` — Whether every bill still adds up to the lines it carries, with `--all` for the ones that do and `--csv` for a file.
+- `bay report handling-volume` — How many documents of each kind were handled, how much they moved, and what each one earned, by kind or `--by-month`.
+- `bay report bill-lines` — The largest single charges across the live bills and the part of each bill they are, with `--dominating` for the lines that are most of theirs.
+- `bay report unbilled-age` — How long each charge with no bill has waited since its period ended, by charge or `--by-band`, with `--as-of` for another day.
+- `bay report payment-pace` — How many days each customer took between a bill going out and the money arriving, by customer or `--by-payment`.
+- `bay report credit-mix` — What the credit notes were given for, added up by reason and shown against what was billed.
+- `bay report adjustments` — What each customer's bill was changed by after it went out (fees added, credits and write-offs taken off) and the net against what was billed.
+- `bay report fee-mix` — What the fees added after issue were for, by reason, against what was billed.
+- `bay report rate-drift` — The lowest and highest rate each month's charges were priced at, by kind.
+- `bay report concentration` — Each customer's part of the billed money, the largest first.
+- `bay report storage-days` — How many unit-days each month's storage charges priced, and what a thousand of them earned.
+- `bay report late-fee-gap` — What the late-fee policy has earned on each bill and what the bill actually asks for, with `--as-of` for another day.
+- `bay report unpriced-receipts` — Posted receipts no handling charge covers, by supplier code, with how long each has waited, `--as-of` for another day.
+- `bay report terms-money` — Each customer's payment terms against what they still owe, with `--longer-than` for the share on long terms.
+- `bay report invoice-size` — How many bills fall in each band of size, and what each band is worth.
+- `bay report credit-hold-aging` — Customers stopped by hand, the oldest hold first.
+- `bay report credit-lag` — How many days passed between a bill and the credit note that corrected it, by credit or `--by-customer`.
+- `bay report credit-use` — Each customer's credit limit against what they already owe, with `--over` for the ones past it.
+- `bay report fee-lag` — How many days passed between a bill and the extra charge it turned out to need, by fee or `--by-customer`.
+- `bay report location-yield` — What each location earned in storage money, with the unit-days it priced and the yield per thousand.
+- `bay report billing-cadence` — The days between each customer's bills, so a cycle that has slipped is a figure.
+- `bay report writeoff-lag` — How many days passed between a bill and the warehouse giving up on it, by write-off or `--by-customer`.
+- `bay report line-density` — How many lines sit behind each customer's bills, and what a line is worth.
+- `bay report payment-size` — How many payments each customer's bills took, and what each payment was worth.
+- `bay report item-yield` — Which items the storage money comes from, with the unit-days each priced and the yield per thousand.
+- `bay report supplier-yield` — What each supplier's deliveries cost the warehouse to receive, with what a delivery came to.
+- `bay report storage-hold` — How many days the stock behind each month's storage money sat, weighted by quantity.
+- `bay report customer-yield` — What each customer's bills are worth, with what an average bill comes to.
+- `bay report handling-share` — How the handling money divides between what arrives and what leaves.
+- `bay report dispute-money` — What each customer's open arguments are holding back, with the share of what is owed and `--as-of` for another day.
+- `bay report pick-lag` — How long each order waited to be picked.
+- `bay report pick-short` — Every open order whose lines cannot be picked in full, the worst first.
+- `bay report payment-day` — Which day of the week the money arrives on, and its share of what came in.
+- `bay report bill-month-open` — What is still owed from each month billed for, with the part collected.
+- `bay report rate-history` — Every rate the warehouse set, with how many charges were priced at it and `--unused` for the ones that priced nothing.
+- `bay report customer-first` — When each customer was first and last billed, and what they have been billed since.
+- `bay report fee-month` — What the fees added after issue came to in each month they were charged, with their share of that month's bills.
+- `bay report credit-size` — What each customer's credit notes are worth, with what an average note comes to.
+- `bay report open-bills` — How many bills each customer still has open, with what an average one owes.
+- `bay report payment-late` — How many days after its due day each payment arrived, by payment or `--by-customer`.
+- `bay report tax-month` — What each month billed before tax, the tax on it and the total, with the rate read back from the money.
+- `bay report void-rate` — How many bills each month issued and how many were cancelled, with what the cancelled ones charged.
+- `bay report writeoff-rate` — How much of each month's billing was given up on, as a share of what it billed.
+- `bay report payment-reference` — The payments that arrived with no reference, with what they were worth and how long ago on the warehouse calendar, `--as-of` for another day and `--older-than DAYS` for the cash that has sat.
+- `bay report due-week` — What the open bills are due to bring in, banded by the day they are due, with `--as-of` for another day.
+- `bay report credit-rate` — How much of each month's billing had to be given back, as a share of what it billed.
+- `bay report tax-customer` — Which customers the collected tax comes from, with each one's share of it.
+- `bay report dispute-rate` — How many of each month's bills were disputed, and what they held.
+- `bay report open-days` — The money-weighted age of the open book, and the oldest bill in it, aged on warehouse days, `--as-of` for another day and `--customer CODE` for one account.
+- `bay report tax-rate` — Which tax rates were charged, the bills at each, and how much of the tax sat at it.
+- `bay report last-payment` — How long since each customer who owes money last paid, with what is owed, `--as-of` for another day.
+- `bay report early-payment` — Which payments arrived before the day they were due, by payment or `--by-customer`.
+- `bay report billing-volume` — How many bills each month issued and what an average one carried.
+- `bay report storage-kind` — How the storage money divides between the kinds of place it is stored in.
+- `bay report realised-rate` — What each kind of handling document realised per thousand units.
+- `bay report handling-month` — The handling money and the units moved, split by month and kind.
+- `bay report bill-customer-month` — How many bills each customer got each month and what they came to.
+- `bay report pack-lag` — How long each picked order waited to be packed.
+- `bay report paid-customer-month` — What each customer paid in each month and what an average payment came to.
+- `bay report void-reason` — Which reasons bills are voided for, and what money each reason took off the book.
+- `bay report dispute-reason` — Which reasons customers dispute bills for, and what money each holds back.
+- `bay report period-length` — How many days each customer's bills actually cover.
+- `bay report void-month` — How many bills each month lost to a void, and what money came off the book.
+- `bay report last-bill` — How long each customer has gone without being billed.
+- `bay report paid-month` — How much money arrived each month, in how many payments, and the average.
+- `bay report credit-month` — How much was credited back each month, and what an average note came to.
+- `bay report double-billed` — Bills that cover the same days for the same customer.
+- `bay report dispute-month` — How many bills each month ended up disputed, and what they held back.
+- `bay report tax-rate-month` — Which tax rate each month was billed at, and what tax it produced.
+- `bay report credit-reason` — Which reasons the money is credited back for, and what each costs.
+- `bay report order-month` — How many orders arrived each month, and what state most of them ended up in.
+- `bay report receipt-month` — How many receipts arrived each month, and how many were posted.
+- `bay report tax-zero-bills` — Bills that went out charged at no tax at all.
+- `bay report customer-credit-share` — What part of each customer's billing was given back in credit notes.
+- `bay report customer-void-share` — What part of each customer's bills was voided.
+- `bay report customer-dispute-share` — What part of each customer's billing ended up disputed.
+- `bay report customer-paid-share` — What part of the money received came from each customer.
+- `bay report stock-share` — What part of the units on the shelves belongs to each item.
+- `bay report customer-bill-count` — How many bills each customer has had, and what an average one came to.
+- `bay report customer-tax-share` — What part of the tax charged each customer's bills produced.
+- `bay report order-lead` — How much notice each order gave between being placed and the day asked for.
+- `bay report receipt-wait` — How long stock waited between arriving and being booked in, month by month on the warehouse calendar, `--months N` for the newest few and `--csv` for a file.
+- `bay report bill-days-month` — How many days each month's bills covered, and what a day of them earned.
+- `bay report customer-net-billing` — What each customer was billed net of what was given back.
+- `bay report location-share` — What part of the units on the shelves is sitting in each location.
+- `bay report gate-list` — Every live supplier the gate can ring, by name.
+- `bay report handling-kind-share` — What part of the units handled each kind of document is.
+- `bay report order-status-share` — What part of the order book is in each state.
+- `bay report customer-last-credit` — How long each customer has gone without a credit note.
+- `bay report receipt-supplier-share` — What part of the receipts each supplier sends.
+- `bay report disputed-bills` — The bills being argued about, one row each, oldest argument first.
+- `bay report credit-calls` — Every customer past their credit limit, with the number to ring.
+- `bay report credit-bill-share` — What part of the bills were given a credit.
+- `bay report bill-line-share` — What part of a month's bill lines, and of its money, each source is.
+- `bay report item-pickable` — How much of each item's held stock sits on a pick face.
+- `bay report item-putaway-gaps` — Items with stock that arrived and was never put away.
+- `bay report item-places` — How many places each item is sitting in.
+- `bay report phone-coverage` — How many live partners carry a telephone number, suppliers and customers apart.
+- `bay report place-kinds` — How many kinds of item each place holds.
+- `bay report payment-no-reference` — Payments recorded without a reference.
+- `bay report bill-due-gap` — How many days each customer actually gets to pay.
+- `bay report credit-repeat-bills` — Bills that needed more than one credit note.
+- `bay report order-customer-share` — What part of the order book each customer is.
+- `bay report tax-rate-bills` — The live bills charged at one tax rate.
+- `bay report receipt-late` — Receipts posted after the day they were expected, month by month on the warehouse calendar, `--supplier CODE` for one partner and `--csv` for a file.
+- `bay report credit-share-month` — What part of each month's billing was given back in credits.
+- `bay report receipt-line-gaps` — Posted receipt lines whose own stock movement is not what the line claims.
+- `bay report receipt-lines` — How many lines each receipt carries, month by month.
+- `bay report order-lines` — How many lines each order carried, month by month.
+- `bay report move-month` — How many stock movements each month wrote, and which kind.
+- `bay report item-moves` — How many times each item was touched.
+- `bay report supplier-gaps` — Suppliers with posted deliveries and no number to ring them on.
+- `bay report supplier-lines` — How many lines each supplier's receipts carried.
+- `bay report place-traffic` — How many movements each place saw.
+- `bay report place-age` — How long the stock in each place has been there.
+- `bay report place-supplier-share` — Whose stock is standing in each place.
+- `bay report place-occupancy` — How many of the warehouse's places are actually holding stock.
+- `bay report bill-unpaid-month` — What part of each month's billing is still unpaid.
+- `bay report partner-roles` — How many partners the warehouse has in each role.
+- `bay report line-value` — What an average bill line is worth, by source and month.
+- `bay report negative-stock` — Items the shelf ledger says are holding less than nothing.
+- `bay report receipt-gaps` — Posted receipts whose ledger moved something other than what their lines claim.
+- `bay report receipt-gaps-by-item` — Which items' deliveries disagree with their paperwork.
+- `bay report receipt-gaps-by-supplier` — Which suppliers' deliveries disagree with their paperwork.
+- `bay report receipt-kinds` — How many kinds of item each receipt carried.
+- `bay report order-kinds` — How many kinds of item each order asked for.
+- `bay report expiry-month` — How many units are due to expire in each month.
+- `bay report split-payments` — Bills that were paid in more than one payment.
+- `bay report zero-bills` — Live bills that came to nothing at all.
+- `bay report credit-on-void` — Credits written against bills that were already voided.
+- `bay report still-items` — Items holding stock that have never moved.
+- `bay report terms-gap` — The terms agreed against the terms the bills were issued on.
+- `bay report overpaid-bills` — Bills that were paid more than they came to.
+- `bay report duplicate-payments` — Payments recorded twice against one bill.
+- `bay report credit-over-bill` — Bills credited back for more than they charged.
+- `bay report stock-no-lot` — Units on a shelf that belong to no lot.
+- `bay report items-no-reorder` — Items holding stock with no reorder point.
+- `bay report bills-no-customer` — Live bills that belong to no customer.
+- `bay report receipts-no-lines` — Posted receipts that carry nothing.
+- `bay report orders-no-lines` — Orders opened with nothing on them.
+- `bay report partners-no-phone` — Every live supplier and customer with no telephone number recorded.
+- `bay report partners-no-terms` — Customers with no payment terms.
+- `bay report items-no-shelf-life` — Active items with no shelf life.
+- `bay report partners-no-credit-limit` — Customers nothing caps.
+- `bay report items-no-weight` — Active items with no weight.
+- `bay report bills-no-lines` — Live bills that carry no lines.
+- `bay report items-duplicate-names` — Names two items answer to.
+- `bay report partners-duplicate-names` — One company on two records.
+- `bay report lots-no-expiry` — Lots of a dated item with no expiry date.
+- `bay report orders-no-requested` — Open orders nobody gave a date, by customer code, with the warehouse day each opened and how long it has waited, `--as-of` for another day.
+- `bay report items-no-case-size` — Active items with no units per case.
+- `bay report partners-both-roles` — One partner on both sides of the book.
+- `bay report partners-no-email` — Customers nobody can write to.
+- `bay report lots-rejected-with-stock` — Rejected lots still holding stock.
+- `bay report partners-hold-no-review` — Holds nobody will look at again.
+- `bay report orders-stuck-picked` — Orders picked and never shipped, by customer code, with the warehouse day each last moved and how long it has waited, `--as-of` for another day.
+- `bay report items-never-sold` — Active items nobody has ever ordered.
+- `bay report suppliers-never-used` — Suppliers no receipt names.
+- `bay report stock-in-staging` — Stock waiting in staging.
+- `bay report partners-email-duplicate` — One inbox for two partners.
+- `bay report items-sku-lookalikes` — SKUs that read the same.
+- `bay report receipts-no-expected` — Draft receipts nobody expects on a day.
+- `bay report blocked-items-ordered` — Blocked items still on live orders.
+- `bay report stock-in-quarantine` — Stock held in quarantine.
+- `bay report receipts-expected-past` — Deliveries that never arrived.
+- `bay report partners-zero-terms` — Customers given no days to pay.
+- `bay report lots-no-supplier` — Lots that arrived from nobody.
+- `bay report partners-email-invalid` — Addresses mail cannot leave for.
+- `bay report items-zero-shelf-life` — Items that expire on arrival.
+- `bay report partners-credit-zero` — Customers allowed to owe nothing.
+- `bay report items-never-received` — Items nothing ever arrived for.
+- `bay report lots-held-with-stock` — Held lots that still hold stock.
+- `bay report held-partners-ordered` — Held customers still in the book.
+- `bay report lot-hold-reasons` — Why the held lots are held, the most stock first.
+- `bay report hold-by-item` — Which items have stock under a hold.
+- `bay report hold-by-place` — Where the stock under a hold is standing.
+- `bay report lot-hold-aging` — Held lots that still hold stock, the oldest hold first.
+- `bay report lot-fragmentation` — Items spread over too many lots.
+- `bay report lots-available-expired` — Lots past their date nobody stopped.
+- `bay report orders-due-week` — Open orders due this week.
+- `bay report suppliers-one-item` — Suppliers that brought one product.
+- `bay report customers-one-item` — Customers the catalogue never reached.
+- `bay report bills-one-line` — Bills that carry a single line.
+- `bay report receipts-one-line` — Deliveries that carried one product.
+- `bay report stock-single-unit` — Items down to their last unit.
+- `bay report partners-zero-limit-ordered` — Capped customers still in the book.
+- `bay report items-blocked-with-lots` — Blocked items whose lots are available.
+- `bay report mixed-locations` — Shelves holding more than one item.
+- `bay report expected-load` — Days the dock cannot take.
+- `bay report lot-age` — How old each lot is and how long it has left, counted on warehouse days, `--sku` for one item and `--csv` for a file.
+- `bay report lot-code-collisions` — One lot code on two items.
+- `bay report orders-same-customer-open` — Customers with orders piling up.
+- `bay report supplier-drip` — Suppliers delivering in pieces.
+- `bay report partners-carrier-supplier` — One company bringing and carrying.
+- `bay report items-case-of-one` — Items whose case size is one.
+- `bay report partners-odd-terms` — Customers on terms nobody works in.
+- `bay report receipts-expected-today` — Today's dock plan.
+- `bay report locations-overfilled` — Shelves holding more than they may.
+- `bay lot history` — Show what was changed on one lot, newest first, with who did it.
+- `bay lot show` — Show one lot in full, with how old it is and the shelf life left, `--as-of` for another day.
+- `bay lot trace` — Every move of one lot.
+- `bay location ledger` — Every move in and out of one place.
+- `bay location mixing` — Record whether a place may hold more than one item.
+- `bay location max-lots` — Record how many lots of one item a place takes.
+- `bay item trace` — Every document naming one item.
+- `bay report write-off-log` — Every unit written off, with its reason.
+- `bay report write-off-reasons` — What the stock was written off for.
+- `bay report transfer-log` — Stock that moved inside the building.
+- `bay report transfer-pairs` — Which places stock moves between.
+- `bay report write-off-places` — Where stock gets written off.
+- `bay report write-off-items` — Which items keep going to waste.
+- `bay report occupancy` — How full every location is, fullest first.
+- `bay report reject-share` — How much of each supplier's stock was rejected.
+- `bay report ship-lag` — How long each packed order waited to leave.
+- `bay report receipt-cancel-share` — Which suppliers' deliveries keep being cancelled.
+- `bay report receipt-post-lag` — How long each receipt waited to post.
+- `bay report supplier-share` — How much of the building came from each supplier.

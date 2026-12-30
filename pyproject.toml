@@ -1,0 +1,120 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "baywright"
+version = "0.103.0"
+description = "Warehouse operations engine: receiving, slotting, allocation, waves, shipping and storage billing."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Proprietary" }
+authors = [{ name = "Trial Author" }]
+keywords = ["warehouse", "wms", "inventory", "logistics", "slotting"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Typing :: Typed",
+]
+# Every range has a ceiling. A dependency with no upper bound is a decision to take
+# whatever the maintainers publish next, and a major version can remove the function
+# this code calls: the build would break on a day nobody changed anything here. The
+# ceiling is moved deliberately, by a commit that runs the suite against the new major.
+dependencies = [
+  "click>=8.1,<9",
+  "pydantic>=2.7,<3",
+  "structlog>=24.1,<27",
+  "tomli>=2.0,<3",
+  "prometheus-client>=0.20,<1",
+]
+
+[project.optional-dependencies]
+telemetry = ["sentry-sdk>=2.0,<4"]
+dev = [
+  "hypothesis>=6.100,<7",
+  "mypy>=1.10,<2",
+  "pip-audit>=2.7,<3",
+  "pytest>=8.2,<10",
+  "pytest-cov>=5.0,<8",
+  "pytest-randomly>=3.15,<6",
+  "ruff>=0.6,<1",
+  "types-setuptools>=70,<100",
+]
+
+[project.scripts]
+bay = "baywright.cli.main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/baywright"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = "-q --strict-markers --strict-config"
+testpaths = ["tests"]
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+branch = true
+source = ["baywright"]
+parallel = false
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_lines = [
+  "if TYPE_CHECKING:",
+  "raise NotImplementedError",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+  "E", "F", "W", "I", "N", "UP", "B", "A", "C4", "DTZ", "T20", "EM",
+  "ISC", "ICN", "PIE", "PT", "Q", "RET", "RSE", "SIM", "TID", "TCH",
+  "ARG", "PTH", "ERA", "PL", "TRY", "FLY", "PERF", "FURB", "LOG", "G", "S",
+]
+ignore = [
+  # click resolves command callback annotations at runtime and pydantic evaluates
+  # model annotations, so an annotation-only import cannot always move into a
+  # TYPE_CHECKING block without breaking argument parsing.
+  "TC001", "TC002", "TC003",
+  "PLR0917",  # a click callback takes one parameter per option; that is its shape
+  "TRY003",  # long messages in raise statements are the point of typed errors
+  "EM101", "EM102",  # message literals are fine when the error type carries the code
+  "PLR0913",  # domain creators legitimately take many fields
+  "PLR2004",  # magic values are compared against named constants in tests
+  "DTZ005",  # the injected clock owns the timezone, not the call site
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["PLR0915", "PLR0913", "ARG001", "ARG002", "S101"]
+"scripts/*" = [
+  "T201",  # a release script reports to a person on stdout
+  # S603: the release script runs fixed commands (pytest, ruff, mypy, git) from a
+  # tuple it builds itself, never a string from the caller, and never a shell.
+  "S603",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["baywright"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_unreachable = true
+warn_no_return = true
+disallow_any_generics = true
+no_implicit_reexport = true
+show_error_codes = true
+pretty = false
+files = ["src", "tests", "scripts"]
+
+[[tool.mypy.overrides]]
+module = ["prometheus_client.*", "structlog.*", "sentry_sdk.*"]
+ignore_missing_imports = true

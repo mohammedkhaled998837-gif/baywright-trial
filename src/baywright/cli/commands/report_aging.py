@@ -1,0 +1,240 @@
+"""The aging report: how old the open money is, in bands and by customer.
+
+Split out of :mod:`baywright.cli.commands.report_finance` when that module grew past a
+page; the group object is imported from the report module so the command still appears
+under ``bay report`` beside the others.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+import click
+
+from baywright.cli.commands.billing import day_from_text
+from baywright.cli.commands.report import report_group
+from baywright.cli.context import AppContext
+from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.db.connection import Transaction
+from baywright.money import Money
+from baywright.store import aging, promises
+
+AGING_HEADERS = ("BUCKET", "INVOICES", "OPEN")
+
+
+@report_group.command("aging")
+@click.option(
+    "--as-of",
+    "as_of",
+    default=None,
+    help="Day to age the invoices to, YYYY-MM-DD. Default: today.",
+)
+@click.option("--customer", default=None, help="Only this partner's invoices.")
+@click.option(
+    "--buckets",
+    "bucket_spec",
+    default=None,
+    help="Band edges in days, for example 15,30,60. Default: 30,60,90.",
+)
+@click.option("--by-customer", "by_customer", is_flag=True, help="One line per customer.")
+@click.option(
+    "--promised",
+    "promised",
+    is_flag=True,
+    help="Add the money customers have given a date for, band by band.",
+)
+@click.option(
+    "--compare-days",
+    "compare_days",
+    type=int,
+    default=None,
+    help="Also show each band against the same band this many days ago.",
+)
+@click.option(
+    "--csv",
+    "csv_target",
+    default=None,
+    help="Write the rows as CSV to this file, or to stdout with -.",
+)
+@click.pass_obj
+def aging_command(
+    app: AppContext,
+    as_of: str | None,
+    customer: str | None,
+    bucket_spec: str | None,
+    by_customer: bool,
+    promised: bool,
+    compare_days: int | None,
+    csv_target: str | None,
+) -> int:
+    """Report what is still owed, grouped by how long it has been owed."""
+    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    edges = aging.BUCKETS if bucket_spec is None else aging.bands_from(bucket_spec)
+    database = app.require_database()
+    if compare_days is not None:
+        return _aging_shift(app, database.read(), day, edges, compare_days, csv_target)
+    if by_customer:
+        standing_by_customer = (
+            promises.standing_by_invoice(database.read(), as_of=day) if promised else None
+        )
+        return _aging_by_customer(
+            app, database.read(), day, edges, csv_target, standing_by_customer
+        )
+    found = aging.open_invoices(database.read(), as_of=day, customer=customer)
+    standing = promises.standing_by_invoice(database.read(), as_of=day) if promised else None
+    bands = aging.buckets(
+        database.read(), as_of=day, customer=customer, bands=edges, promised=standing
+    )
+    headers = (*AGING_HEADERS, "PROMISED") if promised else AGING_HEADERS
+    rows = [
+        [band.label, str(band.count), band.open.format()]
+        + ([band.promised.format()] if promised else [])
+        for band in bands
+    ]
+    if csv_target is not None:
+        return emit_csv(headers=headers, rows=rows, target=csv_target, label="aging bands")
+    owed = Money(sum(invoice.open.cents for invoice in found))
+    if app.json_output:
+        emit_json(
+            {
+                "as_of": day.isoformat(),
+                "customer": customer,
+                "buckets": [
+                    {
+                        "bucket": band.label,
+                        "count": band.count,
+                        "open": band.open.format(),
+                        "promised": band.promised.format(),
+                    }
+                    for band in bands
+                ],
+                "invoices": [
+                    {
+                        "number": invoice.number,
+                        "issued_on": invoice.issued_on.isoformat(),
+                        "days_open": invoice.days_open,
+                        "open": invoice.open.format(),
+                        "currency": invoice.currency,
+                    }
+                    for invoice in found
+                ],
+                "count": len(found),
+                "open": owed.format(),
+            }
+        )
+        return 0
+    if not found:
+        emit_line("no invoice owes anything")
+        return 0
+    emit_line(render_table(headers, rows))
+    emit_line(f"{len(found)} invoices open, {owed.format()} owed as of {day.isoformat()}")
+    return 0
+
+
+SHIFT_HEADERS = ("BAND", "THEN", "NOW", "MOVED")
+
+
+def _aging_shift(
+    app: AppContext,
+    tx: Transaction,
+    day: date,
+    edges: aging.Bands,
+    days: int,
+    csv_target: str | None,
+) -> int:
+    """Each band now against the same band that many days ago."""
+    found = aging.shift(tx, as_of=day, days=days, bands=edges)
+    rows = [
+        [entry.label, entry.before.format(), entry.after.format(), entry.moved.format()]
+        for entry in found
+    ]
+    if csv_target is not None:
+        return emit_csv(headers=SHIFT_HEADERS, rows=rows, target=csv_target, label="bands")
+    if app.json_output:
+        emit_json(
+            {
+                "as_of": day.isoformat(),
+                "days": days,
+                "bands": [
+                    {
+                        "band": entry.label,
+                        "then": entry.before.format(),
+                        "now": entry.after.format(),
+                        "moved": entry.moved.format(),
+                    }
+                    for entry in found
+                ],
+            }
+        )
+        return 0
+    emit_line(render_table(SHIFT_HEADERS, rows))
+    moved = sum(entry.moved.cents for entry in found)
+    emit_line(f"the book moved by {Money(moved).format()} in {days} days")
+    return 0
+
+
+def _aging_by_customer(
+    app: AppContext,
+    tx: Transaction,
+    day: date,
+    edges: aging.Bands,
+    csv_target: str | None,
+    promised: dict[str, int] | None = None,
+) -> int:
+    """Print the aging report one customer at a time, the biggest debt first."""
+    found = aging.by_customer(tx, as_of=day, bands=edges, promised=promised)
+    labels = [label for label, _low, _high in edges]
+    headers = ("CUSTOMER", *labels, "TOTAL", "DISPUTED") + (("PROMISED",) if promised else ())
+    if csv_target is not None:
+        return emit_csv(
+            headers=headers,
+            rows=[
+                [
+                    entry.customer,
+                    *(money.format() for money in entry.amounts),
+                    entry.open.format(),
+                    entry.disputed.format(),
+                ]
+                + ([entry.promised.format()] if promised else [])
+                for entry in found
+            ],
+            target=csv_target,
+            label="customers",
+        )
+    if app.json_output:
+        emit_json(
+            {
+                "as_of": day.isoformat(),
+                "buckets": labels,
+                "customers": [
+                    {
+                        "customer": entry.customer,
+                        "open": entry.open.format(),
+                        "disputed": entry.disputed.format(),
+                        "currency": entry.currency,
+                        "buckets": {
+                            label: amount.format()
+                            for label, amount in zip(labels, entry.amounts, strict=True)
+                        },
+                    }
+                    for entry in found
+                ],
+                "count": len(found),
+            }
+        )
+        return 0
+    if not found:
+        emit_line("no customer owes anything")
+        return 0
+    rows = [
+        [
+            entry.customer,
+            *(amount.format() for amount in entry.amounts),
+            entry.open.format(),
+            entry.disputed.format(),
+        ]
+        for entry in found
+    ]
+    emit_line(render_table(("CUSTOMER", *labels, "TOTAL", "DISPUTED"), rows))
+    emit_line(f"{len(found)} customers owe money as of {day.isoformat()}")
+    return 0
