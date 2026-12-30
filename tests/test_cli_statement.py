@@ -11,7 +11,7 @@ from tests.test_cli_invoice import TOMORROW, YESTERDAY, price_a_period
 
 def issue(invoke: Invoke, number: str, customer: str = "CUS-1") -> dict[str, object]:
     """Issue one invoice for the priced period."""
-    return json.loads(
+    issued = json.loads(
         invoke(
             "--json",
             "invoice",
@@ -26,6 +26,8 @@ def issue(invoke: Invoke, number: str, customer: str = "CUS-1") -> dict[str, obj
             TOMORROW,
         ).stdout
     )
+    assert isinstance(issued, dict)
+    return issued
 
 
 def test_the_statement_covers_the_whole_account_in_one_running_balance(invoke: Invoke) -> None:
@@ -90,6 +92,7 @@ def test_a_windowed_statement_carries_the_balance_forward(invoke: Invoke) -> Non
     later = (datetime.now(tz=timezone.utc).date() + timedelta(days=1)).isoformat()
     windowed = json.loads(invoke("--json", "statement", "CUS-1", "--from", later).stdout)
     assert windowed["count"] == 0
+    assert isinstance(issued["total"], str)
     expected = round(float(issued["total"]) * 100) - 200
     assert round(float(windowed["opening"]) * 100) == expected
     full = json.loads(invoke("--json", "statement", "CUS-1").stdout)

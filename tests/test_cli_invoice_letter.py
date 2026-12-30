@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -46,7 +47,9 @@ def an_invoice(invoke: Invoke, *, terms: int | None = None) -> dict[str, object]
         "--to",
         TOMORROW,
     ]
-    return json.loads(invoke(*arguments).stdout)
+    issued = json.loads(invoke(*arguments).stdout)
+    assert isinstance(issued, dict)
+    return issued
 
 
 def test_a_letter_states_the_open_money_and_how_late_it_is(invoke: Invoke) -> None:
@@ -115,7 +118,7 @@ def test_a_void_bill_gets_no_letter(invoke: Invoke) -> None:
     assert "void" in refused.stderr
 
 
-def test_the_letter_can_be_saved_to_a_file(invoke: Invoke, tmp_path) -> None:
+def test_the_letter_can_be_saved_to_a_file(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke, terms=TERMS_DAYS)
     target = tmp_path / "letter.txt"
     printed = invoke("invoice", "letter", "INV-1", "--as-of", LATER, "--save", str(target))

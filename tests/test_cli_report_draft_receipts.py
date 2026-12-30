@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -50,7 +51,7 @@ def test_a_posted_receipt_leaves_the_page(invoke: Invoke) -> None:
     assert all(entry["receipt"] != "DN-1" for entry in found["receipts"])
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     invoke("receipt", "add", "--number", "DN-2", "--supplier", "SUP-1")
     target = tmp_path / "drafts.csv"

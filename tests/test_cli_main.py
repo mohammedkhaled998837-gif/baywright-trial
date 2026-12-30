@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from pathlib import Path
 
 import click
 import pytest
@@ -20,7 +21,7 @@ from baywright.cli.main import run
 
 
 def test_no_subcommand_prints_the_help_and_succeeds(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """`bay` on its own is a question, and the answer is the help."""
     monkeypatch.setenv("BAY_DATA_DIR", str(tmp_path / "var"))
@@ -29,7 +30,7 @@ def test_no_subcommand_prints_the_help_and_succeeds(
 
 
 def test_a_typed_error_is_written_as_json_when_json_was_asked_for(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """A script that asked for JSON gets JSON, on the stream it is reading."""
     monkeypatch.setenv("BAY_DATA_DIR", str(tmp_path / "var"))
@@ -55,7 +56,7 @@ def test_an_aborted_prompt_exits_with_the_abort_status(
 
 
 def test_a_usage_error_is_reported_and_exits_unusable(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """A missing argument is click's to report, and its text is what an operator reads."""
     monkeypatch.setenv("BAY_DATA_DIR", str(tmp_path / "var"))
@@ -66,7 +67,7 @@ def test_a_usage_error_is_reported_and_exits_unusable(
 
 
 def test_help_and_version_exit_through_systemexit(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """`--help` raises inside click; the status has to come back as a number."""
     monkeypatch.setenv("BAY_DATA_DIR", str(tmp_path / "var"))

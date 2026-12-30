@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from baywright.money import Money
-from baywright.store import credit_over_bill
+from baywright.store import credit_notes, invoicing
 from tests.conftest import Invoke
 from tests.test_cli_invoice import price_a_period
 
@@ -16,10 +19,10 @@ YESTERDAY = (TODAY - timedelta(days=1)).isoformat()
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()
 
 
-def a_bill(invoke: Invoke) -> dict:
+def a_bill(invoke: Invoke) -> dict[str, object]:
     """A priced period, invoiced to one customer, as the issued bill."""
     price_a_period(invoke)
-    return json.loads(
+    issued = json.loads(
         invoke(
             "--json",
             "invoice",
@@ -34,6 +37,8 @@ def a_bill(invoke: Invoke) -> dict:
             TOMORROW,
         ).stdout
     )
+    assert isinstance(issued, dict)
+    return issued
 
 
 def test_a_bill_credited_within_its_charge_is_not_listed(invoke: Invoke) -> None:
@@ -44,7 +49,9 @@ def test_a_bill_credited_within_its_charge_is_not_listed(invoke: Invoke) -> None
     assert "no bill was credited beyond what it charged" in result.stdout
 
 
-def test_a_bill_credited_beyond_its_charge_is_listed(invoke: Invoke, monkeypatch) -> None:
+def test_a_bill_credited_beyond_its_charge_is_listed(
+    invoke: Invoke, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     invoice = SimpleNamespace(
         id="INV-ID-1",
@@ -54,8 +61,8 @@ def test_a_bill_credited_beyond_its_charge_is_listed(invoke: Invoke, monkeypatch
         subtotal=Money(1000),
     )
     credit = SimpleNamespace(invoice_id="INV-ID-1", amount=Money(1500), reason="typo")
-    monkeypatch.setattr(credit_over_bill.invoicing, "list_invoices", lambda *_a, **_k: [invoice])
-    monkeypatch.setattr(credit_over_bill.credit_notes, "credit_notes", lambda *_a, **_k: [credit])
+    monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [invoice])
+    monkeypatch.setattr(credit_notes, "credit_notes", lambda *_a, **_k: [credit])
     invoke("init")
     report = json.loads(invoke("--json", "report", "credit-over-bill").stdout)
     assert report["count"] == 1
@@ -71,7 +78,7 @@ def test_a_book_with_no_credit_says_so(invoke: Invoke) -> None:
     assert "no bill was credited beyond what it charged" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     invoke("init")
     target = tmp_path / "over.csv"
     result = invoke("report", "credit-over-bill", "--csv", str(target))

@@ -11,13 +11,19 @@ from __future__ import annotations
 from datetime import date
 from types import SimpleNamespace
 
+import pytest
+
+from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import (
     credit_month,
+    credit_notes,
     credit_reason,
     dispute_month,
+    invoicing,
     last_bill,
     paid_month,
+    payments,
     period_length,
     tax_rate_month,
     void_month,
@@ -58,44 +64,56 @@ def test_a_reason_with_no_credit_is_no_share() -> None:
     assert credit_reason._share_of(0, 0) == 0
 
 
-def test_a_credit_with_no_reason_is_still_a_reason(monkeypatch) -> None:
+def test_a_credit_with_no_reason_is_still_a_reason(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
     note = SimpleNamespace(
         reason="   ",
         amount=Money(700),
         credited_at=SimpleNamespace(year=2026, month=3),
     )
-    monkeypatch.setattr(credit_reason.credit_notes, "credit_notes", lambda *_a, **_k: [note])
-    found = credit_reason.by_reason(None)
+    monkeypatch.setattr(credit_notes, "credit_notes", lambda *_a, **_k: [note])
+    found = credit_reason.by_reason(transaction)
     assert found[0][0].reason == "no reason given"
     assert found[0][1] == 10_000
 
 
-def test_no_payment_means_no_busiest_month(monkeypatch) -> None:
-    monkeypatch.setattr(paid_month.payments, "payments", lambda *_a, **_k: [])
-    assert paid_month.busiest(None) is None
+def test_no_payment_means_no_busiest_month(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
+    monkeypatch.setattr(payments, "payments", lambda *_a, **_k: [])
+    assert paid_month.busiest(transaction) is None
 
 
-def test_no_credit_means_no_heaviest_month(monkeypatch) -> None:
-    monkeypatch.setattr(credit_month.credit_notes, "credit_notes", lambda *_a, **_k: [])
-    assert credit_month.heaviest(None) is None
+def test_no_credit_means_no_heaviest_month(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
+    monkeypatch.setattr(credit_notes, "credit_notes", lambda *_a, **_k: [])
+    assert credit_month.heaviest(transaction) is None
 
 
-def test_no_bill_means_no_silent_customer(monkeypatch) -> None:
-    monkeypatch.setattr(last_bill.invoicing, "list_invoices", lambda *_a, **_k: [])
-    assert last_bill.by_customer(None) == []
+def test_no_bill_means_no_silent_customer(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
+    monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [])
+    assert last_bill.by_customer(transaction) == []
 
 
-def test_no_bill_means_no_rate_used(monkeypatch) -> None:
-    monkeypatch.setattr(tax_rate_month.invoicing, "list_invoices", lambda *_a, **_k: [])
-    assert tax_rate_month.rates(None) == []
+def test_no_bill_means_no_rate_used(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
+    monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [])
+    assert tax_rate_month.rates(transaction) == []
 
 
-def test_a_voided_bill_is_not_a_rate_used(monkeypatch) -> None:
+def test_a_voided_bill_is_not_a_rate_used(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
     voided = SimpleNamespace(
         voided_at="2026-04-02T09:00:00+00:00",
         tax_basis_points=1400,
         period_end=date(2026, 3, 31),
         tax=Money(0),
     )
-    monkeypatch.setattr(tax_rate_month.invoicing, "list_invoices", lambda *_a, **_k: [voided])
-    assert tax_rate_month.rates(None) == []
+    monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [voided])
+    assert tax_rate_month.rates(transaction) == []

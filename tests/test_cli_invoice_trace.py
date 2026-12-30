@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke
 from tests.test_cli_invoice import price_a_period
@@ -31,7 +32,9 @@ def _issued(invoke: Invoke) -> str:
             TOMORROW,
         ).stdout
     )
-    return issued["total"]
+    total = issued["total"]
+    assert isinstance(total, str)
+    return total
 
 
 def test_a_bill_with_a_payment_shows_it_and_the_balance(invoke: Invoke) -> None:
@@ -69,7 +72,7 @@ def test_an_unknown_bill_is_refused(invoke: Invoke) -> None:
     assert result.exit_code != 0
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     _issued(invoke)
     invoke("invoice", "pay", "INV-1", "--amount", "1.00")
     target = tmp_path / "trace.csv"

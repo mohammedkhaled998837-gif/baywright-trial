@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -81,7 +82,7 @@ def test_an_empty_warehouse_says_so(invoke: Invoke) -> None:
     assert "no location is holding stock" in printed.stdout
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     target = tmp_path / "mix.csv"
     printed = invoke("report", "location-mix", "--csv", str(target))

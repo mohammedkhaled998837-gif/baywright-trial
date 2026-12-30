@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -31,7 +32,7 @@ def test_a_book_with_nothing_says_every_item_has_one(invoke: Invoke) -> None:
     assert "every stocked item has a reorder point" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     target = tmp_path / "points.csv"
     result = invoke("report", "items-no-reorder", "--csv", str(target))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 from tests.test_cli_invoice import price_a_period
@@ -81,7 +82,7 @@ def test_credits_export_their_reason_and_amount(invoke: Invoke) -> None:
     assert "damaged pallet" in document
 
 
-def test_an_export_to_a_file_reports_how_many_rows(invoke: Invoke, tmp_path) -> None:
+def test_an_export_to_a_file_reports_how_many_rows(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     target = tmp_path / "receipts.csv"
     result = invoke("export", "receipts", "--out", str(target))

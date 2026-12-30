@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from baywright.store import orders_no_lines
+import pytest
+
+from baywright.store import orders, orders_no_lines
 from tests.conftest import Invoke
 
 
@@ -19,7 +22,7 @@ class FakeTx:
         return [{"order_id": "o-1"}, {"order_id": "o-2"}]
 
 
-def test_the_store_lists_only_orders_with_no_lines(monkeypatch) -> None:
+def test_the_store_lists_only_orders_with_no_lines(monkeypatch: pytest.MonkeyPatch) -> None:
 
     made = datetime(2026, 3, 2, 8, 0, tzinfo=timezone.utc)
     rows = [
@@ -30,7 +33,7 @@ def test_the_store_lists_only_orders_with_no_lines(monkeypatch) -> None:
             id="o-3", number="SO-1", status=SimpleNamespace(value="open"), created_at=made
         ),
     ]
-    monkeypatch.setattr(orders_no_lines.orders, "list_orders", lambda *_a, **_k: rows)
+    monkeypatch.setattr(orders, "list_orders", lambda *_a, **_k: rows)
     found = orders_no_lines.orders_without_lines(FakeTx())  # type: ignore[arg-type]
     assert [row.number for row in found] == ["SO-2"]
 
@@ -42,7 +45,7 @@ def test_a_book_with_no_order_says_every_one_carries_something(invoke: Invoke) -
     assert "every order carries something" in result.stdout
 
 
-def test_an_empty_order_is_listed(invoke: Invoke, monkeypatch) -> None:
+def test_an_empty_order_is_listed(invoke: Invoke, monkeypatch: pytest.MonkeyPatch) -> None:
 
     row = orders_no_lines.EmptyOrder(
         number="SO-9", status="open", created_at="2026-03-02T08:00:00+00:00"
@@ -57,7 +60,9 @@ def test_an_empty_order_is_listed(invoke: Invoke, monkeypatch) -> None:
     assert "1 orders carry nothing" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path, monkeypatch) -> None:
+def test_the_rows_write_to_csv(
+    invoke: Invoke, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     row = orders_no_lines.EmptyOrder(
         number="SO-9", status="open", created_at="2026-03-02T08:00:00+00:00"

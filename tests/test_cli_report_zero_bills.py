@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from baywright.money import Money
-from baywright.store import zero_bills
+from baywright.store import invoicing
 from tests.conftest import Invoke
 from tests.test_cli_invoice import price_a_period
 
@@ -42,7 +45,7 @@ def test_a_priced_bill_is_not_zero(invoke: Invoke) -> None:
     assert "no live bill came to nothing" in result.stdout
 
 
-def test_a_zero_bill_is_listed(invoke: Invoke, monkeypatch) -> None:
+def test_a_zero_bill_is_listed(invoke: Invoke, monkeypatch: pytest.MonkeyPatch) -> None:
     invoice = SimpleNamespace(
         customer_code="CUS-1",
         customer_id="CUS-1",
@@ -53,7 +56,7 @@ def test_a_zero_bill_is_listed(invoke: Invoke, monkeypatch) -> None:
         voided_at=None,
         total=Money(0),
     )
-    monkeypatch.setattr(zero_bills.invoicing, "list_invoices", lambda *_a, **_k: [invoice])
+    monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [invoice])
     invoke("init")
     report = json.loads(invoke("--json", "report", "zero-bills").stdout)
     assert report["count"] == 1
@@ -62,7 +65,7 @@ def test_a_zero_bill_is_listed(invoke: Invoke, monkeypatch) -> None:
     assert "came to nothing" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     invoke("init")
     target = tmp_path / "zero.csv"
     result = invoke("report", "zero-bills", "--csv", str(target))

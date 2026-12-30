@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke
 from tests.test_cli_invoice import price_a_period
@@ -53,7 +54,7 @@ def test_an_empty_book_says_so(invoke: Invoke) -> None:
     assert "no handling charge has been priced yet" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     price_a_period(invoke)
     target = tmp_path / "volume.csv"
     result = invoke("report", "handling-volume", "--csv", str(target))

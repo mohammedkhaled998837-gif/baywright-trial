@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
-from baywright.store import receipts_expected_past
+import pytest
+
+from baywright.store import partners, receipts_expected_past, receiving
 from tests.conftest import Invoke, seed_open_order
 
 
@@ -34,15 +37,11 @@ class FakeTx:
     """A transaction the report never queries directly."""
 
 
-def test_the_lateness_is_counted_from_the_day_it_was_due(monkeypatch) -> None:
+def test_the_lateness_is_counted_from_the_day_it_was_due(monkeypatch: pytest.MonkeyPatch) -> None:
     expected = datetime(2026, 3, 5, 8, 0, tzinfo=timezone.utc)
     receipt = SimpleNamespace(number="DN-2", supplier_id="SUP-1", expected_at=expected)
-    monkeypatch.setattr(
-        receipts_expected_past.receiving, "list_receipts", lambda *_a, **_k: [receipt]
-    )
-    monkeypatch.setattr(
-        receipts_expected_past.partners, "codes_by_id", lambda *_a, **_k: {"SUP-1": "SUP-1"}
-    )
+    monkeypatch.setattr(receiving, "list_receipts", lambda *_a, **_k: [receipt])
+    monkeypatch.setattr(partners, "codes_by_id", lambda *_a, **_k: {"SUP-1": "SUP-1"})
     now = datetime(2026, 3, 12, 9, 0, tzinfo=timezone.utc)
     rows = receipts_expected_past.overdue_receipts(FakeTx(), now=now)  # type: ignore[arg-type]
     assert [(row.days_late, row.expected_on) for row in rows] == [(7, "2026-03-05")]
@@ -55,7 +54,7 @@ def test_a_book_with_no_receipt_says_nothing_is_late(invoke: Invoke) -> None:
     assert "no receipt is past its expected date" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     invoke("receipt", "add", "--number", "DN-2", "--supplier", "SUP-1", "--expected", "2026-03-05")
     target = tmp_path / "late.csv"

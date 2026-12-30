@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from baywright.money import Money
 from baywright.store import bills_no_lines, invoicing
@@ -49,7 +52,7 @@ def test_a_book_with_no_bill_says_every_bill_carries_lines(invoke: Invoke) -> No
     assert "every live bill carries lines" in result.stdout
 
 
-def test_a_bare_bill_is_listed(invoke: Invoke, monkeypatch) -> None:
+def test_a_bare_bill_is_listed(invoke: Invoke, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [_fake_invoice()])
     invoke("init")
     report = json.loads(invoke("--json", "report", "bills-no-lines").stdout)
@@ -67,12 +70,14 @@ class FakeTx:
         return []
 
 
-def test_the_money_on_bare_bills_totals(monkeypatch) -> None:
+def test_the_money_on_bare_bills_totals(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [_fake_invoice()])
     assert bills_no_lines.money(FakeTx()).cents == 1200  # type: ignore[arg-type]
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path, monkeypatch) -> None:
+def test_the_rows_write_to_csv(
+    invoke: Invoke, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [_fake_invoice()])
     invoke("init")
     target = tmp_path / "bare.csv"

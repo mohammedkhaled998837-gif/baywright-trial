@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
@@ -16,7 +17,9 @@ def test_a_pickable_order_is_not_short(invoke: Invoke) -> None:
     assert "every one of the 1 open orders can be picked in full" in printed.stdout
 
 
-def test_an_order_whose_stock_is_off_the_pick_face_is_short(invoke: Invoke, database) -> None:
+def test_an_order_whose_stock_is_off_the_pick_face_is_short(
+    invoke: Invoke, database: Database
+) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("UPDATE location SET kind = 'bulk' WHERE code = 'A-01-01'")
@@ -37,7 +40,7 @@ def test_an_order_with_no_lines_is_not_counted(invoke: Invoke) -> None:
     assert payload["checked"] == 1
 
 
-def test_a_draft_order_is_checked(invoke: Invoke, database) -> None:
+def test_a_draft_order_is_checked(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     invoke("order", "add", "--number", "SO-2", "--customer", "CUS-1")
     invoke("order", "add-line", "SO-2", "--item", "MILK-1", "--quantity", "50")
@@ -49,7 +52,7 @@ def test_a_draft_order_is_checked(invoke: Invoke, database) -> None:
     assert numbers == ["SO-2", "SO-1"]
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, database) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("UPDATE location SET kind = 'bulk' WHERE code = 'A-01-01'")
@@ -58,7 +61,7 @@ def test_the_page_can_be_written_as_csv(invoke: Invoke, database) -> None:
     assert "SO-1" in written.stdout
 
 
-def test_a_shipped_order_is_not_checked(invoke: Invoke, database) -> None:
+def test_a_shipped_order_is_not_checked(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     invoke("order", "add", "--number", "SO-2", "--customer", "CUS-1")
     invoke("order", "add-line", "SO-2", "--item", "MILK-1", "--quantity", "2")

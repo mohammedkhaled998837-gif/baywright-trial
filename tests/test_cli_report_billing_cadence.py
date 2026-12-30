@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke
 from tests.test_cli_invoice import price_a_period
 
@@ -37,7 +39,7 @@ def test_one_bill_has_no_cadence_yet(invoke: Invoke) -> None:
     assert "no customer has been billed twice yet" in result.stdout
 
 
-def test_two_bills_are_one_gap(invoke: Invoke, database) -> None:
+def test_two_bills_are_one_gap(invoke: Invoke, database: Database) -> None:
     a_bill(invoke)
     with database.transaction() as tx:
         tx.execute(
@@ -55,7 +57,7 @@ def test_two_bills_are_one_gap(invoke: Invoke, database) -> None:
     assert row["shortest_days"] == row["longest_days"] == 30
 
 
-def test_the_page_reads_the_sentence_and_the_table(invoke: Invoke, database) -> None:
+def test_the_page_reads_the_sentence_and_the_table(invoke: Invoke, database: Database) -> None:
     a_bill(invoke)
     with database.transaction() as tx:
         tx.execute(
@@ -72,7 +74,7 @@ def test_the_page_reads_the_sentence_and_the_table(invoke: Invoke, database) -> 
     assert "the longest cycle is" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, database, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, database: Database, tmp_path: Path) -> None:
     a_bill(invoke)
     with database.transaction() as tx:
         tx.execute(

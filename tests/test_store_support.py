@@ -97,7 +97,7 @@ def test_a_row_that_is_not_there_is_a_typed_not_found(database: Database) -> Non
 def test_a_generic_store_refuses_a_table_outside_the_allowlist() -> None:
     """The shared store is built from a table name, so it checks that name first."""
     with pytest.raises(UnsupportedError, match="not readable here"):
-        CodeStore(table="sqlite_master", entity="x", mapper=lambda row: row)
+        CodeStore(table="sqlite_master", entity="x", mapper=location_store._to_location)
 
 
 def test_a_filter_on_a_column_the_table_lacks_is_refused(database: Database) -> None:

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from datetime import date
 
+from baywright.db.connection import Database
 from baywright.store import chase
 from tests.conftest import Invoke
 from tests.test_cli_report_calls import an_invoice
 
 
 def test_a_bill_issued_late_in_the_evening_has_waited_the_warehouse_days(
-    invoke: Invoke, database
+    invoke: Invoke, database: Database
 ) -> None:
     """22:30 UTC is the next day three hours ahead, so the bill has waited one day less."""
     an_invoice(invoke)

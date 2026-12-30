@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -43,7 +44,7 @@ def a_paid_invoice(invoke: Invoke) -> str:
     return total
 
 
-def test_the_months_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_months_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     a_paid_invoice(invoke)
     target = tmp_path / "cash.csv"
     printed = invoke("report", "cash", "--csv", str(target))
@@ -54,7 +55,7 @@ def test_the_months_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
     assert len(lines) == 2
 
 
-def test_the_days_to_pay_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_days_to_pay_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     a_paid_invoice(invoke)
     target = tmp_path / "dso.csv"
     printed = invoke("report", "dso", "--csv", str(target))
@@ -64,7 +65,7 @@ def test_the_days_to_pay_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None
     assert lines[1].startswith(f"{TODAY.year:04d}-{TODAY.month:02d},1,")
 
 
-def test_the_forecast_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_forecast_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     a_paid_invoice(invoke)
     target = tmp_path / "forecast.csv"
     printed = invoke("report", "forecast", "--csv", str(target))
@@ -74,7 +75,7 @@ def test_the_forecast_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
     assert len(lines) >= 2
 
 
-def test_the_money_per_customer_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_money_per_customer_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     a_paid_invoice(invoke)
     target = tmp_path / "cash-customers.csv"
     printed = invoke("report", "cash", "--by-customer", "--csv", str(target))
@@ -84,7 +85,7 @@ def test_the_money_per_customer_can_be_written_as_csv(invoke: Invoke, tmp_path) 
     assert lines[1].startswith("CUS-1,")
 
 
-def test_the_days_to_pay_can_be_read_per_customer(invoke: Invoke, tmp_path) -> None:
+def test_the_days_to_pay_can_be_read_per_customer(invoke: Invoke, tmp_path: Path) -> None:
     a_paid_invoice(invoke)
     found = json.loads(invoke("--json", "report", "dso", "--by-customer").stdout)
     assert found["count"] == 1
@@ -105,7 +106,7 @@ def test_no_paid_bill_means_no_days_to_average(invoke: Invoke) -> None:
     assert "nothing to average" in printed.stdout
 
 
-def test_the_forecast_can_be_read_per_customer(invoke: Invoke, tmp_path) -> None:
+def test_the_forecast_can_be_read_per_customer(invoke: Invoke, tmp_path: Path) -> None:
     an_open_invoice = a_paid_invoice  # noqa: F841 - the same world, one bill
     an_open_invoice(invoke)
     invoke("invoice", "pay", "INV-1", "--amount", "1.00")
@@ -114,7 +115,9 @@ def test_the_forecast_can_be_read_per_customer(invoke: Invoke, tmp_path) -> None
     assert "nothing falls due" in invoke("report", "forecast", "--by-customer").stdout
 
 
-def test_a_bill_with_a_due_date_shows_in_the_customer_forecast(invoke: Invoke, tmp_path) -> None:
+def test_a_bill_with_a_due_date_shows_in_the_customer_forecast(
+    invoke: Invoke, tmp_path: Path
+) -> None:
     seed_open_order(invoke)
     invoke("partner", "terms", "CUS-1", "--days", "7")
     invoke("billing", "rate", "set", "--kind", "pick", "--rate", "1.00", "--from", YESTERDAY)

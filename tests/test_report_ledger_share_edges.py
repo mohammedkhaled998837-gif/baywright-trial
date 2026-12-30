@@ -9,19 +9,26 @@ when it matters.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
+import pytest
 
+from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import (
+    credit_notes,
     credit_on_void,
     credit_share_month,
     expiry_month,
+    invoicing,
+    items,
     line_value,
     negative_stock,
     order_kind_count,
+    partners,
+    payments,
     receipt_kind_count,
     split_payments,
     still_items,
+    stock,
     terms_gap,
     zero_bills,
 )
@@ -44,42 +51,54 @@ def test_no_order_has_no_average_kinds() -> None:
     assert order_kind_count.OrderKinds(month="2026-03", orders=0, kinds=0).average_kinds == 0
 
 
-def test_an_empty_ledger_has_no_negative_item(monkeypatch) -> None:
-    monkeypatch.setattr(negative_stock.stock, "by_location", lambda *_a, **_k: {})
-    monkeypatch.setattr(negative_stock.items, "skus_by_id", lambda *_a, **_k: {})
-    assert negative_stock.items_below_zero(None) == []
+def test_an_empty_ledger_has_no_negative_item(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
+    monkeypatch.setattr(stock, "by_location", lambda *_a, **_k: {})
+    monkeypatch.setattr(items, "skus_by_id", lambda *_a, **_k: {})
+    assert negative_stock.items_below_zero(transaction) == []
 
 
-def test_an_empty_ledger_has_no_still_item(monkeypatch) -> None:
-    monkeypatch.setattr(still_items.stock, "by_location", lambda *_a, **_k: {})
-    monkeypatch.setattr(still_items.items, "skus_by_id", lambda *_a, **_k: {})
-    assert still_items.never_moved(SimpleNamespace(query_all=lambda *_a, **_k: [])) == []
+def test_an_empty_ledger_has_no_still_item(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
+    monkeypatch.setattr(stock, "by_location", lambda *_a, **_k: {})
+    monkeypatch.setattr(items, "skus_by_id", lambda *_a, **_k: {})
+    assert still_items.never_moved(transaction) == []
 
 
-def test_no_bill_is_no_share_of_the_credits(monkeypatch) -> None:
+def test_no_bill_is_no_share_of_the_credits(monkeypatch: pytest.MonkeyPatch) -> None:
     row = credit_share_month.CreditShareMonth(month="2026-03", billed=Money(0), credited=Money(0))
     assert row.share_basis_points == 0
 
 
-def test_a_book_with_no_bill_has_no_zero_bill(monkeypatch) -> None:
-    monkeypatch.setattr(zero_bills.invoicing, "list_invoices", lambda *_a, **_k: [])
-    assert zero_bills.bills(None) == []
+def test_a_book_with_no_bill_has_no_zero_bill(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
+    monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [])
+    assert zero_bills.bills(transaction) == []
 
 
-def test_a_book_with_no_void_has_no_credit_on_one(monkeypatch) -> None:
-    monkeypatch.setattr(credit_on_void.invoicing, "list_invoices", lambda *_a, **_k: [])
-    monkeypatch.setattr(credit_on_void.credit_notes, "credit_notes", lambda *_a, **_k: [])
-    assert credit_on_void.credits_on_void(None) == []
-    assert credit_on_void.money(None) == Money(0)
+def test_a_book_with_no_void_has_no_credit_on_one(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
+    monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [])
+    monkeypatch.setattr(credit_notes, "credit_notes", lambda *_a, **_k: [])
+    assert credit_on_void.credits_on_void(transaction) == []
+    assert credit_on_void.money(transaction) == Money(0)
 
 
-def test_a_book_with_no_payment_has_no_split_bill(monkeypatch) -> None:
-    monkeypatch.setattr(split_payments.invoicing, "list_invoices", lambda *_a, **_k: [])
-    monkeypatch.setattr(split_payments.payments, "payments", lambda *_a, **_k: [])
-    assert split_payments.bills(None) == []
+def test_a_book_with_no_payment_has_no_split_bill(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
+    monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [])
+    monkeypatch.setattr(payments, "payments", lambda *_a, **_k: [])
+    assert split_payments.bills(transaction) == []
 
 
-def test_a_book_with_no_partner_has_no_terms_gap(monkeypatch) -> None:
-    monkeypatch.setattr(terms_gap.partners, "list_partners", lambda *_a, **_k: [])
-    monkeypatch.setattr(terms_gap.invoicing, "list_invoices", lambda *_a, **_k: [])
-    assert terms_gap.by_customer(None) == []
+def test_a_book_with_no_partner_has_no_terms_gap(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
+    monkeypatch.setattr(partners, "list_partners", lambda *_a, **_k: [])
+    monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [])
+    assert terms_gap.by_customer(transaction) == []

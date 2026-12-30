@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from datetime import date
 
+from baywright.db.connection import Database
 from baywright.store import credit_hold_aging
 from tests.conftest import Invoke, seed_open_order
 
 
 def test_a_hold_placed_late_in_the_evening_started_the_next_warehouse_day(
-    invoke: Invoke, database
+    invoke: Invoke, database: Database
 ) -> None:
     """22:30 UTC is the next day three hours ahead, so the hold is one day younger."""
     seed_open_order(invoke)

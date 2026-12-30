@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke
 from tests.test_cli_invoice import price_a_period
@@ -80,7 +81,7 @@ def test_a_voided_bill_keeps_its_lines_off_the_page(invoke: Invoke) -> None:
     assert "no bill carries a line yet" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     price_a_period(invoke)
     issue(invoke)
     target = tmp_path / "lines.csv"

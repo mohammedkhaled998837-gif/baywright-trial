@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 from tests.test_cli_invoice import price_a_period
@@ -898,7 +899,7 @@ def test_the_fill_rate_can_be_read_one_line_per_customer(invoke: Invoke) -> None
     assert entry["fill"] == 1.0
 
 
-def test_the_customer_fill_rate_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_customer_fill_rate_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     invoke("allocate", "SO-1")
     invoke("pick", "SO-1")

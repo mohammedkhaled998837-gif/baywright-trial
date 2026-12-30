@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke
 
@@ -32,7 +33,7 @@ def test_a_book_with_no_item_says_every_item_has_one(invoke: Invoke) -> None:
     assert "every active item has a case size" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     invoke("init")
     invoke("item", "add", "--sku", "MILK-1", "--name", "Milk 1L")
     target = tmp_path / "cases.csv"

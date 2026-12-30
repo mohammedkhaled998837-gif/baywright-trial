@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke
 
@@ -54,7 +55,7 @@ def test_the_page_reads_the_sentence_and_the_table(invoke: Invoke) -> None:
     assert "priced nowhere" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     a_receipt(invoke)
     target = tmp_path / "unpriced.csv"
     result = invoke("report", "unpriced-receipts", "--csv", str(target))

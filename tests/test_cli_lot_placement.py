@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
@@ -21,7 +22,9 @@ def test_a_placed_lot_shows_its_shelf(invoke: Invoke) -> None:
     assert "holds 10, placed 10, awaiting 0" in printed.stdout
 
 
-def test_a_lot_left_in_receiving_says_how_much_is_waiting(invoke: Invoke, database) -> None:
+def test_a_lot_left_in_receiving_says_how_much_is_waiting(
+    invoke: Invoke, database: Database
+) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'putaway'")

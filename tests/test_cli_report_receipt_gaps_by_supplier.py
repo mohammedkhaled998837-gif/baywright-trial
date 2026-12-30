@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
@@ -15,7 +16,7 @@ def test_a_matched_receipt_leaves_no_supplier(invoke: Invoke) -> None:
     assert "no supplier disagrees with the ledger" in printed.stdout
 
 
-def test_a_gap_is_attributed_to_its_supplier(invoke: Invoke, database) -> None:
+def test_a_gap_is_attributed_to_its_supplier(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'receipt'")
@@ -31,7 +32,7 @@ def test_a_gap_is_attributed_to_its_supplier(invoke: Invoke, database) -> None:
     assert "1 suppliers off, -10 in total" in printed.stdout
 
 
-def test_two_suppliers_are_counted_apart(invoke: Invoke, database) -> None:
+def test_two_suppliers_are_counted_apart(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     invoke("partner", "add", "--code", "SUP-2", "--name", "Delta Foods", "--role", "supplier")
     invoke("receipt", "add", "--number", "DN-2", "--supplier", "SUP-2")
@@ -54,7 +55,7 @@ def test_two_suppliers_are_counted_apart(invoke: Invoke, database) -> None:
     assert codes == ["SUP-1", "SUP-2"]
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, database) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'receipt'")

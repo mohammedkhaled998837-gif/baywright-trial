@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -36,7 +37,7 @@ def test_a_posted_delivery_does_not_count(invoke: Invoke) -> None:
     assert "nothing is expected today" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     invoke("receipt", "add", "--number", "DN-2", "--supplier", "SUP-1", "--expected", TODAY)
     target = tmp_path / "today.csv"

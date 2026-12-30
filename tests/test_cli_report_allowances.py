@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -83,7 +84,7 @@ def test_the_page_can_be_bounded_by_a_day(invoke: Invoke) -> None:
     assert found["count"] == 0
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     invoke("invoice", "write-off", "INV-1", "--reason", "customer gone")
     target = tmp_path / "allowances.csv"

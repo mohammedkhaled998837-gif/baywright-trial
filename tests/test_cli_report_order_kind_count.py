@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -32,7 +33,7 @@ def test_the_page_reads_the_sentence_and_the_table(invoke: Invoke) -> None:
     assert "averaged" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     target = tmp_path / "kinds.csv"
     result = invoke("report", "order-kinds", "--csv", str(target))

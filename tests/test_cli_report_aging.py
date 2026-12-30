@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
+from baywright.db.connection import Database
 from baywright.store import aging
 from tests.conftest import Invoke, seed_open_order
 
@@ -63,7 +65,7 @@ def test_the_bill_issued_today_is_the_money_that_moved(invoke: Invoke) -> None:
     assert f"{moved:.2f}" == total
 
 
-def test_the_comparison_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_comparison_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     target = tmp_path / "shift.csv"
     printed = invoke("report", "aging", "--compare-days", "30", "--csv", str(target))
@@ -75,7 +77,7 @@ def test_the_comparison_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
 
 
 def test_a_bill_issued_late_in_the_evening_ages_from_the_warehouse_day(
-    invoke: Invoke, database
+    invoke: Invoke, database: Database
 ) -> None:
     """22:30 UTC is already the next day three hours ahead, so the bill is one day younger."""
     an_invoice(invoke)

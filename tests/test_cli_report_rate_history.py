@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke
 from tests.test_cli_invoice import price_a_period
@@ -39,7 +40,7 @@ def test_a_book_with_no_rate_says_so(invoke: Invoke) -> None:
     assert "no rate has been set yet" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     price_a_period(invoke)
     target = tmp_path / "rates.csv"
     result = invoke("report", "rate-history", "--csv", str(target))

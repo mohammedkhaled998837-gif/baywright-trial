@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from baywright.store import receipts_no_lines
+import pytest
+
+from baywright.store import partners, receipts_no_lines, receiving
 from tests.conftest import Invoke
 
 
@@ -19,7 +22,9 @@ class FakeTx:
         return [{"receipt_id": "r-1"}, {"receipt_id": "r-2"}]
 
 
-def test_the_store_keeps_only_posted_receipts_with_no_lines(monkeypatch) -> None:
+def test_the_store_keeps_only_posted_receipts_with_no_lines(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
 
     posted = datetime(2026, 3, 2, 8, 0, tzinfo=timezone.utc)
     rows = [
@@ -27,10 +32,8 @@ def test_the_store_keeps_only_posted_receipts_with_no_lines(monkeypatch) -> None
         SimpleNamespace(id="r-2", number="RCV-1", supplier_id="SUP-1", posted_at=None),
         SimpleNamespace(id="r-3", number="RCV-3", supplier_id="SUP-1", posted_at=posted),
     ]
-    monkeypatch.setattr(receipts_no_lines.receiving, "list_receipts", lambda *_a, **_k: rows)
-    monkeypatch.setattr(
-        receipts_no_lines.partners, "codes_by_id", lambda *_a, **_k: {"SUP-1": "SUP-1"}
-    )
+    monkeypatch.setattr(receiving, "list_receipts", lambda *_a, **_k: rows)
+    monkeypatch.setattr(partners, "codes_by_id", lambda *_a, **_k: {"SUP-1": "SUP-1"})
     found = receipts_no_lines.receipts(FakeTx())  # type: ignore[arg-type]
     assert [row.number for row in found] == ["RCV-2"]
 
@@ -42,7 +45,7 @@ def test_a_book_with_no_receipt_says_every_one_carries_something(invoke: Invoke)
     assert "every posted receipt carries something" in result.stdout
 
 
-def test_an_empty_receipt_is_listed(invoke: Invoke, monkeypatch) -> None:
+def test_an_empty_receipt_is_listed(invoke: Invoke, monkeypatch: pytest.MonkeyPatch) -> None:
 
     row = receipts_no_lines.EmptyReceipt(
         number="RCV-7", supplier="SUP-1", posted_at="2026-03-02T08:00:00+00:00"
@@ -57,7 +60,9 @@ def test_an_empty_receipt_is_listed(invoke: Invoke, monkeypatch) -> None:
     assert "1 posted receipts carry nothing" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path, monkeypatch) -> None:
+def test_the_rows_write_to_csv(
+    invoke: Invoke, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     row = receipts_no_lines.EmptyReceipt(
         number="RCV-7", supplier="SUP-1", posted_at="2026-03-02T08:00:00+00:00"

@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
+import pytest
+
+from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.store import brief, dunning
 from tests.conftest import Invoke, seed_open_order
@@ -101,7 +105,7 @@ def test_the_recorded_brief_says_what_it_wrote(invoke: Invoke) -> None:
     assert "written   1 reminders and 1 fees" in printed.stdout
 
 
-def test_the_brief_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_brief_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     a_late_invoice(invoke)
     target = tmp_path / "brief.csv"
     printed = invoke("report", "brief", "--as-of", LATER, "--csv", str(target))
@@ -114,7 +118,7 @@ def test_the_brief_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
 
 
 def test_the_brief_names_the_bills_nobody_has_paid_anything_against(
-    invoke: Invoke, tmp_path
+    invoke: Invoke, tmp_path: Path
 ) -> None:
     a_late_invoice(invoke)
     later = (TODAY + timedelta(days=120)).isoformat()
@@ -128,17 +132,19 @@ def test_the_brief_names_the_bills_nobody_has_paid_anything_against(
     assert any(line.startswith("write-offs,1,") for line in lines)
 
 
-def test_a_bill_that_settles_mid_brief_is_skipped(monkeypatch) -> None:
+def test_a_bill_that_settles_mid_brief_is_skipped(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
     """One customer paying between the read and the draft must not stop the morning."""
 
     def refuse(*_args: object, **_kwargs: object) -> object:
         raise ConflictError("this invoice owes nothing: there is nothing to ask for")
 
     monkeypatch.setattr(dunning, "draft", refuse)
-    assert brief._draft_one(None, number="INV-1", as_of=TODAY) is None
+    assert brief._draft_one(transaction, number="INV-1", as_of=TODAY) is None
 
 
-def test_the_brief_can_write_every_letter_to_a_directory(invoke: Invoke, tmp_path) -> None:
+def test_the_brief_can_write_every_letter_to_a_directory(invoke: Invoke, tmp_path: Path) -> None:
     a_late_invoice(invoke)
     out = tmp_path / "letters"
     printed = invoke("report", "brief", "--as-of", LATER, "--save-dir", str(out))

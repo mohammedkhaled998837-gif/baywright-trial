@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
@@ -36,7 +37,7 @@ def test_a_write_off_after_posting_is_not_a_receipt_gap(invoke: Invoke) -> None:
     assert payload["short"] == 0
 
 
-def test_a_receipt_with_no_ledger_row_reads_as_a_gap(invoke: Invoke, database) -> None:
+def test_a_receipt_with_no_ledger_row_reads_as_a_gap(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'receipt'")
@@ -52,7 +53,7 @@ def test_a_receipt_with_no_ledger_row_reads_as_a_gap(invoke: Invoke, database) -
     assert "1 gaps on 1 posted receipts, 1 short" in printed.stdout
 
 
-def test_an_extra_ledger_row_reads_as_an_excess(invoke: Invoke, database) -> None:
+def test_an_extra_ledger_row_reads_as_an_excess(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("UPDATE stock_move SET quantity_milli = 12000 WHERE reference_type = 'receipt'")

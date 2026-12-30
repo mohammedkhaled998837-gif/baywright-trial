@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -69,7 +70,7 @@ def test_a_hold_with_no_reason_is_refused(invoke: Invoke) -> None:
     assert "a hold needs a reason" in blank.stderr
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     invoke("lot", "hold", "L-1", "--reason", "the paperwork, as agreed")
     target = tmp_path / "quarantine.csv"

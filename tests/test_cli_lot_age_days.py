@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
-def a_lot_in_the_evening(invoke: Invoke, database) -> None:
+def a_lot_in_the_evening(invoke: Invoke, database: Database) -> None:
     """The seeded lot, received at 22:30 on the last of March, expiring a year later at midnight."""
     seed_open_order(invoke)
     with database.transaction() as tx:
@@ -18,7 +19,7 @@ def a_lot_in_the_evening(invoke: Invoke, database) -> None:
         tx.execute("UPDATE warehouse SET timezone_offset_hours = 3")
 
 
-def test_the_age_and_the_shelf_life_are_warehouse_days(invoke: Invoke, database) -> None:
+def test_the_age_and_the_shelf_life_are_warehouse_days(invoke: Invoke, database: Database) -> None:
     """Nine days from an April arrival, and 355 days left to the end of March."""
     a_lot_in_the_evening(invoke, database)
     found = json.loads(invoke("--json", "report", "lot-age", "--as-of", "2026-04-10").stdout)
@@ -27,7 +28,7 @@ def test_the_age_and_the_shelf_life_are_warehouse_days(invoke: Invoke, database)
     assert row["days_left"] == 355
 
 
-def test_the_page_can_be_narrowed_to_one_item(invoke: Invoke, database) -> None:
+def test_the_page_can_be_narrowed_to_one_item(invoke: Invoke, database: Database) -> None:
     """The item a buyer is deciding on is the one whose vintages they want to see."""
     a_lot_in_the_evening(invoke, database)
     mine = json.loads(

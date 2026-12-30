@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke
 from tests.test_cli_report_calls import an_invoice
 
 
-def test_the_utc_day_of_issue_is_in_the_past_in_the_warehouse(invoke: Invoke, database) -> None:
+def test_the_utc_day_of_issue_is_in_the_past_in_the_warehouse(
+    invoke: Invoke, database: Database
+) -> None:
     """22:30 UTC is already the next day three hours ahead, so that UTC day is before the bill."""
     total = an_invoice(invoke)
     with database.transaction() as tx:

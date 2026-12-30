@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -136,7 +137,7 @@ def test_the_customer_book_is_printed_with_its_columns(invoke: Invoke) -> None:
     assert "PROMISED" in printed.stdout
 
 
-def test_the_book_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_book_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     target = tmp_path / "book.csv"
     printed = invoke("report", "ar", "--csv", str(target))
@@ -147,7 +148,7 @@ def test_the_book_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
     assert lines[1].startswith("open,1,")
 
 
-def test_the_customer_book_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_customer_book_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     target = tmp_path / "customers.csv"
     printed = invoke("report", "ar", "--by-customer", "--csv", str(target))
@@ -250,7 +251,7 @@ def test_a_disputed_bill_is_marked_in_the_export(invoke: Invoke) -> None:
     assert found["bills"][0]["disputed"] is True
 
 
-def test_the_export_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_export_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     target = tmp_path / "ar.csv"
     printed = invoke("report", "ar", "--invoices", "--csv", str(target))

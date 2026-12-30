@@ -17,6 +17,7 @@ from baywright.spec.billing import StorageRateSpec
 from baywright.spec.enums import LocationKind, MoveKind
 from baywright.store import billing, stock
 from baywright.store import warehouse as warehouse_store
+from baywright.store.tiers import price_of, tiers_of
 from tests.test_store_allocation import make_item, make_location, make_lot
 
 RATE = 5
@@ -415,9 +416,9 @@ def test_a_tiered_tariff_prices_each_block_separately(
         )
         rate = billing.rate_on(tx, LocationKind.PICK, PERIOD_START)
         assert rate is not None
-        tiers = billing.tiers_of(tx, rate.id)
+        tiers = tiers_of(tx, rate.id)
         # 150 unit-days: the first 100 at 5 cents, the last 50 at 10 cents.
-        priced = billing.price_of(
+        priced = price_of(
             quantity_days_milli=150_000,
             cents_per_unit_day=rate.cents_per_unit_day,
             tiers=tiers,

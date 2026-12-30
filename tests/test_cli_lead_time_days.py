@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from baywright.db.connection import Database
 from baywright.store import lead_times
 from tests.conftest import Invoke, seed_open_order
 
 
-def test_a_receipt_written_and_posted_the_same_evening_is_no_wait(invoke: Invoke, database) -> None:
+def test_a_receipt_written_and_posted_the_same_evening_is_no_wait(
+    invoke: Invoke, database: Database
+) -> None:
     """22:00 and 01:00 UTC are one warehouse evening three hours ahead, so the lead is zero days."""
     seed_open_order(invoke)
     with database.transaction() as tx:

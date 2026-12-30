@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
@@ -15,7 +16,7 @@ def test_a_matched_receipt_leaves_no_item(invoke: Invoke) -> None:
     assert "no item disagrees with the ledger" in printed.stdout
 
 
-def test_a_gap_is_attributed_to_its_item(invoke: Invoke, database) -> None:
+def test_a_gap_is_attributed_to_its_item(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'receipt'")
@@ -30,7 +31,7 @@ def test_a_gap_is_attributed_to_its_item(invoke: Invoke, database) -> None:
     assert "1 items off, -10 in total" in printed.stdout
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, database) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'receipt'")

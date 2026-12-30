@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke
 
@@ -55,7 +56,7 @@ def test_an_unpriced_delivery_is_not_on_the_page(invoke: Invoke) -> None:
     assert "no delivery has been charged for yet" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     a_charged_receipt(invoke)
     target = tmp_path / "suppliers.csv"
     result = invoke("report", "supplier-yield", "--csv", str(target))

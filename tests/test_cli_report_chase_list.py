@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
@@ -16,7 +17,9 @@ def test_a_placed_receipt_leaves_nothing_to_chase(invoke: Invoke) -> None:
     assert "nothing to chase" in printed.stdout
 
 
-def test_a_waiting_receipt_names_the_supplier_and_its_number(invoke: Invoke, database) -> None:
+def test_a_waiting_receipt_names_the_supplier_and_its_number(
+    invoke: Invoke, database: Database
+) -> None:
     seed_open_order(invoke)
     invoke("partner", "phone", "SUP-1", "--phone", "01061998837")
     with database.transaction() as tx:
@@ -33,7 +36,7 @@ def test_a_waiting_receipt_names_the_supplier_and_its_number(invoke: Invoke, dat
     assert "01061998837" in printed.stdout
 
 
-def test_a_supplier_without_a_number_is_still_counted(invoke: Invoke, database) -> None:
+def test_a_supplier_without_a_number_is_still_counted(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'putaway'")
@@ -43,7 +46,7 @@ def test_a_supplier_without_a_number_is_still_counted(invoke: Invoke, database) 
     assert payload["chases"][0]["outstanding"] == "10"
 
 
-def test_two_lines_on_one_receipt_are_one_call(invoke: Invoke, database) -> None:
+def test_two_lines_on_one_receipt_are_one_call(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     invoke("receipt", "add", "--number", "DN-2", "--supplier", "SUP-1")
     invoke(
@@ -77,7 +80,7 @@ def test_two_lines_on_one_receipt_are_one_call(invoke: Invoke, database) -> None
     assert mine["outstanding"] == "5"
 
 
-def test_the_chase_list_can_be_written_as_csv(invoke: Invoke, database) -> None:
+def test_the_chase_list_can_be_written_as_csv(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'putaway'")

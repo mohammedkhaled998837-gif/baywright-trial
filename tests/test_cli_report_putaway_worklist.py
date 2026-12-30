@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 TODAY = datetime.now(tz=timezone.utc).date()
@@ -21,7 +22,7 @@ def test_a_fully_placed_receipt_leaves_no_work(invoke: Invoke) -> None:
     assert "every posted line has reached a shelf" in printed.stdout
 
 
-def test_a_partly_placed_receipt_leaves_the_rest(invoke: Invoke, database) -> None:
+def test_a_partly_placed_receipt_leaves_the_rest(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute(
@@ -41,7 +42,7 @@ def test_a_partly_placed_receipt_leaves_the_rest(invoke: Invoke, database) -> No
     assert "1 lines waiting, 4 in total" in printed.stdout
 
 
-def test_an_unplaced_receipt_shows_its_whole_quantity(invoke: Invoke, database) -> None:
+def test_an_unplaced_receipt_shows_its_whole_quantity(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'putaway'")
@@ -50,7 +51,7 @@ def test_an_unplaced_receipt_shows_its_whole_quantity(invoke: Invoke, database) 
     assert payload["work"][0]["outstanding"] == "10"
 
 
-def test_the_worklist_can_be_written_as_csv(invoke: Invoke, database) -> None:
+def test_the_worklist_can_be_written_as_csv(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'putaway'")

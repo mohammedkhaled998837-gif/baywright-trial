@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from tests.conftest import Invoke, seed_open_order
 
 
@@ -22,7 +24,7 @@ def test_an_empty_book_exports_only_the_header(invoke: Invoke) -> None:
     assert document.strip() == "number,location_code,status,posted_at,lines,variance"
 
 
-def test_a_count_export_to_a_file_reports_how_many_rows(invoke: Invoke, tmp_path) -> None:
+def test_a_count_export_to_a_file_reports_how_many_rows(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     invoke("count", "open", "--location", "A-01-01", "--number", "CC-1")
     target = tmp_path / "counts.csv"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -63,7 +64,7 @@ def test_the_window_decides_which_orders_count(invoke: Invoke) -> None:
     assert wide["count"] == 0
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     target = tmp_path / "frequency.csv"
     printed = invoke("report", "order-frequency", "--csv", str(target))

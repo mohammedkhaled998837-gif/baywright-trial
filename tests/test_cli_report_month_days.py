@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from datetime import date
 
+from baywright.db.connection import Database
 from baywright.store import move_month, promises
 from tests.conftest import Invoke
 from tests.test_cli_report_calls import an_invoice
 
 
 def test_a_move_late_on_the_last_evening_is_the_next_warehouse_month(
-    invoke: Invoke, database
+    invoke: Invoke, database: Database
 ) -> None:
     """22:30 UTC on the 31st is already the next month three hours ahead."""
     seed = invoke("init")
@@ -54,7 +55,7 @@ def test_a_move_late_on_the_last_evening_is_the_next_warehouse_month(
     assert rows[0][0].month == "2026-04"
 
 
-def test_a_payment_late_in_the_evening_keeps_a_promise(invoke: Invoke, database) -> None:
+def test_a_payment_late_in_the_evening_keeps_a_promise(invoke: Invoke, database: Database) -> None:
     """A payment at 22:30 UTC counts on the next warehouse day, which is the day promised."""
     total = an_invoice(invoke)
     with database.transaction() as tx:

@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from baywright.money import Money
-from baywright.store import bills_no_customer
+from baywright.store import invoicing
 from tests.conftest import Invoke
 from tests.test_cli_invoice import price_a_period
 
@@ -42,7 +45,7 @@ def test_a_book_with_no_bill_says_so(invoke: Invoke) -> None:
     assert "every live bill belongs to a customer" in result.stdout
 
 
-def test_an_orphan_bill_is_listed(invoke: Invoke, monkeypatch) -> None:
+def test_an_orphan_bill_is_listed(invoke: Invoke, monkeypatch: pytest.MonkeyPatch) -> None:
 
     invoice = SimpleNamespace(
         number="INV-9",
@@ -53,7 +56,7 @@ def test_an_orphan_bill_is_listed(invoke: Invoke, monkeypatch) -> None:
         voided_at=None,
         total=Money(1200),
     )
-    monkeypatch.setattr(bills_no_customer.invoicing, "list_invoices", lambda *_a, **_k: [invoice])
+    monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [invoice])
     invoke("init")
     report = json.loads(invoke("--json", "report", "bills-no-customer").stdout)
     assert report["count"] == 1
@@ -62,7 +65,7 @@ def test_an_orphan_bill_is_listed(invoke: Invoke, monkeypatch) -> None:
     assert "nobody can be asked for" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     invoke("init")
     target = tmp_path / "orphans.csv"
     result = invoke("report", "bills-no-customer", "--csv", str(target))

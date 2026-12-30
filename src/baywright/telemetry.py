@@ -22,14 +22,16 @@ import os
 import traceback
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from importlib import import_module
 from pathlib import Path
-from typing import Any, Final, cast
+from types import ModuleType
+from typing import Final
 
 from baywright.version import __version__
 
-sentry_sdk: Any
+sentry_sdk: ModuleType | None
 try:  # pragma: no cover - the extra is installed only where reporting is used
-    import sentry_sdk
+    sentry_sdk = import_module("sentry_sdk")
 except ModuleNotFoundError:  # pragma: no cover - base install
     sentry_sdk = None
 
@@ -67,7 +69,10 @@ def _init_options(dsn: str) -> dict[str, object]:
         "traces_sample_rate": 0.0,
         "environment": "production",
     }
-    if "send_default_pii" in inspect.signature(sentry_sdk.init).parameters:
+    if (
+        sentry_sdk is not None
+        and "send_default_pii" in inspect.signature(sentry_sdk.init).parameters
+    ):
         options["send_default_pii"] = False
     return options
 
@@ -81,7 +86,7 @@ def install_error_tracking(dsn: str | None, *, command: str | None = None) -> bo
     if not dsn or sentry_sdk is None:
         _STATE.active = False
         return False
-    cast("Any", sentry_sdk.init)(**_init_options(dsn))
+    sentry_sdk.init(**_init_options(dsn))
     sentry_sdk.set_tag("component", "cli")
     if command is not None:
         sentry_sdk.set_tag("command", command)

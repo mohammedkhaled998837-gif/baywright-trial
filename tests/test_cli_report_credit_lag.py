@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from baywright.db.connection import Database
 from tests.conftest import Invoke
@@ -85,7 +86,7 @@ def test_the_customer_page_reads_its_own_sentence(invoke: Invoke) -> None:
     assert "customers corrected" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     a_bill(invoke)
     invoke("invoice", "credit", "INV-1", "--amount", "4.00", "--reason", "rate corrected")
     target = tmp_path / "lag.csv"

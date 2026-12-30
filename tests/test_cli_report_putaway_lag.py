@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
@@ -21,7 +22,7 @@ def test_a_placed_receipt_shows_its_wait(invoke: Invoke) -> None:
     assert "1 posted receipts, 0 never placed" in printed.stdout
 
 
-def test_an_unplaced_receipt_says_so(invoke: Invoke, database) -> None:
+def test_an_unplaced_receipt_says_so(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'putaway'")
@@ -42,7 +43,7 @@ def test_a_draft_receipt_is_not_checked(invoke: Invoke) -> None:
     assert [row["number"] for row in payload["rows"]] == ["DN-1"]
 
 
-def test_a_wait_over_an_hour_prints_in_hours(invoke: Invoke, database) -> None:
+def test_a_wait_over_an_hour_prints_in_hours(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute(

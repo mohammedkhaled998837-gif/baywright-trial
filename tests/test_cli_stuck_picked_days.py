@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
-def picked(invoke: Invoke, database) -> None:
+def picked(invoke: Invoke, database: Database) -> None:
     """Pick the seeded order and leave it short of shipped, last touched at 22:30."""
     seed_open_order(invoke)
     invoke("allocate", "SO-1")
@@ -20,7 +21,7 @@ def picked(invoke: Invoke, database) -> None:
         tx.execute("UPDATE warehouse SET timezone_offset_hours = 3")
 
 
-def test_the_last_move_is_the_warehouse_day(invoke: Invoke, database) -> None:
+def test_the_last_move_is_the_warehouse_day(invoke: Invoke, database: Database) -> None:
     """22:30 UTC is the second of March three hours ahead, so the order has waited a day less."""
     picked(invoke, database)
     payload = json.loads(
@@ -31,7 +32,7 @@ def test_the_last_move_is_the_warehouse_day(invoke: Invoke, database) -> None:
     assert row["days_stuck"] == 1
 
 
-def test_the_page_names_the_customer_by_code(invoke: Invoke, database) -> None:
+def test_the_page_names_the_customer_by_code(invoke: Invoke, database: Database) -> None:
     """The customer is chased by code, so the identifier never reaches the page."""
     picked(invoke, database)
     printed = invoke("report", "orders-stuck-picked")
@@ -39,7 +40,9 @@ def test_the_page_names_the_customer_by_code(invoke: Invoke, database) -> None:
     assert "cus_" not in printed.stdout
 
 
-def test_the_printed_page_says_how_long_the_longest_has_waited(invoke: Invoke, database) -> None:
+def test_the_printed_page_says_how_long_the_longest_has_waited(
+    invoke: Invoke, database: Database
+) -> None:
     """The last line answers the question the page exists for without reading every row."""
     picked(invoke, database)
     printed = invoke("report", "orders-stuck-picked", "--as-of", "2026-03-06")

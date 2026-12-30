@@ -50,7 +50,8 @@ def render(counts: dict[str, dict[str, int]]) -> str:
         by_status = counts.get(table, {})
         for status in known_statuses:
             gauge.labels(status=status).set(by_status.get(status, 0))
-    return generate_latest(registry).decode("utf-8")
+    exposition: bytes = generate_latest(registry)
+    return exposition.decode("utf-8")
 
 
 def write(destination: Path, counts: dict[str, dict[str, int]]) -> Path:

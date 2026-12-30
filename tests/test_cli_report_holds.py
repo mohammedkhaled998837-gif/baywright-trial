@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -105,7 +106,7 @@ def test_a_customer_who_paid_recently_is_not_suggested(invoke: Invoke) -> None:
     assert found["suggested"] == []
 
 
-def test_the_holds_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_holds_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     invoke("partner", "hold", "CUS-1", "--reason", "the rate, as agreed")
     target = tmp_path / "holds.csv"

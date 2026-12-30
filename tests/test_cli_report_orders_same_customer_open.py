@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -44,7 +45,7 @@ def test_a_shipped_order_does_not_count(invoke: Invoke) -> None:
     assert "no customer has more than one order waiting" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     _second_order(invoke)
     target = tmp_path / "orders.csv"

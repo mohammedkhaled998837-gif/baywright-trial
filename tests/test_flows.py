@@ -101,7 +101,7 @@ def test_the_shelf_the_count_the_shipment_and_the_bill_agree(invoke: Invoke) -> 
     invoke("pack", "SO-1")
     invoke("ship", "SO-1")
     left = json.loads(invoke("--json", "stock", "on-hand", "--item", "MILK-1").stdout)
-    on_hand = sum(float(entry["quantity"]) for entry in left["stock"])
+    on_hand = sum((float(entry["quantity"]) for entry in left["stock"]), start=0.0)
     assert on_hand == 5
     expiring = json.loads(invoke("--json", "expiry", "report", "--days", "30").stdout)
     assert expiring["count"] == 1

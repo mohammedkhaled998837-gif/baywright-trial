@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -33,7 +34,7 @@ def test_a_customer_with_no_terms_is_not_odd(invoke: Invoke) -> None:
     assert "every customer is on terms somebody works in" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     invoke("partner", "terms", "CUS-1", "--days", "11")
     target = tmp_path / "terms.csv"

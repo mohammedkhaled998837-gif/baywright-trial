@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
+from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import credit_on_void
+from baywright.store import credit_notes, credit_on_void, invoicing
 from tests.conftest import Invoke
 from tests.test_cli_invoice import price_a_period
 
@@ -41,7 +45,9 @@ def test_a_credit_on_a_live_bill_is_not_listed(invoke: Invoke) -> None:
     assert "no credit has been written against a voided bill" in result.stdout
 
 
-def test_a_credit_on_a_voided_bill_is_listed(monkeypatch) -> None:
+def test_a_credit_on_a_voided_bill_is_listed(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
     invoice = SimpleNamespace(
         id="INV-ID-1",
         number="INV-1",
@@ -54,13 +60,13 @@ def test_a_credit_on_a_voided_bill_is_listed(monkeypatch) -> None:
         amount=Money(400),
         credited_at=datetime.now(tz=timezone.utc),
     )
-    monkeypatch.setattr(credit_on_void.invoicing, "list_invoices", lambda *_a, **_k: [invoice])
-    monkeypatch.setattr(credit_on_void.credit_notes, "credit_notes", lambda *_a, **_k: [credit])
-    found = credit_on_void.credits_on_void(None)
+    monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [invoice])
+    monkeypatch.setattr(credit_notes, "credit_notes", lambda *_a, **_k: [credit])
+    found = credit_on_void.credits_on_void(transaction)
     assert len(found) == 1
     assert found[0].bill == "INV-1"
     assert found[0].reason == "goodwill"
-    assert credit_on_void.money(None) == Money(400)
+    assert credit_on_void.money(transaction) == Money(400)
 
 
 def test_a_book_with_no_credit_says_so(invoke: Invoke) -> None:
@@ -70,7 +76,7 @@ def test_a_book_with_no_credit_says_so(invoke: Invoke) -> None:
     assert "no credit has been written against a voided bill" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     a_credited_bill(invoke)
     target = tmp_path / "credits.csv"
     result = invoke("report", "credit-on-void", "--csv", str(target))

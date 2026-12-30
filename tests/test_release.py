@@ -382,6 +382,27 @@ def test_the_gate_log_lives_where_it_cannot_be_committed(repo: Path) -> None:
     assert release.gate_log_path(repo).parent == repo / ".git"
 
 
+@pytest.mark.parametrize("gates", [None, "lint", [None], [{"name": "lint", "ok": "false"}]])
+def test_malformed_gate_results_cannot_authorize_a_tag(repo: Path, gates: object) -> None:
+    write_log(repo)
+    path = release.gate_log_path(repo)
+    log = json.loads(path.read_text(encoding="utf-8"))
+    log["gates"] = gates
+    path.write_text(json.dumps(log), encoding="utf-8")
+    assert release.read_gate_log(repo) is None
+    assert release.log_problems(FakeShell(), repo, "0.11.0")
+
+
+def test_a_gate_log_without_a_timezone_refuses_the_release(repo: Path) -> None:
+    write_log(repo)
+    path = release.gate_log_path(repo)
+    log = json.loads(path.read_text(encoding="utf-8"))
+    log["written_at"] = "2026-12-27T09:00:00"
+    path.write_text(json.dumps(log), encoding="utf-8")
+    problems = release.log_problems(FakeShell(), repo, "0.11.0")
+    assert any("no usable time" in problem for problem in problems)
+
+
 def test_a_log_that_cannot_be_read_is_no_log(repo: Path) -> None:
     release.gate_log_path(repo).parent.mkdir(parents=True, exist_ok=True)
     release.gate_log_path(repo).write_text("not json", encoding="utf-8")

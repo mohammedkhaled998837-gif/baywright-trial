@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from baywright.clock import FixedClock
-from baywright.db.connection import Database
+from baywright.db.connection import Database, Transaction
 from baywright.db.migrations import apply_migrations
 from baywright.db.schema import MIGRATIONS
 from baywright.errors import StorageError
@@ -62,7 +62,7 @@ def test_a_failed_transaction_leaves_nothing_behind(tmp_path: Path, clock: Fixed
     """A rollback is a rollback: the connection stays usable afterwards."""
     database = a_database(tmp_path, clock)
 
-    def failing(tx: object) -> None:
+    def failing(tx: Transaction) -> None:
         tx.execute("INSERT INTO setting (key, value, updated_at) VALUES ('b', '1', 'now')")
         raise RuntimeError("the work failed")
 

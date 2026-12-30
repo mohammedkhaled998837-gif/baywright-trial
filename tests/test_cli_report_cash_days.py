@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 TODAY = datetime.now(tz=timezone.utc).date()
@@ -86,7 +88,7 @@ def test_the_window_decides_which_days_are_listed(invoke: Invoke) -> None:
     assert found["count"] == 0
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     total = an_invoice(invoke)
     invoke("invoice", "pay", "INV-1", "--amount", total)
     target = tmp_path / "cash-days.csv"
@@ -99,7 +101,7 @@ def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
 
 
 def test_a_payment_late_in_the_evening_belongs_to_the_warehouse_day(
-    invoke: Invoke, database
+    invoke: Invoke, database: Database
 ) -> None:
     """22:30 UTC is already the next day in a warehouse three hours ahead."""
     total = an_invoice(invoke)

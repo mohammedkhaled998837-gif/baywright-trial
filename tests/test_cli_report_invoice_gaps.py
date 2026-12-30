@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from baywright.store import invoice_audit
 from tests.conftest import Invoke, seed_open_order
@@ -87,7 +88,7 @@ def test_a_number_that_does_not_end_in_a_whole_number_is_ignored() -> None:
     assert runs[0].missing == []
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     two_priced_periods(invoke)
     issue(invoke, "INV-1")
     target = tmp_path / "gaps.csv"

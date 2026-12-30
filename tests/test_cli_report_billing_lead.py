@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -71,7 +72,7 @@ def test_the_month_view_groups_the_bills(invoke: Invoke) -> None:
     assert entry["worst_days"] == 0
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     target = tmp_path / "lead.csv"
     printed = invoke("report", "billing-lead", "--csv", str(target))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -27,7 +28,7 @@ def test_a_lot_with_no_move_says_so(invoke: Invoke) -> None:
     assert "this lot has not moved" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     target = tmp_path / "trace.csv"
     result = invoke("lot", "trace", "L-1", "--csv", str(target))

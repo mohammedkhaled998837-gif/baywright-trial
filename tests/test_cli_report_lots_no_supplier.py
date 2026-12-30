@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -34,7 +35,7 @@ def test_a_rejected_lot_is_not_listed(invoke: Invoke) -> None:
     assert "every live lot names its supplier" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     invoke("lot", "add", "--item", "MILK-1", "--code", "L-7", "--expires", "2027-01-01")
     target = tmp_path / "lots.csv"

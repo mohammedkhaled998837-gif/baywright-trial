@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -43,7 +44,7 @@ def a_late_invoice(invoke: Invoke) -> str:
     return str(issued["total"])
 
 
-def test_the_overdue_bills_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_overdue_bills_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     total = a_late_invoice(invoke)
     target = tmp_path / "overdue.csv"
     printed = invoke("report", "overdue", "--as-of", LATER, "--csv", str(target))
@@ -54,7 +55,7 @@ def test_the_overdue_bills_can_be_written_as_csv(invoke: Invoke, tmp_path) -> No
     assert lines[1] == f"INV-1,CUS-1,{(TODAY + timedelta(days=7)).isoformat()},13,{total},"
 
 
-def test_an_old_unpaid_bill_is_a_write_off_candidate(invoke: Invoke, tmp_path) -> None:
+def test_an_old_unpaid_bill_is_a_write_off_candidate(invoke: Invoke, tmp_path: Path) -> None:
     a_late_invoice(invoke)
     found = json.loads(
         invoke("--json", "report", "overdue", "--as-of", LATER, "--candidates", "10").stdout

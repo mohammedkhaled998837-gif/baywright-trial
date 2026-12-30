@@ -7,7 +7,10 @@ restore or a hand edit. The tests build that world directly.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from baywright.store import items, items_zero_shelf_life
 from tests.conftest import Invoke
@@ -17,7 +20,7 @@ class FakeTx:
     """A transaction the report never queries directly."""
 
 
-def _world(monkeypatch, shelf_lives: list[int | None]) -> None:
+def _world(monkeypatch: pytest.MonkeyPatch, shelf_lives: list[int | None]) -> None:
     monkeypatch.setattr(
         items,
         "list_items",
@@ -28,13 +31,13 @@ def _world(monkeypatch, shelf_lives: list[int | None]) -> None:
     )
 
 
-def test_a_zero_shelf_life_is_listed(monkeypatch) -> None:
+def test_a_zero_shelf_life_is_listed(monkeypatch: pytest.MonkeyPatch) -> None:
     _world(monkeypatch, [0, 10, None])
     found = items_zero_shelf_life.items_with_zero_shelf_life(FakeTx())  # type: ignore[arg-type]
     assert [row.sku for row in found] == ["SKU-0"]
 
 
-def test_no_shelf_life_is_not_a_zero(monkeypatch) -> None:
+def test_no_shelf_life_is_not_a_zero(monkeypatch: pytest.MonkeyPatch) -> None:
     _world(monkeypatch, [None, 10])
     assert items_zero_shelf_life.items_with_zero_shelf_life(FakeTx()) == []  # type: ignore[arg-type]
 
@@ -46,7 +49,7 @@ def test_a_book_with_no_item_says_none_expire_on_arrival(invoke: Invoke) -> None
     assert "no active item has a shelf life of zero days" in result.stdout
 
 
-def test_the_page_lists_a_zero(invoke: Invoke, monkeypatch) -> None:
+def test_the_page_lists_a_zero(invoke: Invoke, monkeypatch: pytest.MonkeyPatch) -> None:
     _world(monkeypatch, [0])
     invoke("init")
     report = json.loads(invoke("--json", "report", "items-zero-shelf-life").stdout)
@@ -56,7 +59,9 @@ def test_the_page_lists_a_zero(invoke: Invoke, monkeypatch) -> None:
     assert "1 active items expire the day they arrive" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path, monkeypatch) -> None:
+def test_the_rows_write_to_csv(
+    invoke: Invoke, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _world(monkeypatch, [0])
     invoke("init")
     target = tmp_path / "zero.csv"

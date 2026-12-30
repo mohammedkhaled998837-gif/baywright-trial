@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -41,7 +42,7 @@ def an_invoice(invoke: Invoke) -> str:
     return str(issued["total"])
 
 
-def test_the_billed_months_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_billed_months_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     total = an_invoice(invoke)
     target = tmp_path / "revenue.csv"
     printed = invoke("report", "revenue", "--csv", str(target))
@@ -51,7 +52,7 @@ def test_the_billed_months_can_be_written_as_csv(invoke: Invoke, tmp_path) -> No
     assert lines[1] == f"{TODAY.year:04d}-{TODAY.month:02d},1,{total},0.00,0.00,0.00,{total}"
 
 
-def test_the_customer_balances_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_customer_balances_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     total = an_invoice(invoke)
     target = tmp_path / "balances.csv"
     printed = invoke("report", "balances", "--csv", str(target))

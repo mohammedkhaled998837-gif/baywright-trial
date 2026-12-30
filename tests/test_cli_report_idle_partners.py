@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -34,7 +35,7 @@ def test_a_supplier_that_delivered_is_still_listed(invoke: Invoke) -> None:
     assert any("supplier" in entry["roles"] for entry in found["partners"])
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     invoke("partner", "add", "--code", "CUS-2", "--name", "Nile Cafe", "--role", "customer")
     target = tmp_path / "idle.csv"

@@ -10,7 +10,7 @@ import pytest
 from baywright.db.connection import Database
 from baywright.errors import ConflictError
 from baywright.money import Money
-from baywright.store import dunning
+from baywright.store import balance, chase, dunning, invoicing, reminders
 
 
 def test_an_unknown_tone_is_refused(database: Database) -> None:
@@ -29,9 +29,9 @@ def test_a_customer_with_no_record_is_addressed_plainly(monkeypatch: pytest.Monk
         due_on=None,
         currency="USD",
     )
-    monkeypatch.setattr(dunning.invoicing, "require_by_number", lambda *_a, **_k: invoice)
-    monkeypatch.setattr(dunning.balance, "outstanding_of", lambda *_a, **_k: Money(500))
-    monkeypatch.setattr(dunning.reminders, "reminders", lambda *_a, **_k: [])
+    monkeypatch.setattr(invoicing, "require_by_number", lambda *_a, **_k: invoice)
+    monkeypatch.setattr(balance, "outstanding_of", lambda *_a, **_k: Money(500))
+    monkeypatch.setattr(reminders, "reminders", lambda *_a, **_k: [])
     letter = dunning.draft(None, number="INV-1", as_of=date(2026, 1, 1))  # type: ignore[arg-type]
     assert letter.customer == ""
     assert "Dear the customer," in letter.body
@@ -43,9 +43,7 @@ def test_a_bill_that_no_longer_wants_a_letter_is_skipped(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """One customer paying in the meantime must not stop the rest of the batch."""
-    monkeypatch.setattr(
-        dunning.chase_store, "unchased", lambda *_a, **_k: [SimpleNamespace(number="INV-1")]
-    )
+    monkeypatch.setattr(chase, "unchased", lambda *_a, **_k: [SimpleNamespace(number="INV-1")])
 
     def refuse(*_args: object, **_kwargs: object) -> object:
         raise ConflictError("this invoice owes nothing: there is nothing to ask for")

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
-def a_lot_received_in_the_evening(invoke: Invoke, database) -> None:
+def a_lot_received_in_the_evening(invoke: Invoke, database: Database) -> None:
     """The seeded lot, received at 22:30 on the last of March, three hours ahead of UTC."""
     seed_open_order(invoke)
     with database.transaction() as tx:
@@ -18,14 +19,16 @@ def a_lot_received_in_the_evening(invoke: Invoke, database) -> None:
         tx.execute("UPDATE warehouse SET timezone_offset_hours = 3")
 
 
-def test_the_lot_is_dated_on_the_warehouse_day(invoke: Invoke, database) -> None:
+def test_the_lot_is_dated_on_the_warehouse_day(invoke: Invoke, database: Database) -> None:
     """22:30 UTC on the last of March is already April three hours ahead."""
     a_lot_received_in_the_evening(invoke, database)
     shown = json.loads(invoke("--json", "lot", "show", "L-1").stdout)
     assert shown["received_on"] == "2026-04-01"
 
 
-def test_the_page_says_how_old_the_lot_is_and_what_is_left(invoke: Invoke, database) -> None:
+def test_the_page_says_how_old_the_lot_is_and_what_is_left(
+    invoke: Invoke, database: Database
+) -> None:
     """Nine days from arrival to a January expiry is a countdown, not two dates to subtract."""
     a_lot_received_in_the_evening(invoke, database)
     shown = json.loads(invoke("--json", "lot", "show", "L-1", "--as-of", "2026-04-10").stdout)
@@ -35,7 +38,7 @@ def test_the_page_says_how_old_the_lot_is_and_what_is_left(invoke: Invoke, datab
     assert "9 days old, 280 days of shelf life left" in printed.stdout
 
 
-def test_a_lot_with_no_expiry_has_nothing_to_count_down(invoke: Invoke, database) -> None:
+def test_a_lot_with_no_expiry_has_nothing_to_count_down(invoke: Invoke, database: Database) -> None:
     """A lot that never expires is aged but not counted down, and the page says so."""
     seed_open_order(invoke)
     invoke("lot", "add", "--item", "MILK-1", "--code", "L-3")

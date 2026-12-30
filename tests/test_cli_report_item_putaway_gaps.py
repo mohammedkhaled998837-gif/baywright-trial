@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
@@ -16,7 +17,7 @@ def test_a_fully_placed_item_leaves_no_gap(invoke: Invoke) -> None:
     assert "has reached a shelf" in printed.stdout
 
 
-def test_an_unplaced_delivery_is_a_gap(invoke: Invoke, database) -> None:
+def test_an_unplaced_delivery_is_a_gap(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'putaway'")
@@ -31,7 +32,7 @@ def test_an_unplaced_delivery_is_a_gap(invoke: Invoke, database) -> None:
     assert "1 items waiting, 10 in total" in printed.stdout
 
 
-def test_a_partly_placed_delivery_shows_the_rest(invoke: Invoke, database) -> None:
+def test_a_partly_placed_delivery_shows_the_rest(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute(
@@ -42,7 +43,7 @@ def test_a_partly_placed_delivery_shows_the_rest(invoke: Invoke, database) -> No
     assert payload["items"][0]["waiting"] == "6"
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, database) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'putaway'")

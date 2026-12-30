@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
@@ -16,7 +17,7 @@ def test_a_matched_line_is_not_a_gap(invoke: Invoke) -> None:
     assert "every one of the 1 posted lines" in printed.stdout
 
 
-def test_a_line_whose_lot_moved_nothing_is_a_gap(invoke: Invoke, database) -> None:
+def test_a_line_whose_lot_moved_nothing_is_a_gap(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'receipt'")
@@ -33,7 +34,7 @@ def test_a_line_whose_lot_moved_nothing_is_a_gap(invoke: Invoke, database) -> No
     assert "1 lines off on 1 posted lines, 1 short" in printed.stdout
 
 
-def test_a_line_whose_lot_moved_more_is_over(invoke: Invoke, database) -> None:
+def test_a_line_whose_lot_moved_more_is_over(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("UPDATE stock_move SET quantity_milli = 12000 WHERE reference_type = 'receipt'")
@@ -42,7 +43,7 @@ def test_a_line_whose_lot_moved_more_is_over(invoke: Invoke, database) -> None:
     assert payload["short"] == 0
 
 
-def test_the_gaps_can_be_written_as_csv(invoke: Invoke, database) -> None:
+def test_the_gaps_can_be_written_as_csv(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'receipt'")
@@ -71,7 +72,7 @@ def test_a_line_with_no_lot_reads_its_item_movement(invoke: Invoke) -> None:
     assert payload["lines"] == []
 
 
-def test_a_line_whose_lot_is_gone_reads_as_unmoved(invoke: Invoke, database) -> None:
+def test_a_line_whose_lot_is_gone_reads_as_unmoved(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     invoke("receipt", "add", "--number", "DN-2", "--supplier", "SUP-1")
     with database.transaction() as tx:

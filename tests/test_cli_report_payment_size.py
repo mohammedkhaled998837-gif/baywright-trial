@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke
 from tests.test_cli_invoice import price_a_period
@@ -73,7 +74,7 @@ def test_a_book_with_no_payment_says_so(invoke: Invoke) -> None:
     assert "no payment has been received yet" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     total = a_bill(invoke)
     invoke("invoice", "pay", "INV-1", "--amount", f"{total:.2f}")
     target = tmp_path / "sizes.csv"

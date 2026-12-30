@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -134,7 +135,7 @@ def test_the_broken_promises_can_be_listed_alone(invoke: Invoke) -> None:
     assert missed["promises"][0]["broken"] is True
 
 
-def test_the_promises_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_promises_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     invoke("invoice", "promise", "INV-1", "--on", NEXT_WEEK)
     target = tmp_path / "promises.csv"

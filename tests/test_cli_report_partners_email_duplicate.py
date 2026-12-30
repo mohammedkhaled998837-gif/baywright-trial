@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -66,7 +67,7 @@ def test_partners_with_no_address_are_not_listed(invoke: Invoke) -> None:
     assert "every partner has its own email address" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     for code, name, role in (
         ("SUP-2", "Delta Foods", "supplier"),

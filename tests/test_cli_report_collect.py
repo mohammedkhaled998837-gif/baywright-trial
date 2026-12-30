@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -114,7 +115,7 @@ def test_the_chase_is_printed_as_a_table(invoke: Invoke) -> None:
     assert "INV-1" in printed.stdout
 
 
-def test_the_chase_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_chase_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     total = an_invoice(invoke)
     invoke("invoice", "remind", "INV-1", "--note", "first letter")
     invoke("invoice", "pay", "INV-1", "--amount", total)
@@ -127,7 +128,7 @@ def test_the_chase_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
     assert lines[1] == "INV-1,CUS-1,1,0"
 
 
-def test_the_chase_can_be_read_one_customer_at_a_time(invoke: Invoke, tmp_path) -> None:
+def test_the_chase_can_be_read_one_customer_at_a_time(invoke: Invoke, tmp_path: Path) -> None:
     total = an_invoice(invoke)
     invoke("invoice", "remind", "INV-1", "--note", "first letter")
     invoke("invoice", "remind", "INV-1", "--note", "second letter")

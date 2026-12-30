@@ -8,7 +8,10 @@ restore or a hand edit. The tests build that world directly.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from baywright.store import items, items_case_of_one
 from tests.conftest import Invoke
@@ -18,7 +21,7 @@ class FakeTx:
     """A transaction the report never queries directly."""
 
 
-def _world(monkeypatch, cases: list[int | None]) -> None:
+def _world(monkeypatch: pytest.MonkeyPatch, cases: list[int | None]) -> None:
     monkeypatch.setattr(
         items,
         "list_items",
@@ -29,13 +32,13 @@ def _world(monkeypatch, cases: list[int | None]) -> None:
     )
 
 
-def test_a_case_of_one_is_listed(monkeypatch) -> None:
+def test_a_case_of_one_is_listed(monkeypatch: pytest.MonkeyPatch) -> None:
     _world(monkeypatch, [1, 12, None])
     found = items_case_of_one.items_with_case_of_one(FakeTx())  # type: ignore[arg-type]
     assert [row.sku for row in found] == ["SKU-0"]
 
 
-def test_a_real_case_is_not_listed(monkeypatch) -> None:
+def test_a_real_case_is_not_listed(monkeypatch: pytest.MonkeyPatch) -> None:
     _world(monkeypatch, [12, None])
     assert items_case_of_one.items_with_case_of_one(FakeTx()) == []  # type: ignore[arg-type]
 
@@ -47,7 +50,7 @@ def test_a_book_with_no_item_says_none_is_a_case_of_one(invoke: Invoke) -> None:
     assert "no active item has a case size of one" in result.stdout
 
 
-def test_the_page_lists_a_case_of_one(invoke: Invoke, monkeypatch) -> None:
+def test_the_page_lists_a_case_of_one(invoke: Invoke, monkeypatch: pytest.MonkeyPatch) -> None:
     _world(monkeypatch, [1])
     invoke("init")
     report = json.loads(invoke("--json", "report", "items-case-of-one").stdout)
@@ -57,7 +60,9 @@ def test_the_page_lists_a_case_of_one(invoke: Invoke, monkeypatch) -> None:
     assert "1 active items have a case size of one" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path, monkeypatch) -> None:
+def test_the_rows_write_to_csv(
+    invoke: Invoke, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _world(monkeypatch, [1])
     invoke("init")
     target = tmp_path / "cases.csv"

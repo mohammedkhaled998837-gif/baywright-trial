@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -39,7 +40,7 @@ def test_a_book_with_no_partner_says_every_customer_is_capped(invoke: Invoke) ->
     assert "every customer has a credit limit" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     target = tmp_path / "limits.csv"
     result = invoke("report", "partners-no-credit-limit", "--csv", str(target))

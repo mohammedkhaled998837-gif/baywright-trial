@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -33,7 +34,7 @@ def test_a_blocked_item_is_not_listed(invoke: Invoke) -> None:
     assert "every active item has arrived at least once" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     invoke("item", "add", "--sku", "SOAP-1", "--name", "Soap bar")
     target = tmp_path / "never.csv"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -92,7 +93,7 @@ def test_the_page_can_be_narrowed_to_the_plans_that_slipped(invoke: Invoke) -> N
     assert late["count"] == 1
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     invoke("invoice", "plan", "INV-1", "--parts", "2", "--first-on", FIRST, "--record")
     target = tmp_path / "plans.csv"

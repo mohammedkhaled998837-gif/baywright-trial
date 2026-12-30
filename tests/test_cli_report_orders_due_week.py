@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
-from baywright.store import orders_due_week
+import pytest
+
+from baywright.store import orders, orders_due_week, partners
 from tests.conftest import Invoke, seed_open_order
 
 TODAY = datetime.now(tz=timezone.utc).date()
@@ -51,19 +54,17 @@ class FakeTx:
     """A transaction the report never queries directly."""
 
 
-def test_the_horizon_is_counted_from_the_day_given(monkeypatch) -> None:
+def test_the_horizon_is_counted_from_the_day_given(monkeypatch: pytest.MonkeyPatch) -> None:
     due = datetime(2026, 3, 4, 9, 0, tzinfo=timezone.utc)
     order = SimpleNamespace(number="SO-2", customer_id="CUS-1", requested_at=due, created_at=due)
-    monkeypatch.setattr(orders_due_week.orders, "list_orders", lambda *_a, **_k: [order])
-    monkeypatch.setattr(
-        orders_due_week.partners, "codes_by_id", lambda *_a, **_k: {"CUS-1": "CUS-1"}
-    )
+    monkeypatch.setattr(orders, "list_orders", lambda *_a, **_k: [order])
+    monkeypatch.setattr(partners, "codes_by_id", lambda *_a, **_k: {"CUS-1": "CUS-1"})
     now = datetime(2026, 3, 1, 9, 0, tzinfo=timezone.utc)
     rows = orders_due_week.orders_due(FakeTx(), now=now)  # type: ignore[arg-type]
     assert [(row.days_left, row.due_on) for row in rows] == [(3, "2026-03-04")]
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     _order_due(invoke, IN_THREE_DAYS)
     target = tmp_path / "due.csv"

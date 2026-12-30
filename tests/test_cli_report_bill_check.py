@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from baywright.db.connection import Database
 from tests.conftest import Invoke
@@ -96,7 +97,7 @@ def test_the_page_reads_the_sentence_and_the_table(invoke: Invoke, database: Dat
     assert "1 bills do not add up to their own lines" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, database: Database, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, database: Database, tmp_path: Path) -> None:
     price_a_period(invoke)
     issue(invoke)
     with database.transaction() as tx:

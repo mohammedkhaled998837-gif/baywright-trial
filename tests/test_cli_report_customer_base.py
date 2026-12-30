@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -47,7 +48,7 @@ def test_an_empty_book_says_so(invoke: Invoke) -> None:
     assert "no customer has ordered yet" in printed.stdout
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     target = tmp_path / "base.csv"
     printed = invoke("report", "customer-base", "--csv", str(target))
@@ -58,7 +59,7 @@ def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
     assert lines[1].endswith(",1,0")
 
 
-def test_the_customer_view_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_customer_view_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     target = tmp_path / "base-customers.csv"
     printed = invoke("report", "customer-base", "--customers", "--csv", str(target))

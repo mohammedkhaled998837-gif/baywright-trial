@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from baywright.db.connection import Database
 from baywright.store import collections
 from tests.conftest import Invoke
 from tests.test_cli_report_calls import an_invoice
 
 
-def test_a_payment_late_in_the_evening_is_the_next_warehouse_day(invoke: Invoke, database) -> None:
+def test_a_payment_late_in_the_evening_is_the_next_warehouse_day(
+    invoke: Invoke, database: Database
+) -> None:
     """22:30 UTC is the next day three hours ahead, so the money took five days and not four."""
     total = an_invoice(invoke)
     invoke("invoice", "remind", "INV-1")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke
 from tests.test_cli_invoice import price_a_period
@@ -73,7 +74,7 @@ def test_a_period_is_one_line_with_its_charges_counted(invoke: Invoke) -> None:
     assert storage["period_end"] == TOMORROW
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     price_a_period(invoke)
     target = tmp_path / "unbilled.csv"
     result = invoke("report", "unbilled", "--csv", str(target))

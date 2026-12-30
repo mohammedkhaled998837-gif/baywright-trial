@@ -114,7 +114,7 @@ def test_a_dry_run_reports_without_writing(
 def test_a_header_that_does_not_match_is_refused() -> None:
     with pytest.raises(InputError) as caught:
         read_csv("sku,nome\nMILK-1,Milk\n", ITEM_COLUMNS, source="test.csv")
-    assert caught.value.details["found"][1] == "nome"
+    assert caught.value.details["found"] == ["sku", "nome"]
 
 
 def test_a_row_with_the_wrong_number_of_values_is_refused() -> None:

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
-def a_receipt_across_the_month_end(invoke: Invoke, database) -> None:
+def a_receipt_across_the_month_end(invoke: Invoke, database: Database) -> None:
     """A delivery opened at 22:30 on the last of March and posted the next morning, ahead of UTC."""
     seed_open_order(invoke)
     with database.transaction() as tx:
@@ -19,7 +20,7 @@ def a_receipt_across_the_month_end(invoke: Invoke, database) -> None:
 
 
 def test_a_receipt_opened_in_the_evening_belongs_to_the_next_month(
-    invoke: Invoke, database
+    invoke: Invoke, database: Database
 ) -> None:
     """22:30 UTC on the last of March is already April three hours ahead."""
     a_receipt_across_the_month_end(invoke, database)
@@ -27,7 +28,7 @@ def test_a_receipt_opened_in_the_evening_belongs_to_the_next_month(
     assert [row["month"] for row in report["months"]] == ["2026-04"]
 
 
-def test_the_wait_is_counted_between_warehouse_days(invoke: Invoke, database) -> None:
+def test_the_wait_is_counted_between_warehouse_days(invoke: Invoke, database: Database) -> None:
     """Arrived the second and posted the fourth is two days of waiting, not three."""
     seed_open_order(invoke)
     with database.transaction() as tx:
@@ -41,7 +42,9 @@ def test_the_wait_is_counted_between_warehouse_days(invoke: Invoke, database) ->
     assert report["months"][0]["longest"] == 2
 
 
-def test_the_page_can_be_asked_for_the_newest_month_only(invoke: Invoke, database) -> None:
+def test_the_page_can_be_asked_for_the_newest_month_only(
+    invoke: Invoke, database: Database
+) -> None:
     """A quarter's comparison does not want the year of rows before it."""
     seed_open_order(invoke)
     invoke("receipt", "add", "--number", "DN-2", "--supplier", "SUP-1")

@@ -5,17 +5,18 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 TODAY = datetime.now(tz=timezone.utc).date()
 
 
-def _unplaced(invoke: Invoke, database) -> None:
+def _unplaced(invoke: Invoke, database: Database) -> None:
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'putaway'")
 
 
-def test_a_same_day_wait_sits_in_the_first_band(invoke: Invoke, database) -> None:
+def test_a_same_day_wait_sits_in_the_first_band(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     _unplaced(invoke, database)
     payload = json.loads(invoke("--json", "report", "chase-aging").stdout)
@@ -27,7 +28,7 @@ def test_a_same_day_wait_sits_in_the_first_band(invoke: Invoke, database) -> Non
     assert "1 lines waiting, 10 in total, oldest same day" in printed.stdout
 
 
-def test_an_old_wait_lands_in_the_last_band(invoke: Invoke, database) -> None:
+def test_an_old_wait_lands_in_the_last_band(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     _unplaced(invoke, database)
     later = (TODAY + timedelta(days=45)).isoformat()
@@ -37,7 +38,7 @@ def test_an_old_wait_lands_in_the_last_band(invoke: Invoke, database) -> None:
     assert payload["worst"] == "over 30 days"
 
 
-def test_a_week_old_wait_lands_in_the_middle_band(invoke: Invoke, database) -> None:
+def test_a_week_old_wait_lands_in_the_middle_band(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     _unplaced(invoke, database)
     later = (TODAY + timedelta(days=4)).isoformat()
@@ -52,7 +53,7 @@ def test_nothing_waiting_says_so(invoke: Invoke) -> None:
     assert "nothing is waiting for a shelf" in printed.stdout
 
 
-def test_the_bands_can_be_written_as_csv(invoke: Invoke, database) -> None:
+def test_the_bands_can_be_written_as_csv(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     _unplaced(invoke, database)
     written = invoke("report", "chase-aging", "--csv", "-")

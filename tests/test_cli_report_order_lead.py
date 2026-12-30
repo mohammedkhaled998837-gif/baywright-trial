@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -54,7 +55,7 @@ def test_the_page_reads_the_sentence_and_the_table(invoke: Invoke) -> None:
     assert "asked for within a day" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_order_for(invoke, number="SO-2", day=TODAY_TEXT)
     target = tmp_path / "notice.csv"
     result = invoke("report", "order-lead", "--csv", str(target))

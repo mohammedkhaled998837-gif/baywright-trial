@@ -7,7 +7,10 @@ through an import, a restore or a hand edit. The tests build that world directly
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from baywright.store import items, items_sku_lookalikes
 from tests.conftest import Invoke
@@ -17,7 +20,7 @@ class FakeTx:
     """A transaction the report never queries directly."""
 
 
-def _world(monkeypatch, skus: list[str]) -> None:
+def _world(monkeypatch: pytest.MonkeyPatch, skus: list[str]) -> None:
     monkeypatch.setattr(
         items,
         "list_items",
@@ -25,13 +28,13 @@ def _world(monkeypatch, skus: list[str]) -> None:
     )
 
 
-def test_two_spellings_of_one_sku_are_listed(monkeypatch) -> None:
+def test_two_spellings_of_one_sku_are_listed(monkeypatch: pytest.MonkeyPatch) -> None:
     _world(monkeypatch, ["MILK-1", " milk-1 ", "SOAP-1"])
     found = items_sku_lookalikes.lookalikes(FakeTx())  # type: ignore[arg-type]
     assert [(row.shape, row.skus) for row in found] == [("milk-1", (" milk-1 ", "MILK-1"))]
 
 
-def test_items_with_their_own_skus_are_not_listed(monkeypatch) -> None:
+def test_items_with_their_own_skus_are_not_listed(monkeypatch: pytest.MonkeyPatch) -> None:
     _world(monkeypatch, ["MILK-1", "SOAP-1"])
     assert items_sku_lookalikes.lookalikes(FakeTx()) == []  # type: ignore[arg-type]
 
@@ -43,7 +46,7 @@ def test_a_book_with_no_item_says_every_sku_reads_as_its_own(invoke: Invoke) -> 
     assert "every SKU reads as its own" in result.stdout
 
 
-def test_the_page_lists_a_lookalike(invoke: Invoke, monkeypatch) -> None:
+def test_the_page_lists_a_lookalike(invoke: Invoke, monkeypatch: pytest.MonkeyPatch) -> None:
     _world(monkeypatch, ["MILK-1", "milk-1"])
     invoke("init")
     report = json.loads(invoke("--json", "report", "items-sku-lookalikes").stdout)
@@ -53,7 +56,9 @@ def test_the_page_lists_a_lookalike(invoke: Invoke, monkeypatch) -> None:
     assert "1 SKUs read the same as another item's" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path, monkeypatch) -> None:
+def test_the_rows_write_to_csv(
+    invoke: Invoke, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _world(monkeypatch, ["MILK-1", "milk-1"])
     invoke("init")
     target = tmp_path / "skus.csv"

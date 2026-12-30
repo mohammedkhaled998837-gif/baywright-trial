@@ -24,7 +24,7 @@ import pytest
 
 from baywright.cli.main import cli
 from baywright.store import items as item_store
-from tests.conftest import CliResult
+from tests.conftest import CliResult, Invoke
 
 INTERNAL = "error [internal]"
 DATE_NAMES = ("from", "to", "expected", "requested", "expires", "on", "since", "until")
@@ -119,7 +119,7 @@ def minimal_arguments(command: click.Command, *, name: str, tmp_path: Path) -> l
 
 
 @pytest.fixture
-def warehouse(invoke) -> None:
+def warehouse(invoke: Invoke) -> None:
     """One seeded warehouse every command is then pointed at."""
     assert invoke("init", "--code", "MAIN", "--name", "Main Warehouse").exit_code == 0
     assert (
@@ -148,7 +148,9 @@ def warehouse(invoke) -> None:
     )
 
 
-def test_every_command_answers_instead_of_raising(warehouse: None, invoke, tmp_path: Path) -> None:
+def test_every_command_answers_instead_of_raising(
+    warehouse: None, invoke: Invoke, tmp_path: Path
+) -> None:
     """A registered command is a command an operator can run without a traceback."""
     commands = leaf_commands()
     assert len(commands) > 40, "the parser walk found suspiciously few commands"
@@ -182,7 +184,7 @@ def test_the_walk_reaches_every_documented_command() -> None:
 
 
 def test_a_crash_shows_up_as_an_internal_error(
-    warehouse: None, invoke, monkeypatch: pytest.MonkeyPatch
+    warehouse: None, invoke: Invoke, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The guard above is only worth having while a crash is visible, so prove it is."""
 

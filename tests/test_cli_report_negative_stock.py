@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+
+import pytest
 
 from baywright.store import negative_stock
 from tests.conftest import Invoke, seed_open_order
@@ -22,7 +25,9 @@ def test_a_book_with_nothing_says_the_same(invoke: Invoke) -> None:
     assert "no item is holding less than nothing" in result.stdout
 
 
-def test_the_page_reads_the_table_when_it_has_rows(invoke: Invoke, monkeypatch) -> None:
+def test_the_page_reads_the_table_when_it_has_rows(
+    invoke: Invoke, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(
         negative_stock,
         "items_below_zero",
@@ -36,7 +41,9 @@ def test_the_page_reads_the_table_when_it_has_rows(invoke: Invoke, monkeypatch) 
     assert "by 4 units" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, monkeypatch, tmp_path) -> None:
+def test_the_rows_write_to_csv(
+    invoke: Invoke, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     monkeypatch.setattr(
         negative_stock,
         "items_below_zero",
@@ -49,7 +56,7 @@ def test_the_rows_write_to_csv(invoke: Invoke, monkeypatch, tmp_path) -> None:
     assert target.read_text().splitlines()[0] == "SKU,UNITS,PLACES"
 
 
-def test_the_json_shape_carries_the_count(invoke: Invoke, monkeypatch) -> None:
+def test_the_json_shape_carries_the_count(invoke: Invoke, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         negative_stock,
         "items_below_zero",

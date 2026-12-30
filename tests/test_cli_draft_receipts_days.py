@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke
 
 
@@ -17,7 +18,9 @@ def a_draft(invoke: Invoke) -> str:
     return "DN-1"
 
 
-def test_a_draft_opened_in_the_evening_is_dated_the_warehouse_day(invoke: Invoke, database) -> None:
+def test_a_draft_opened_in_the_evening_is_dated_the_warehouse_day(
+    invoke: Invoke, database: Database
+) -> None:
     """22:30 UTC is already the second of March three hours ahead, so that is the day it opened."""
     a_draft(invoke)
     with database.transaction() as tx:

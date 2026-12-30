@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
@@ -32,7 +33,7 @@ def test_the_page_can_be_written_as_csv(invoke: Invoke) -> None:
     assert written.stdout.splitlines()[1].startswith("A-01-01,")
 
 
-def test_stock_with_no_place_is_not_a_place(invoke: Invoke, database) -> None:
+def test_stock_with_no_place_is_not_a_place(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute(

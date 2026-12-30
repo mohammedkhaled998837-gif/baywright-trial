@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -42,7 +43,7 @@ def test_a_book_with_no_partner_says_nobody_is_on_both_sides(invoke: Invoke) -> 
     assert "no partner is on both sides of the book" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     invoke(
         "partner",

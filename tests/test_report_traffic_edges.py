@@ -9,6 +9,9 @@ page nobody can run on the day it would be most useful.
 
 from __future__ import annotations
 
+import pytest
+
+from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import (
     bill_unpaid_month,
@@ -18,6 +21,7 @@ from baywright.store import (
     move_month,
     order_line_count,
     partner_role_count,
+    partners,
     place_occupancy,
     receipt_line_count,
     supplier_lines,
@@ -37,7 +41,7 @@ def test_a_month_with_no_order_has_no_average_lines() -> None:
     assert order_line_count.OrderLines(month="2026-03", orders=0, lines=0).average_lines == 0
 
 
-def test_no_move_is_no_share_of_them(monkeypatch) -> None:
+def test_no_move_is_no_share_of_them(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(move_month, "MAX_ROWS", 500)
     assert move_month._share_of(0, 0) == 0
     assert item_move_count._share_of(0, 0) == 0
@@ -64,7 +68,9 @@ def test_a_month_paid_more_than_it_billed_has_no_unpaid_share() -> None:
     assert row.unpaid == Money(-50)
 
 
-def test_no_partner_is_no_share_of_the_roles(monkeypatch) -> None:
-    monkeypatch.setattr(partner_role_count.partners, "list_partners", lambda *_a, **_k: [])
-    assert partner_role_count.by_role(None) == []
+def test_no_partner_is_no_share_of_the_roles(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
+    monkeypatch.setattr(partners, "list_partners", lambda *_a, **_k: [])
+    assert partner_role_count.by_role(transaction) == []
     assert partner_role_count._share_of(0, 0) == 0

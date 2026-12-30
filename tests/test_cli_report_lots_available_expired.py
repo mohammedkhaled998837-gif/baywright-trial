@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -50,7 +51,7 @@ def test_an_expired_lot_on_hold_is_not_listed(invoke: Invoke) -> None:
     assert "no available lot is past its date" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     _expired_lot(invoke)
     target = tmp_path / "expired.csv"

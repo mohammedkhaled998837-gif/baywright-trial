@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -84,7 +85,7 @@ def test_the_batch_is_printed_one_bill_per_line(invoke: Invoke) -> None:
     assert "INV-1 Cafe Nile" in printed.stdout
 
 
-def test_the_batch_can_write_its_letters_into_a_directory(invoke: Invoke, tmp_path) -> None:
+def test_the_batch_can_write_its_letters_into_a_directory(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     out = tmp_path / "batch"
     printed = invoke("invoice", "chase", "--save-dir", str(out))

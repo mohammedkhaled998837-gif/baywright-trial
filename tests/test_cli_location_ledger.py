@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -31,7 +32,7 @@ def test_an_unknown_location_is_refused(invoke: Invoke) -> None:
     assert result.exit_code != 0
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     target = tmp_path / "place.csv"
     result = invoke("location", "ledger", "A-01-01", "--csv", str(target))

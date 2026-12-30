@@ -6,6 +6,8 @@ from datetime import date
 
 import pytest
 
+from baywright.clock import FixedClock
+from baywright.db.connection import Database
 from baywright.store import aging
 
 
@@ -26,7 +28,9 @@ def test_every_day_falls_in_exactly_one_band(days: int, label: str) -> None:
     assert aging.label_for(days) == label
 
 
-def test_a_promised_bill_is_counted_once_per_customer(database, clock) -> None:
+def test_a_promised_bill_is_counted_once_per_customer(
+    database: Database, clock: FixedClock
+) -> None:
     """The promised column is the money behind a standing promise, per customer."""
     with database.transaction() as tx:
         found = aging.by_customer(tx, as_of=date(2026, 1, 1), promised={"INV-1": 500})

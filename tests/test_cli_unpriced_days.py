@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke
 from tests.test_cli_report_unpriced_receipts import a_receipt
 
 
 def test_a_delivery_posted_in_the_evening_is_dated_the_warehouse_day(
-    invoke: Invoke, database
+    invoke: Invoke, database: Database
 ) -> None:
     """22:30 UTC is already the second of March three hours ahead, so that is the day it counts."""
     a_receipt(invoke)

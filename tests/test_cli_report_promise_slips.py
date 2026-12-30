@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -69,7 +70,7 @@ def test_two_dates_on_one_bill_are_a_slip(invoke: Invoke) -> None:
     assert "2 promises between them" in printed.stdout
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     invoke("invoice", "promise", "INV-1", "--on", FIRST)
     invoke("invoice", "promise", "INV-1", "--on", SECOND)

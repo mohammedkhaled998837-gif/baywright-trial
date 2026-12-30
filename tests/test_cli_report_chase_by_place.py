@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
-def test_stock_in_the_dock_is_listed_without_a_place(invoke: Invoke, database) -> None:
+def test_stock_in_the_dock_is_listed_without_a_place(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'putaway'")
@@ -27,7 +28,7 @@ def test_placed_stock_is_not_waiting(invoke: Invoke) -> None:
     assert "nothing is waiting for a shelf" in printed.stdout
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, database) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("DELETE FROM stock_move WHERE reference_type = 'putaway'")

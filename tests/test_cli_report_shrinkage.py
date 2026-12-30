@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -58,7 +59,7 @@ def test_the_period_decides_what_is_counted(invoke: Invoke) -> None:
     assert old["count"] == 0
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     invoke("count", "open", "--number", "CNT-1", "--location", "A-01-01")
     invoke("count", "record", "CNT-1", "--item", "MILK-1", "--lot", "L-1", "--counted", "7")

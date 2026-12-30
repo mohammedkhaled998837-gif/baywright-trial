@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -37,7 +38,7 @@ def test_a_blocked_item_with_no_stock_is_left_out(invoke: Invoke) -> None:
     assert found["count"] == 0
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     invoke("item", "set-status", "MILK-1", "blocked")
     target = tmp_path / "blocked.csv"

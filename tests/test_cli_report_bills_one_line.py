@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from baywright.money import Money
 from baywright.store import bills_one_line, invoicing
@@ -42,7 +45,7 @@ def test_a_bill_with_many_lines_is_not_listed(invoke: Invoke) -> None:
     assert "no live bill carries a single line" in result.stdout
 
 
-def test_a_bill_with_one_line_is_listed(invoke: Invoke, monkeypatch) -> None:
+def test_a_bill_with_one_line_is_listed(invoke: Invoke, monkeypatch: pytest.MonkeyPatch) -> None:
     invoice = SimpleNamespace(
         id="inv-9",
         number="INV-9",
@@ -61,7 +64,7 @@ def test_a_bill_with_one_line_is_listed(invoke: Invoke, monkeypatch) -> None:
     assert [(row.number, row.total.cents) for row in rows] == [("INV-9", 1200)]
 
 
-def test_the_page_lists_a_one_line_bill(invoke: Invoke, monkeypatch) -> None:
+def test_the_page_lists_a_one_line_bill(invoke: Invoke, monkeypatch: pytest.MonkeyPatch) -> None:
     row = bills_one_line.SingleLineBill(
         number="INV-9", period="2026-03-01..2026-03-07", total=Money(1200)
     )
@@ -82,7 +85,7 @@ def test_a_book_with_no_bill_says_none_carries_one(invoke: Invoke) -> None:
     assert "no live bill carries a single line" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     _issued(invoke)
     target = tmp_path / "bills.csv"
     result = invoke("report", "bills-one-line", "--csv", str(target))

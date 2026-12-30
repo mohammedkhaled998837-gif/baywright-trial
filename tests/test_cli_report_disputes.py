@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
+from baywright.db.connection import Database
 from baywright.store import disputes
 from tests.conftest import Invoke, seed_open_order
 
@@ -82,7 +84,7 @@ def test_the_longest_argument_is_listed_first(invoke: Invoke) -> None:
     assert "DAYS OPEN" in printed.stdout
 
 
-def test_the_disputes_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_disputes_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     invoke("invoice", "dispute", "INV-1", "--reason", "the rate, as agreed")
     target = tmp_path / "disputes.csv"
@@ -119,7 +121,7 @@ def test_only_the_arguments_nobody_answers_can_be_listed(invoke: Invoke) -> None
 
 
 def test_a_dispute_raised_late_in_the_evening_starts_on_the_warehouse_day(
-    invoke: Invoke, database
+    invoke: Invoke, database: Database
 ) -> None:
     """22:30 UTC is already the next day three hours ahead, so the argument is one day younger."""
     total = an_invoice(invoke)

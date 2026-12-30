@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
-def undated(invoke: Invoke, database) -> None:
+def undated(invoke: Invoke, database: Database) -> None:
     """The seeded open order, opened at 22:30 UTC with no requested date."""
     seed_open_order(invoke)
     with database.transaction() as tx:
@@ -19,7 +20,7 @@ def undated(invoke: Invoke, database) -> None:
 
 
 def test_an_order_opened_in_the_evening_is_dated_the_warehouse_day(
-    invoke: Invoke, database
+    invoke: Invoke, database: Database
 ) -> None:
     """22:30 UTC is the second of March three hours ahead, so the order has been open a day less."""
     undated(invoke, database)
@@ -31,7 +32,7 @@ def test_an_order_opened_in_the_evening_is_dated_the_warehouse_day(
     assert row["days_open"] == 1
 
 
-def test_the_page_names_the_customer_by_code(invoke: Invoke, database) -> None:
+def test_the_page_names_the_customer_by_code(invoke: Invoke, database: Database) -> None:
     """The customer who is waiting is named by the code the warehouse uses for them."""
     undated(invoke, database)
     printed = invoke("report", "orders-no-requested")
@@ -39,7 +40,9 @@ def test_the_page_names_the_customer_by_code(invoke: Invoke, database) -> None:
     assert "cus_" not in printed.stdout
 
 
-def test_the_printed_page_says_how_long_the_oldest_has_waited(invoke: Invoke, database) -> None:
+def test_the_printed_page_says_how_long_the_oldest_has_waited(
+    invoke: Invoke, database: Database
+) -> None:
     """The summary line answers the question without reading every row."""
     undated(invoke, database)
     printed = invoke("report", "orders-no-requested", "--as-of", "2026-03-08")

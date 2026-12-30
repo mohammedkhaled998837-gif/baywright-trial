@@ -84,6 +84,12 @@ def database(config: Config, clock: FixedClock) -> Iterator[Database]:
         db.close()
 
 
+@pytest.fixture
+def transaction(database: Database) -> Iterator[Transaction]:
+    with database.transaction() as tx:
+        yield tx
+
+
 def run_cli(
     arguments: Sequence[str],
     *,

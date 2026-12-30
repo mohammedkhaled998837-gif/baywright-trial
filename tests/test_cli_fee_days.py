@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke
 from tests.test_cli_report_calls import an_invoice
 
 
 def test_a_fee_on_the_utc_day_of_issue_is_before_the_bill_in_the_warehouse(
-    invoke: Invoke, database
+    invoke: Invoke, database: Database
 ) -> None:
     """22:30 UTC is already the next day three hours ahead, so that UTC day is before the bill."""
     an_invoice(invoke)
@@ -30,7 +31,7 @@ def test_a_fee_on_the_utc_day_of_issue_is_before_the_bill_in_the_warehouse(
 
 
 def test_a_credit_on_the_utc_day_of_issue_is_before_the_bill_in_the_warehouse(
-    invoke: Invoke, database
+    invoke: Invoke, database: Database
 ) -> None:
     """The same rule on the credit path."""
     an_invoice(invoke)

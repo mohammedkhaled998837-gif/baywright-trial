@@ -9,10 +9,14 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
+from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import double_billed
+from baywright.store import double_billed, invoicing
 from tests.conftest import Invoke
 
 
@@ -29,7 +33,9 @@ def a_pair(*, overlap: int = 5, money: int = 2000) -> double_billed.DoubleBill:
     )
 
 
-def test_two_bills_that_share_a_day_are_a_pair(invoke: Invoke, monkeypatch) -> None:
+def test_two_bills_that_share_a_day_are_a_pair(
+    invoke: Invoke, monkeypatch: pytest.MonkeyPatch
+) -> None:
     invoke("init")
     monkeypatch.setattr(double_billed, "overlapping", lambda _tx: [a_pair()])
     report = json.loads(invoke("--json", "report", "double-billed").stdout)
@@ -42,7 +48,9 @@ def test_two_bills_that_share_a_day_are_a_pair(invoke: Invoke, monkeypatch) -> N
     assert row["money"] == "20.00"
 
 
-def test_the_page_reads_the_sentence_and_the_table(invoke: Invoke, monkeypatch) -> None:
+def test_the_page_reads_the_sentence_and_the_table(
+    invoke: Invoke, monkeypatch: pytest.MonkeyPatch
+) -> None:
     invoke("init")
     monkeypatch.setattr(double_billed, "overlapping", lambda _tx: [a_pair()])
     result = invoke("report", "double-billed")
@@ -51,7 +59,9 @@ def test_the_page_reads_the_sentence_and_the_table(invoke: Invoke, monkeypatch) 
     assert "for 5 of the same days" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, monkeypatch, tmp_path) -> None:
+def test_the_rows_write_to_csv(
+    invoke: Invoke, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     invoke("init")
     monkeypatch.setattr(double_billed, "overlapping", lambda _tx: [a_pair()])
     target = tmp_path / "pairs.csv"
@@ -86,7 +96,9 @@ def test_two_periods_that_do_not_meet_do_not_overlap() -> None:
     )
 
 
-def test_a_voided_bill_is_not_a_double_bill(monkeypatch) -> None:
+def test_a_voided_bill_is_not_a_double_bill(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
     voided = SimpleNamespace(
         number="INV-1",
         customer_code="CUS-1",
@@ -96,5 +108,5 @@ def test_a_voided_bill_is_not_a_double_bill(monkeypatch) -> None:
         period_end=date(2026, 3, 31),
         total=Money(2000),
     )
-    monkeypatch.setattr(double_billed.invoicing, "list_invoices", lambda *_a, **_k: [voided])
-    assert double_billed.overlapping(None) == []
+    monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [voided])
+    assert double_billed.overlapping(transaction) == []

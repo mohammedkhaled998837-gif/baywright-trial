@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -41,7 +42,7 @@ def an_invoice(invoke: Invoke) -> str:
     return str(issued["total"])
 
 
-def test_the_bands_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_bands_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     target = tmp_path / "aging.csv"
     printed = invoke("report", "aging", "--csv", str(target))
@@ -51,7 +52,7 @@ def test_the_bands_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
     assert lines[0] == "BUCKET,INVOICES,OPEN"
 
 
-def test_the_customer_bands_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_customer_bands_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     total = an_invoice(invoke)
     target = tmp_path / "aging-customers.csv"
     printed = invoke("report", "aging", "--by-customer", "--csv", str(target))
@@ -62,7 +63,7 @@ def test_the_customer_bands_can_be_written_as_csv(invoke: Invoke, tmp_path) -> N
     assert lines[1].endswith(f",{total},0.00")
 
 
-def test_the_bands_can_show_what_is_promised(invoke: Invoke, tmp_path) -> None:
+def test_the_bands_can_show_what_is_promised(invoke: Invoke, tmp_path: Path) -> None:
     total = an_invoice(invoke)
     invoke("invoice", "promise", "INV-1", "--on", TOMORROW)
     found = json.loads(invoke("--json", "report", "aging", "--promised").stdout)
@@ -82,7 +83,7 @@ def test_a_bill_with_no_promise_has_nothing_promised(invoke: Invoke) -> None:
     assert all(bucket["promised"] == "0.00" for bucket in found["buckets"])
 
 
-def test_the_customer_bands_can_show_what_is_promised(invoke: Invoke, tmp_path) -> None:
+def test_the_customer_bands_can_show_what_is_promised(invoke: Invoke, tmp_path: Path) -> None:
     total = an_invoice(invoke)
     invoke("invoice", "promise", "INV-1", "--on", TOMORROW)
     target = tmp_path / "aging-customers-promised.csv"

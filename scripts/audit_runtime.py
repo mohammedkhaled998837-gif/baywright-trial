@@ -31,6 +31,7 @@ def main() -> int:
             [
                 UV,
                 "export",
+                "--locked",
                 "--no-dev",
                 "--no-emit-project",
                 "--format",
@@ -46,8 +47,19 @@ def main() -> int:
         if exported.returncode != 0:
             print(f"uv export failed: {exported.stderr.strip()}", file=sys.stderr)
             return 1
+        # uv already pinned the transitive dependencies. Resolving them again
+        # would bootstrap pip with ensurepip in a second virtual environment.
         audited = subprocess.run(
-            [sys.executable, "-m", "pip_audit", "-r", str(requirements)],
+            [
+                sys.executable,
+                "-m",
+                "pip_audit",
+                "--strict",
+                "--no-deps",
+                "--disable-pip",
+                "-r",
+                str(requirements),
+            ],
             cwd=ROOT,
             capture_output=True,
             text=True,

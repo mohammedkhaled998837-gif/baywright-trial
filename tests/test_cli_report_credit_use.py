@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
 
 from tests.conftest import Invoke
 from tests.test_cli_invoice import price_a_period
@@ -72,7 +73,7 @@ def test_the_page_reads_the_sentence_and_the_table(invoke: Invoke) -> None:
     assert "limits, the fullest is CUS-1" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     a_bill(invoke)
     invoke("partner", "credit-limit", "CUS-1", "--amount", "1000.00")
     target = tmp_path / "use.csv"

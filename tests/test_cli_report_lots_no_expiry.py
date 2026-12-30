@@ -10,9 +10,12 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
-from baywright.store import items, lots_no_expiry
+import pytest
+
+from baywright.store import items, lots, lots_no_expiry
 from tests.conftest import Invoke
 
 
@@ -29,8 +32,8 @@ def _lot(code: str, item_id: str, expires_at: datetime | None) -> SimpleNamespac
     )
 
 
-def _world(monkeypatch, rows: list[SimpleNamespace], dated: bool) -> None:
-    monkeypatch.setattr(lots_no_expiry.lots, "list_lots", lambda *_a, **_k: rows)
+def _world(monkeypatch: pytest.MonkeyPatch, rows: list[SimpleNamespace], dated: bool) -> None:
+    monkeypatch.setattr(lots, "list_lots", lambda *_a, **_k: rows)
     monkeypatch.setattr(items, "skus_by_id", lambda *_a, **_k: {"itm-1": "MILK-1"})
     monkeypatch.setattr(
         items,
@@ -41,19 +44,19 @@ def _world(monkeypatch, rows: list[SimpleNamespace], dated: bool) -> None:
     )
 
 
-def test_an_undated_lot_of_a_dated_item_is_listed(monkeypatch) -> None:
+def test_an_undated_lot_of_a_dated_item_is_listed(monkeypatch: pytest.MonkeyPatch) -> None:
     _world(monkeypatch, [_lot("L-9", "itm-1", None)], dated=True)
     found = lots_no_expiry.lots_without_expiry(FakeTx())  # type: ignore[arg-type]
     assert [(row.code, row.sku) for row in found] == [("L-9", "MILK-1")]
 
 
-def test_a_dated_lot_is_not_listed(monkeypatch) -> None:
+def test_a_dated_lot_is_not_listed(monkeypatch: pytest.MonkeyPatch) -> None:
     when = datetime(2026, 3, 12, 8, 0, tzinfo=timezone.utc)
     _world(monkeypatch, [_lot("L-9", "itm-1", when)], dated=True)
     assert lots_no_expiry.lots_without_expiry(FakeTx()) == []  # type: ignore[arg-type]
 
 
-def test_an_undated_lot_of_an_undated_item_is_not_listed(monkeypatch) -> None:
+def test_an_undated_lot_of_an_undated_item_is_not_listed(monkeypatch: pytest.MonkeyPatch) -> None:
     _world(monkeypatch, [_lot("L-5", "itm-1", None)], dated=False)
     assert lots_no_expiry.lots_without_expiry(FakeTx()) == []  # type: ignore[arg-type]
 
@@ -65,7 +68,7 @@ def test_a_book_with_no_lot_says_every_lot_is_dated(invoke: Invoke) -> None:
     assert "every live lot of a dated item carries an expiry date" in result.stdout
 
 
-def test_the_page_lists_an_undated_lot(invoke: Invoke, monkeypatch) -> None:
+def test_the_page_lists_an_undated_lot(invoke: Invoke, monkeypatch: pytest.MonkeyPatch) -> None:
     _world(monkeypatch, [_lot("L-9", "itm-1", None)], dated=True)
     invoke("init")
     report = json.loads(invoke("--json", "report", "lots-no-expiry").stdout)
@@ -75,7 +78,9 @@ def test_the_page_lists_an_undated_lot(invoke: Invoke, monkeypatch) -> None:
     assert "1 lots of dated items carry no expiry date" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path, monkeypatch) -> None:
+def test_the_rows_write_to_csv(
+    invoke: Invoke, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _world(monkeypatch, [_lot("L-9", "itm-1", None)], dated=True)
     invoke("init")
     target = tmp_path / "lots.csv"

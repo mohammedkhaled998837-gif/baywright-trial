@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
@@ -21,7 +22,7 @@ def test_stock_on_a_pick_face_is_pickable(invoke: Invoke) -> None:
     assert "1 items holding stock, 0 with none pickable" in printed.stdout
 
 
-def test_stock_off_a_pick_face_is_stuck(invoke: Invoke, database) -> None:
+def test_stock_off_a_pick_face_is_stuck(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("UPDATE location SET kind = 'bulk' WHERE code = 'A-01-01'")

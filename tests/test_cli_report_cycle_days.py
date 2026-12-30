@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from baywright.db.connection import Database
 from baywright.store import cycle
 from tests.conftest import Invoke, seed_open_order
 
 
-def test_a_shipment_late_in_the_evening_is_the_next_warehouse_day(invoke: Invoke, database) -> None:
+def test_a_shipment_late_in_the_evening_is_the_next_warehouse_day(
+    invoke: Invoke, database: Database
+) -> None:
     """22:30 UTC is the next day three hours ahead, so the order stayed one day longer."""
     seed_open_order(invoke)
     invoke("pick", "SO-1")

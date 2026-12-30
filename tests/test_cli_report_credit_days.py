@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from datetime import date
 
+from baywright.db.connection import Database
 from baywright.store import credit_lag, customer_last_credit
 from tests.conftest import Invoke
 from tests.test_cli_report_calls import an_invoice
 
 
 def test_a_credit_written_late_in_the_evening_is_the_next_warehouse_day(
-    invoke: Invoke, database
+    invoke: Invoke, database: Database
 ) -> None:
     """22:30 UTC is the next day three hours ahead, so the correction took one day more."""
     total = an_invoice(invoke)

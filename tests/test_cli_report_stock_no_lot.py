@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -27,7 +28,7 @@ def test_the_json_shape_carries_the_count(invoke: Invoke) -> None:
     assert report["count"] == 0
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     invoke("init")
     target = tmp_path / "lotless.csv"
     result = invoke("report", "stock-no-lot", "--csv", str(target))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -58,7 +59,7 @@ def test_a_lot_that_has_left_the_shelf_is_not_aged(invoke: Invoke) -> None:
     assert found["count"] == 0
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     target = tmp_path / "age.csv"
     printed = invoke("report", "stock-age", "--csv", str(target))

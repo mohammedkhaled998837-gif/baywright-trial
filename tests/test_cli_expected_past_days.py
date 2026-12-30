@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from baywright.db.connection import Database
 from baywright.store import receipts_expected_past
 from tests.conftest import Invoke, seed_open_order
 
 
 def test_a_delivery_expected_late_in_the_evening_is_late_from_the_next_warehouse_day(
-    invoke: Invoke, database
+    invoke: Invoke, database: Database
 ) -> None:
     """22:30 UTC is the next day three hours ahead, so it is not yet late that morning."""
     seed_open_order(invoke)

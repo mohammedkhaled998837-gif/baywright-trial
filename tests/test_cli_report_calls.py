@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -105,7 +106,7 @@ def test_a_negative_window_is_refused(invoke: Invoke) -> None:
     assert "cannot be negative" in refused.stderr
 
 
-def test_the_call_list_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_call_list_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke, terms=TERMS)
     target = tmp_path / "calls.csv"
     printed = invoke("report", "calls", "--as-of", LATER, "--csv", str(target))
@@ -116,7 +117,7 @@ def test_the_call_list_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
     assert lines[1].startswith("INV-1,CUS-1,late,")
 
 
-def test_an_empty_call_list_still_writes_its_header(invoke: Invoke, tmp_path) -> None:
+def test_an_empty_call_list_still_writes_its_header(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     target = tmp_path / "calls.csv"
     printed = invoke("report", "calls", "--csv", str(target))

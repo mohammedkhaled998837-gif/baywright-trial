@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke
 from tests.test_cli_invoice import price_a_period
@@ -63,7 +64,7 @@ def test_the_page_reads_the_sentence_and_the_table(invoke: Invoke) -> None:
     assert "of them cancelled" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     a_bill(invoke)
     target = tmp_path / "voids.csv"
     result = invoke("report", "void-rate", "--csv", str(target))

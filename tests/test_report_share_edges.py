@@ -10,6 +10,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
+from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import (
     customer_bill_count,
@@ -18,8 +21,13 @@ from baywright.store import (
     customer_paid_share,
     customer_tax_share,
     customer_void_share,
+    invoicing,
+    items,
     order_month,
+    payments,
     receipt_month,
+    receiving,
+    stock,
     stock_share,
     tax_zero_bills,
 )
@@ -37,9 +45,11 @@ def test_a_month_with_no_receipt_has_no_share() -> None:
     )
 
 
-def test_no_receipt_means_no_worst_month(monkeypatch) -> None:
-    monkeypatch.setattr(receipt_month.receiving, "list_receipts", lambda *_a, **_k: [])
-    assert receipt_month.worst(None) is None
+def test_no_receipt_means_no_worst_month(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
+    monkeypatch.setattr(receiving, "list_receipts", lambda *_a, **_k: [])
+    assert receipt_month.worst(transaction) is None
 
 
 def test_a_customer_billed_nothing_has_no_credit_share() -> None:
@@ -78,19 +88,25 @@ def test_no_units_is_no_share_of_them() -> None:
     assert stock_share._share_of(0, 0) == 0
 
 
-def test_a_payment_against_a_bill_nobody_knows_is_not_cash(monkeypatch) -> None:
+def test_a_payment_against_a_bill_nobody_knows_is_not_cash(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
     payment = SimpleNamespace(invoice_id="INV-GONE", amount=Money(500))
-    monkeypatch.setattr(customer_paid_share.invoicing, "list_invoices", lambda *_a, **_k: [])
-    monkeypatch.setattr(customer_paid_share.payments, "payments", lambda *_a, **_k: [payment])
-    assert customer_paid_share.by_customer(None) == []
+    monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [])
+    monkeypatch.setattr(payments, "payments", lambda *_a, **_k: [payment])
+    assert customer_paid_share.by_customer(transaction) == []
 
 
-def test_an_empty_shelf_has_no_item_share(monkeypatch) -> None:
-    monkeypatch.setattr(stock_share.items, "skus_by_id", lambda *_a, **_k: {})
-    monkeypatch.setattr(stock_share.stock, "by_location", lambda *_a, **_k: {})
-    assert stock_share.by_item(None) == []
+def test_an_empty_shelf_has_no_item_share(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
+    monkeypatch.setattr(items, "skus_by_id", lambda *_a, **_k: {})
+    monkeypatch.setattr(stock, "by_location", lambda *_a, **_k: {})
+    assert stock_share.by_item(transaction) == []
 
 
-def test_no_bill_at_no_tax_is_no_money(monkeypatch) -> None:
-    monkeypatch.setattr(tax_zero_bills.invoicing, "list_invoices", lambda *_a, **_k: [])
-    assert tax_zero_bills.money(None) == Money(0)
+def test_no_bill_at_no_tax_is_no_money(
+    monkeypatch: pytest.MonkeyPatch, transaction: Transaction
+) -> None:
+    monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [])
+    assert tax_zero_bills.money(transaction) == Money(0)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -141,7 +142,7 @@ def test_a_customer_statement_counts_the_charges_too(invoke: Invoke) -> None:
     assert float(statement["outstanding"]) == round(float(total) + 25.00, 2)
 
 
-def test_the_charges_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_charges_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     invoke("invoice", "fee", "INV-1", "--amount", "25.00", "--reason", "late fee")
     target = tmp_path / "fees.csv"
@@ -153,7 +154,7 @@ def test_the_charges_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
     assert lines[1].endswith(",late fee")
 
 
-def test_the_invoice_statement_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_invoice_statement_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     total = an_invoice(invoke)
     invoke("invoice", "fee", "INV-1", "--amount", "25.00", "--reason", "late fee")
     target = tmp_path / "statement.csv"
@@ -165,7 +166,7 @@ def test_the_invoice_statement_can_be_written_as_csv(invoke: Invoke, tmp_path) -
     assert lines[1].endswith(f"{total},{total}")
 
 
-def test_the_customer_statement_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_customer_statement_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     target = tmp_path / "account.csv"
     printed = invoke("statement", "CUS-1", "--csv", str(target))
@@ -175,7 +176,7 @@ def test_the_customer_statement_can_be_written_as_csv(invoke: Invoke, tmp_path) 
     assert "invoice INV-1" in lines[1]
 
 
-def test_a_charge_can_be_taken_back_and_both_lines_stay(invoke: Invoke, tmp_path) -> None:
+def test_a_charge_can_be_taken_back_and_both_lines_stay(invoke: Invoke, tmp_path: Path) -> None:
     total = an_invoice(invoke)
     invoke("invoice", "fee", "INV-1", "--amount", "25.00", "--reason", "late fee")
     taken = json.loads(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -79,7 +80,7 @@ def test_the_file_says_why_the_customer_is_held(invoke: Invoke) -> None:
     assert f"review     {LATER}" in printed.stdout
 
 
-def test_the_file_can_be_saved(invoke: Invoke, tmp_path) -> None:
+def test_the_file_can_be_saved(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     target = tmp_path / "credit.txt"
     printed = invoke("partner", "credit-file", "CUS-1", "--save", str(target))

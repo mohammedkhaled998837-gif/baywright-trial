@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from pathlib import Path
 
 from baywright.db.connection import Database
 from baywright.store import exposure
@@ -89,7 +90,7 @@ def test_a_paid_bill_holds_no_exposure(invoke: Invoke) -> None:
     assert "no customer holds open money" in printed.stdout
 
 
-def test_the_exposure_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_exposure_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     total = an_invoice(invoke)
     invoke("partner", "credit-limit", "CUS-1", "--amount", "1000.00")
     target = tmp_path / "exposure.csv"

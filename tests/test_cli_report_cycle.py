@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -55,7 +56,7 @@ def test_an_order_that_has_not_shipped_is_left_out(invoke: Invoke) -> None:
     assert found["count"] == 0
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     ship_a_full_order(invoke)
     target = tmp_path / "cycle.csv"
     printed = invoke("report", "cycle", "--csv", str(target))
@@ -66,7 +67,7 @@ def test_the_page_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
     assert lines[1].startswith("SO-1,CUS-1,")
 
 
-def test_the_customer_view_can_be_written_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_customer_view_can_be_written_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     ship_a_full_order(invoke)
     target = tmp_path / "cycle-customers.csv"
     printed = invoke("report", "cycle", "--by-customer", "--csv", str(target))

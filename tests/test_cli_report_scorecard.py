@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -83,7 +84,7 @@ def test_a_held_customer_says_so_on_the_row(invoke: Invoke) -> None:
     assert found["customers"][0]["held"] is True
 
 
-def test_one_customer_can_be_read_alone_and_as_csv(invoke: Invoke, tmp_path) -> None:
+def test_one_customer_can_be_read_alone_and_as_csv(invoke: Invoke, tmp_path: Path) -> None:
     an_invoice(invoke)
     mine = json.loads(invoke("--json", "report", "scorecard", "--customer", "CUS-1").stdout)
     assert mine["count"] == 1

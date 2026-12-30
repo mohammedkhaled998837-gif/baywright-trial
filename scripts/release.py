@@ -37,7 +37,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Final, Protocol
+from typing import Final, Protocol, TypedDict
 
 TAG_PREFIX: Final[str] = "v"
 VERSION_SHAPE: Final[re.Pattern[str]] = re.compile(r"^\d+\.\d+\.\d+$")
@@ -177,16 +177,41 @@ DIFFS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
 )
 
 
-def dirty_paths(shell: Shell, root: Path) -> list[str]:
-    """Every path that differs from the index, and every path git does not track.
+def _content_changes(shell: Shell, root: Path) -> list[str]:
+    """Compare regular files with their index blobs even when their stat data matches."""
+    status, listing = shell.run(("git", "ls-files", "--stage", "-z"), root)
+    if status:
+        return [f"git ls-files --stage failed: {listing}"]
+    tracked: dict[str, str] = {}
+    for row in listing.split("\0"):
+        if row.startswith("100"):
+            metadata, path = row.split("\t", 1)
+            tracked[path] = metadata.split()[1]
 
-    Not `git status`: that answer comes from the stat cache git keeps per file, and
-    the cache can say a tree is clean when a file has changed - an edit that keeps
-    the size and the timestamp, or a cache written before the edit, is reported
-    unchanged without the content being read. A tag made on that tree would name a
-    commit nobody tested. So the cache is refreshed first and then the diffs are
-    asked directly; their exit status is the answer, and a release is worth the
-    extra process.
+    # Keep the command line short on Windows. Git applies the same clean
+    # filters (including line endings) as it would when indexing these paths.
+    paths = list(tracked)
+    batch_size = 64
+    changes: list[str] = []
+    for offset in range(0, len(paths), batch_size):
+        batch = paths[offset : offset + batch_size]
+        status, output = shell.run(("git", "hash-object", "--", *batch), root)
+        hashes = output.splitlines()
+        if status or len(hashes) != len(batch):
+            return [f"git hash-object failed: {output}"]
+        changes.extend(
+            f"unstaged changes: {path}"
+            for path, digest in zip(batch, hashes, strict=True)
+            if digest != tracked[path]
+        )
+    return changes
+
+
+def dirty_paths(shell: Shell, root: Path) -> list[str]:
+    """Check staged, unstaged and untracked paths before accepting a clean tree.
+
+    A same-size edit with its timestamp restored can survive an index refresh
+    on Windows. Confirm an apparently clean diff against the actual contents.
     """
     shell.run(("git", "update-index", "--refresh"), root)
     problems: list[str] = []
@@ -202,7 +227,7 @@ def dirty_paths(shell: Shell, root: Path) -> list[str]:
         problems.append(f"git ls-files failed: {listing}")
     else:
         problems += [f"untracked: {path}" for path in listing.split() if path]
-    return problems
+    return problems or _content_changes(shell, root)
 
 
 def head_commit(shell: Shell, root: Path) -> str:
@@ -271,7 +296,14 @@ def write_gate_log(root: Path, *, commit: str, results: Sequence[dict[str, objec
     return path
 
 
-def read_gate_log(root: Path) -> dict[str, object] | None:
+class GateLog(TypedDict):
+    commit: str
+    written_at: str
+    gates: list[dict[str, object]]
+    hash: str
+
+
+def read_gate_log(root: Path) -> GateLog | None:
     """The gate log, or ``None`` when there is none or it cannot be read."""
     path = gate_log_path(root)
     if not path.exists():
@@ -280,7 +312,21 @@ def read_gate_log(root: Path) -> dict[str, object] | None:
         loaded = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    return loaded if isinstance(loaded, dict) else None
+    if not isinstance(loaded, dict):
+        return None
+    gates = loaded.get("gates")
+    if not isinstance(gates, list) or not all(
+        isinstance(entry, dict)
+        and isinstance(entry.get("name"), str)
+        and isinstance(entry.get("ok"), bool)
+        for entry in gates
+    ):
+        return None
+    if not all(isinstance(loaded.get(key), str) for key in ("commit", "written_at", "hash")):
+        return None
+    return GateLog(
+        commit=loaded["commit"], written_at=loaded["written_at"], gates=gates, hash=loaded["hash"]
+    )
 
 
 def log_problems(shell: Shell, root: Path, version: str) -> list[str]:
@@ -296,15 +342,17 @@ def log_problems(shell: Shell, root: Path, version: str) -> list[str]:
             "the tag would name a commit nobody tested"
         )
     expected = [gate.name for gate in gates_for(root)]
-    recorded = [str(entry.get("name")) for entry in log.get("gates", [])]
+    recorded = [str(entry.get("name")) for entry in log["gates"]]
     if recorded != expected:
         problems.append(f"the gate list changed since the gates ran: {recorded} is not {expected}")
-    if log.get("hash") != _digest(str(log.get("commit")), log.get("gates", [])):
+    if log.get("hash") != _digest(str(log.get("commit")), log["gates"]):
         problems.append("the gate log does not match its own hash")
     written = str(log.get("written_at") or "")
     try:
         moment = datetime.fromisoformat(written)
     except ValueError:
+        moment = None
+    if moment is None or moment.tzinfo is None:
         problems.append(f"the gate log has no usable time: {written!r}")
     else:
         age = datetime.now(tz=timezone.utc) - moment
@@ -315,7 +363,7 @@ def log_problems(shell: Shell, root: Path, version: str) -> list[str]:
             )
     problems += [
         f"{entry.get('name')} failed when the gates ran"
-        for entry in log.get("gates", [])
+        for entry in log["gates"]
         if not entry.get("ok")
     ]
     problems += version_problems(root, version)
@@ -382,16 +430,10 @@ def run_one_gate(shell: Shell, root: Path, version: str, name: str) -> int:
         return 1
     gate = next(entry for entry in gates_for(root) if entry.name == name)
     commit = head_commit(shell, root)
-    previous = read_gate_log(root) or {}
+    previous = read_gate_log(root)
     kept: list[dict[str, object]] = []
-    if previous.get("commit") == commit:
-        raw = previous.get("gates")
-        if isinstance(raw, list):
-            kept = [
-                dict(entry)
-                for entry in raw
-                if isinstance(entry, dict) and entry.get("name") != name
-            ]
+    if previous is not None and previous["commit"] == commit:
+        kept = [entry for entry in previous["gates"] if entry["name"] != name]
     status, output = shell.run(gate.command, root)
     ok = status == 0
     kept.append({"name": name, "command": " ".join(gate.command), "ok": ok, "status": status})

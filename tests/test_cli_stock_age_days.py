@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 
-def a_lot_in_the_evening(invoke: Invoke, database) -> None:
+def a_lot_in_the_evening(invoke: Invoke, database: Database) -> None:
     """The seeded lot, received at 22:30 on the last of March, expiring a year later at midnight."""
     seed_open_order(invoke)
     with database.transaction() as tx:
@@ -18,7 +19,7 @@ def a_lot_in_the_evening(invoke: Invoke, database) -> None:
         tx.execute("UPDATE warehouse SET timezone_offset_hours = 3")
 
 
-def test_the_arrival_and_the_expiry_are_warehouse_days(invoke: Invoke, database) -> None:
+def test_the_arrival_and_the_expiry_are_warehouse_days(invoke: Invoke, database: Database) -> None:
     """22:30 UTC on the last of March is April three hours ahead, and so is the expiry."""
     a_lot_in_the_evening(invoke, database)
     found = json.loads(invoke("--json", "report", "stock-age", "--as-of", "2026-04-10").stdout)
@@ -28,7 +29,7 @@ def test_the_arrival_and_the_expiry_are_warehouse_days(invoke: Invoke, database)
     assert entry["expires_on"] == "2027-03-31"
 
 
-def test_the_page_can_show_what_runs_out_first(invoke: Invoke, database) -> None:
+def test_the_page_can_show_what_runs_out_first(invoke: Invoke, database: Database) -> None:
     """A lot expiring inside the window is on it; one with a year left is not."""
     a_lot_in_the_evening(invoke, database)
     soon = json.loads(

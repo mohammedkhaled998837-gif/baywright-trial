@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
 
@@ -34,7 +35,7 @@ def test_an_ordering_customer_with_no_hold_is_not_listed(invoke: Invoke) -> None
     assert "no held customer has an order in the book" in result.stdout
 
 
-def test_the_rows_write_to_csv(invoke: Invoke, tmp_path) -> None:
+def test_the_rows_write_to_csv(invoke: Invoke, tmp_path: Path) -> None:
     seed_open_order(invoke)
     invoke("partner", "hold", "CUS-1", "--reason", "overdue")
     target = tmp_path / "held.csv"

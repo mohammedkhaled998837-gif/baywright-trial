@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 
+from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
 
 TODAY = datetime.now(tz=timezone.utc).date()
@@ -12,7 +13,7 @@ IN_TEN = (TODAY + timedelta(days=10)).isoformat()
 FAR = (TODAY + timedelta(days=200)).isoformat()
 
 
-def test_a_lot_expiring_soon_is_listed_with_its_place(invoke: Invoke, database) -> None:
+def test_a_lot_expiring_soon_is_listed_with_its_place(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute(
@@ -29,7 +30,7 @@ def test_a_lot_expiring_soon_is_listed_with_its_place(invoke: Invoke, database) 
     assert "1 lots expire in the next 30 days" in printed.stdout
 
 
-def test_a_lot_further_out_is_outside_the_window(invoke: Invoke, database) -> None:
+def test_a_lot_further_out_is_outside_the_window(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("UPDATE lot SET expires_at = ? WHERE code = 'L-1'", (f"{FAR}T23:59:59+00:00",))
@@ -39,7 +40,7 @@ def test_a_lot_further_out_is_outside_the_window(invoke: Invoke, database) -> No
     assert wide["lots"] == 1
 
 
-def test_a_lot_with_no_expiry_is_left_out(invoke: Invoke, database) -> None:
+def test_a_lot_with_no_expiry_is_left_out(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute("UPDATE lot SET expires_at = NULL WHERE code = 'L-1'")
@@ -47,7 +48,9 @@ def test_a_lot_with_no_expiry_is_left_out(invoke: Invoke, database) -> None:
     assert payload["lots"] == 0
 
 
-def test_a_lot_already_expired_by_the_read_day_is_left_out(invoke: Invoke, database) -> None:
+def test_a_lot_already_expired_by_the_read_day_is_left_out(
+    invoke: Invoke, database: Database
+) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute(
@@ -60,7 +63,7 @@ def test_a_lot_already_expired_by_the_read_day_is_left_out(invoke: Invoke, datab
     assert payload["lots"] == 0
 
 
-def test_the_page_can_be_written_as_csv(invoke: Invoke, database) -> None:
+def test_the_page_can_be_written_as_csv(invoke: Invoke, database: Database) -> None:
     seed_open_order(invoke)
     with database.transaction() as tx:
         tx.execute(
