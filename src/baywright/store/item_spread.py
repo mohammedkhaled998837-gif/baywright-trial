@@ -12,14 +12,11 @@ first. It reads the same stock ledger the on-hand page does, so the quantities a
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items as item_store
 from baywright.store import stock
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,12 +38,12 @@ class SpreadItem:
 def report(tx: Transaction) -> list[SpreadItem]:
     """Every item holding stock, the most scattered first."""
     places: dict[str, list[int]] = {}
-    for entry in stock.on_hand(tx, limit=MAX_ROWS):
+    for entry in stock.on_hand(tx):
         if entry.location_id is None:
             continue
         places.setdefault(entry.item_id, []).append(entry.quantity.milli)
     found: list[SpreadItem] = []
-    for item in item_store.list_items(tx, limit=MAX_ROWS):
+    for item in item_store.list_items(tx):
         held = places.get(item.id)
         if not held:
             continue

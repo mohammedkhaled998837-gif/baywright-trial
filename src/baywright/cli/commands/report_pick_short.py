@@ -18,9 +18,8 @@ HEADERS = ("ORDER", "CUSTOMER", "STATUS", "LINES", "SHORT LINES", "MISSING")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=pick_short.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many orders to look through.",
 )
 @click.option(
@@ -30,7 +29,7 @@ HEADERS = ("ORDER", "CUSTOMER", "STATUS", "LINES", "SHORT LINES", "MISSING")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def pick_short_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def pick_short_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """Every open order whose lines cannot be picked in full, the worst first."""
     found = app.read(pick_short.report, limit=limit)
     rows = [

@@ -16,14 +16,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of, from_text
 from baywright.db.connection import Transaction
 from baywright.store import balance, invoicing, warehouse
 
 # One page of invoices is what this reads; a bigger book wants a window.
-MAX_INVOICES: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,7 +120,7 @@ def report(
     offset = warehouse.offset_hours(tx)
     paid_in_full = 0
     chased: list[ChasedInvoice] = []
-    for invoice in invoicing.list_invoices(tx, limit=MAX_INVOICES):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         if customer is not None and invoice.customer_code != customer:

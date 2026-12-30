@@ -18,9 +18,8 @@ HEADERS = ("PLACE", "ITEMS", "QUANTITY")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=chase_by_place.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many stock rows to read.",
 )
 @click.option(
@@ -30,7 +29,7 @@ HEADERS = ("PLACE", "ITEMS", "QUANTITY")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def chase_by_place_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def chase_by_place_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """Where the stock still waiting for a shelf is standing, the most first."""
     found = app.read(chase_by_place.report, limit=limit)
     rows = [[place.place, str(place.items), place.quantity.format()] for place in found.places]

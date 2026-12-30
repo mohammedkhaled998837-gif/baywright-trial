@@ -22,9 +22,8 @@ HEADERS = ("LOT", "SKU", "AGE_DAYS", "DAYS_LEFT", "QUANTITY")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=lot_age.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many lots to read.",
 )
 @click.option(
@@ -41,7 +40,7 @@ HEADERS = ("LOT", "SKU", "AGE_DAYS", "DAYS_LEFT", "QUANTITY")
 )
 @click.pass_obj
 def lot_age_command(
-    app: AppContext, as_of: str | None, limit: int, sku: str | None, csv_target: str | None
+    app: AppContext, as_of: str | None, limit: int | None, sku: str | None, csv_target: str | None
 ) -> int:
     """How old every lot holding stock is, the oldest first."""
     day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")

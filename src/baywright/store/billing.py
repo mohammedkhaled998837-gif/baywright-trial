@@ -31,7 +31,7 @@ from typing import Final
 
 from baywright.clock import Clock, from_text, to_text
 from baywright.db.connection import Transaction
-from baywright.errors import ConflictError
+from baywright.errors import ConflictError, NotFoundError
 from baywright.ids import IdFactory
 from baywright.money import Money
 from baywright.quantity import Quantity
@@ -85,6 +85,8 @@ class StorageCharge:
     cents_per_unit_day: int
     currency: str
     amount: Money
+    owner_id: str | None = None
+    owner: str | None = None
 
 
 def _row_of(tx: Transaction, table: str, identifier: str, entity: str) -> sqlite3.Row:
@@ -118,6 +120,8 @@ def _to_charge(row: sqlite3.Row) -> StorageCharge:
         cents_per_unit_day=int(row["cents_per_unit_day"]),
         currency=str(row["currency"]),
         amount=Money(int(row["amount_cents"])),
+        owner_id=support.text_or_none(row["owner_id"]),
+        owner=support.text_or_none(row["owner"]),
     )
 
 
@@ -146,7 +150,7 @@ def require_rate(tx: Transaction, rate_id: str) -> StorageRate:
 
 
 def list_rates(
-    tx: Transaction, *, kind: LocationKind | None = None, limit: int = 100
+    tx: Transaction, *, kind: LocationKind | None = None, limit: int | None = None
 ) -> list[StorageRate]:
     """Tariffs newest first, optionally narrowed to one location kind."""
     rows = tariff.rates(tx, tariff=TARIFF, kind=support.enum_value(kind), limit=limit)
@@ -221,29 +225,35 @@ def _day_start(moment: date, *, offset: timedelta = timedelta(0)) -> datetime:
     return datetime.combine(moment, time.min, tzinfo=timezone.utc) - offset
 
 
-def _held_key(row: sqlite3.Row) -> tuple[str, str, str | None]:
-    """The (location, item, lot) a ledger row is about, lot absent when it has none."""
-    lot_id = row["lot_id"]
-    return (str(row["location_id"]), str(row["item_id"]), None if lot_id is None else str(lot_id))
+HeldKey = tuple[str, str, str | None, str | None]
 
 
-def _quantity_days(
-    tx: Transaction, *, start: datetime, end: datetime
-) -> dict[tuple[str, str, str | None], int]:
-    """Milli-unit-days each placed (location, item, lot) held over the window.
+def _held_key(row: sqlite3.Row) -> HeldKey:
+    """The (location, item, lot, owner) a ledger row is about, lot absent when it has none."""
+    return (
+        str(row["location_id"]),
+        str(row["item_id"]),
+        support.text_or_none(row["lot_id"]),
+        support.text_or_none(row["owner_id"]),
+    )
+
+
+def _quantity_days(tx: Transaction, *, start: datetime, end: datetime) -> dict[HeldKey, int]:
+    """Milli-unit-days each placed (location, item, lot, owner) held over the window.
 
     Accrued in milli-unit-seconds so a move halfway through a day is exact, then
     rounded once to milli-unit-days. Moves before the window set the opening
     balance; moves inside it stop the clock, apply, and restart it.
     """
     rows = tx.query_all(
-        "SELECT location_id, item_id, lot_id, occurred_at, quantity_milli FROM stock_move "
-        "WHERE location_id IS NOT NULL AND occurred_at < ? ORDER BY occurred_at, id",
+        "SELECT location_id, item_id, lot_id, owner_id, occurred_at, quantity_milli "
+        "FROM stock_move WHERE location_id IS NOT NULL AND occurred_at < ? "
+        "ORDER BY occurred_at, id",
         (to_text(end),),
     )
-    held: dict[tuple[str, str, str | None], int] = {}
-    since: dict[tuple[str, str, str | None], datetime] = {}
-    accrued: dict[tuple[str, str, str | None], int] = {}
+    held: dict[HeldKey, int] = {}
+    since: dict[HeldKey, datetime] = {}
+    accrued: dict[HeldKey, int] = {}
     for row in rows:
         key = _held_key(row)
         occurred_at = from_text(str(row["occurred_at"]))
@@ -281,7 +291,7 @@ def run(
     period_start: date,
     period_end: date,
 ) -> list[StorageCharge]:
-    """Price the storage held over a period and issue one charge per place and item."""
+    """Price the storage held over a period and issue one charge per owner, place, item and lot."""
     offset = _offset(tx)
     tariff.check_period(
         tx,
@@ -302,7 +312,10 @@ def run(
         end=_day_start(period_end, offset=offset),
     )
     issued: list[StorageCharge] = []
-    for (location_id, item_id, lot_id), quantity_days in sorted(held.items()):
+    for location_id, item_id, lot_id, owner_id in sorted(
+        held, key=lambda key: tuple(value or "" for value in key)
+    ):
+        quantity_days = held[location_id, item_id, lot_id, owner_id]
         if quantity_days <= 0:
             continue
         kind = kinds.get(location_id)
@@ -328,6 +341,7 @@ def run(
                 "location_id": location_id,
                 "item_id": item_id,
                 "lot_id": lot_id,
+                "owner_id": owner_id,
                 "quantity_days_milli": quantity_days,
                 "cents_per_unit_day": rate.cents_per_unit_day,
                 "currency": rate.currency,
@@ -337,6 +351,7 @@ def run(
                 "period_start": period_start.isoformat(),
                 "period_end": period_end.isoformat(),
                 "location_id": location_id,
+                "owner_id": owner_id,
                 "amount": amount.format(),
                 "currency": rate.currency,
             },
@@ -345,9 +360,17 @@ def run(
     return issued
 
 
+CHARGES = (
+    "SELECT c.*, p.code AS owner FROM storage_charge c LEFT JOIN partner p ON p.id = c.owner_id"
+)
+
+
 def require_charge(tx: Transaction, charge_id: str) -> StorageCharge:
     """The charge with this identifier, or a typed not-found error."""
-    return _to_charge(_row_of(tx, "storage_charge", charge_id, "storage charge"))
+    row = tx.query_one(CHARGES + " WHERE c.id = ?", (charge_id,))
+    if row is None:
+        raise NotFoundError("storage charge does not exist", charge_id=charge_id)
+    return _to_charge(row)
 
 
 def charges(
@@ -355,21 +378,20 @@ def charges(
     *,
     period_start: date | None = None,
     period_end: date | None = None,
-    limit: int = 500,
+    limit: int | None = None,
 ) -> list[StorageCharge]:
     """Issued charges, optionally narrowed to one period."""
     support.check_page_size(limit)
-    rows = tx.query_all(
-        "SELECT * FROM storage_charge "
-        "WHERE (? IS NULL OR period_start = ?) AND (? IS NULL OR period_end = ?) "
+    rows = tx.query_page(
+        CHARGES + " WHERE (? IS NULL OR period_start = ?) AND (? IS NULL OR period_end = ?) "
         "ORDER BY period_start DESC, location_id, item_id LIMIT ?",
         (
             None if period_start is None else period_start.isoformat(),
             None if period_start is None else period_start.isoformat(),
             None if period_end is None else period_end.isoformat(),
             None if period_end is None else period_end.isoformat(),
-            limit,
         ),
+        limit=limit,
     )
     return [_to_charge(row) for row in rows]
 

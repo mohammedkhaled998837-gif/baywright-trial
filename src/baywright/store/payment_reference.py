@@ -23,7 +23,6 @@ from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
 from baywright.store import payments, warehouse
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -47,7 +46,7 @@ def unreferenced(
     """
     offset = warehouse.offset_hours(tx)
     found = []
-    for payment in payments.payments(tx, limit=MAX_ROWS):
+    for payment in payments.payments(tx):
         if payment.reference is not None and payment.reference.strip():
             continue
         paid_on = day_of(payment.paid_at, offset_hours=offset)
@@ -67,7 +66,7 @@ def unreferenced(
 
 def share(tx: Transaction, *, as_of: date) -> int:
     """The part of the money received that came without a reference, in basis points."""
-    whole = sum_money([payment.amount for payment in payments.payments(tx, limit=MAX_ROWS)])
+    whole = sum_money([payment.amount for payment in payments.payments(tx)])
     if whole.cents == 0:
         return 0
     loose = sum_money([row.amount for row in unreferenced(tx, as_of=as_of)])

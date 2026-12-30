@@ -18,9 +18,8 @@ HEADERS = ("ORDER", "OPENED", "PICKED", "MINUTES")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=pick_lag.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many orders to read.",
 )
 @click.option(
@@ -30,7 +29,7 @@ HEADERS = ("ORDER", "OPENED", "PICKED", "MINUTES")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def pick_lag_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def pick_lag_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """How long each order waited to be picked, the longest first."""
     found = app.read(pick_lag.report, limit=limit)
     rows = [

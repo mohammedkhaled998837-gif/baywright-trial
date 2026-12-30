@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -71,4 +72,5 @@ def test_the_written_file_is_owner_only(invoke: Invoke, data_dir: Path) -> None:
     invoke("init")
     destination = data_dir / "m.prom"
     invoke("metrics", "export", "--path", str(destination))
-    assert destination.stat().st_mode & 0o777 == 0o600
+    if os.name != "nt":  # Windows has no owner-only mode bits
+        assert destination.stat().st_mode & 0o777 == 0o600

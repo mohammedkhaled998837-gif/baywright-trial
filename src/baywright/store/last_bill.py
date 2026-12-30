@@ -15,12 +15,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.store import invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,7 +33,7 @@ def by_customer(tx: Transaction) -> list[CustomerSilence]:
     """Each customer with a live bill, the one silent longest first."""
     newest: date | None = None
     last: dict[str, date] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         customer = invoice.customer_code or invoice.customer_id or "unknown"

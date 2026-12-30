@@ -14,15 +14,12 @@ than guessing whether it will come back.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import RecordStatus
 from baywright.store import items as item_store
 from baywright.store import stock
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,12 +37,12 @@ def report(tx: Transaction) -> list[BlockedStock]:
     """Every blocked or archived item holding stock, the most stock first."""
     held: dict[str, int] = {}
     places: dict[str, int] = {}
-    for entry in stock.on_hand(tx, limit=MAX_ROWS):
+    for entry in stock.on_hand(tx):
         held[entry.item_id] = held.get(entry.item_id, 0) + entry.quantity.milli
         if entry.location_id is not None:
             places[entry.item_id] = places.get(entry.item_id, 0) + 1
     found: list[BlockedStock] = []
-    for item in item_store.list_items(tx, limit=MAX_ROWS):
+    for item in item_store.list_items(tx):
         if item.status is RecordStatus.ACTIVE:
             continue
         quantity = held.get(item.id, 0)

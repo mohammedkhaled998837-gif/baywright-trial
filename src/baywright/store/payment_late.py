@@ -19,9 +19,6 @@ from typing import Final
 from baywright.clock import from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import support
-
-MAX_ROWS: Final[int] = 500
 
 PAID: Final[str] = (
     "SELECT bill.number AS number, COALESCE(partner.code, '') AS customer, "
@@ -30,7 +27,7 @@ PAID: Final[str] = (
     "JOIN invoice bill ON bill.id = payment.invoice_id "
     "LEFT JOIN partner ON partner.id = bill.customer_id "
     "WHERE bill.due_on IS NOT NULL "
-    "ORDER BY payment.paid_at DESC, bill.number LIMIT ?"
+    "ORDER BY payment.paid_at DESC, bill.number"
 )
 
 
@@ -62,8 +59,7 @@ class CustomerLateness:
 
 def payments(tx: Transaction) -> list[LatePayment]:
     """Every payment on a bill with a due date, the latest first."""
-    support.check_page_size(MAX_ROWS)
-    rows = tx.query_all(PAID, (MAX_ROWS,))
+    rows = tx.query_all(PAID)
     found = [
         LatePayment(
             invoice=str(row["number"]),

@@ -22,8 +22,6 @@ from baywright.clock import from_text
 from baywright.db.connection import Transaction
 from baywright.store import receiving
 
-MAX_ROWS: Final[int] = 500
-
 PLACED: Final[str] = (
     "SELECT MIN(m.occurred_at) AS placed_at "
     "FROM stock_move m "
@@ -80,7 +78,7 @@ class LagReport:
         return max(waits)
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS, unplaced_only: bool = False) -> LagReport:
+def report(tx: Transaction, *, limit: int | None = None, unplaced_only: bool = False) -> LagReport:
     """Read the wait between posting each receipt and putting its stock away."""
     rows: list[LagRow] = []
     for receipt in receiving.list_receipts(tx, limit=limit):

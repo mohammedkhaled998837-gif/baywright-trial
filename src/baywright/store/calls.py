@@ -22,7 +22,6 @@ from baywright.errors import ConflictError
 from baywright.money import Money
 from baywright.store import overdue, partners, promises
 
-MAX_INVOICES: Final[int] = 500
 PROMISE: Final[str] = "promise"
 LATE: Final[str] = "late"
 
@@ -57,7 +56,7 @@ def calls(
         raise ConflictError("the window cannot be negative", within_days=within_days)
     standing: dict[str, date] = {}
     found: list[Call] = []
-    for status in promises.promises(tx, as_of=as_of, limit=MAX_INVOICES):
+    for status in promises.promises(tx, as_of=as_of):
         if status.kept or status.broken:
             continue
         promised = status.promise.promised_on
@@ -87,9 +86,7 @@ def calls(
                 open=entry.open,
             )
         )
-    numbers = {
-        partner.code: partner.phone for partner in partners.list_partners(tx, limit=MAX_INVOICES)
-    }
+    numbers = {partner.code: partner.phone for partner in partners.list_partners(tx)}
     found = [
         Call(
             invoice=call.invoice,

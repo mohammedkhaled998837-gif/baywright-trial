@@ -12,13 +12,10 @@ is what was received less the total, and it is what a refund would be.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import invoicing, payments
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,13 +36,13 @@ class OverpaidBill:
 def bills(tx: Transaction) -> list[OverpaidBill]:
     """Every live bill paid more than it came to, the largest excess first."""
     owners: dict[str, tuple[str, str, int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         customer = invoice.customer_code or invoice.customer_id or "unknown"
         owners[invoice.id] = (customer, invoice.number, invoice.total.cents)
     received: dict[str, int] = {}
-    for payment in payments.payments(tx, limit=MAX_ROWS):
+    for payment in payments.payments(tx):
         if payment.invoice_id not in owners:
             continue
         received[payment.invoice_id] = received.get(payment.invoice_id, 0) + payment.amount.cents

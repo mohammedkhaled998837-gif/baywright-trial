@@ -14,13 +14,10 @@ the worst share first.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import OrderStatus
 from baywright.store import orders, partners
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,9 +51,9 @@ class CancelShare:
         return sum(row.cancelled for row in self.rows)
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> CancelShare:
+def report(tx: Transaction, *, limit: int | None = None) -> CancelShare:
     """Add the cancelled orders up by the customer who placed them."""
-    codes = {partner.id: partner.code for partner in partners.list_partners(tx, limit=limit)}
+    codes = {partner.id: partner.code for partner in partners.list_partners(tx)}
     counted: dict[str, list[int]] = {}
     for order in orders.list_orders(tx, limit=limit):
         customer = codes.get(order.customer_id, order.customer_id)

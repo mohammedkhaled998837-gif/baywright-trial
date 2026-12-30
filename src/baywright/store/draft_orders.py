@@ -14,13 +14,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import OrderStatus
 from baywright.store import orders, partners, support
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,10 +49,10 @@ class DraftOrders:
         return sum(1 for row in self.rows if row.lines == 0)
 
 
-def report(tx: Transaction, *, as_of: date, limit: int = MAX_ROWS) -> DraftOrders:
+def report(tx: Transaction, *, as_of: date, limit: int | None = None) -> DraftOrders:
     """Read the draft orders and measure how long each has been open."""
     support.check_page_size(limit)
-    codes = {partner.id: partner.code for partner in partners.list_partners(tx, limit=limit)}
+    codes = {partner.id: partner.code for partner in partners.list_partners(tx)}
     rows: list[DraftOrder] = []
     for order in orders.list_orders(tx, status=OrderStatus.DRAFT, limit=limit):
         opened = order.created_at.date()

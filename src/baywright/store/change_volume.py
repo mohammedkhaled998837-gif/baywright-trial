@@ -15,12 +15,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Final
 
 from baywright.clock import from_text
 from baywright.db.connection import Transaction
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,15 +56,17 @@ class VolumeReport:
         return self.entities[0].entity
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> VolumeReport:
+def report(tx: Transaction, *, limit: int | None = None) -> VolumeReport:
     """Read the audit log added up by the kind of record it touched."""
+    if limit is not None and tx.count("SELECT COUNT(*) FROM audit_log") > limit:
+        tx.truncated = True
     rows = tx.query_all(
         "SELECT entity, COUNT(*) AS changes, COUNT(DISTINCT entity_id) AS records, "
         "COUNT(DISTINCT actor) AS actors, MAX(occurred_at) AS last_at "
         "FROM (SELECT entity, entity_id, actor, occurred_at FROM audit_log "
         "ORDER BY occurred_at DESC LIMIT ?) "
         "GROUP BY entity ORDER BY changes DESC, entity",
-        (limit,),
+        (-1 if limit is None else limit,),
     )
     return VolumeReport(
         rows=sum(int(row["changes"]) for row in rows),

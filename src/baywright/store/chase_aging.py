@@ -21,7 +21,6 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import putaway_worklist
 
-MAX_ROWS: Final[int] = 500
 BANDS: Final[tuple[tuple[str, int, int | None], ...]] = (
     ("same day", 0, 0),
     ("2-7 days", 2, 7),
@@ -74,7 +73,7 @@ def _band_for(age_days: int) -> str:
     )
 
 
-def report(tx: Transaction, *, as_of: date, limit: int = MAX_ROWS) -> AgingReport:
+def report(tx: Transaction, *, as_of: date, limit: int | None = None) -> AgingReport:
     """Read the waiting stock and put each line in an age band."""
     waiting = putaway_worklist.worklist(tx, as_of=as_of, limit=limit)
     counted: dict[str, tuple[int, int]] = {label: (0, 0) for label, _, _ in BANDS}

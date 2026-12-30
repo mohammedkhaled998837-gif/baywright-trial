@@ -21,7 +21,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import stock
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -38,7 +37,7 @@ def by_month(tx: Transaction) -> list[tuple[ExpiryMonth, int]]:
     """Each month stock expires in, the soonest first, with its part of the units on hand."""
     running: dict[str, list[int]] = {}
     total = 0
-    for on_hand in stock.by_location(tx, limit=MAX_ROWS).values():
+    for on_hand in stock.by_location(tx).values():
         for entry in on_hand:
             units = entry.quantity.milli // 1000
             if units <= 0:

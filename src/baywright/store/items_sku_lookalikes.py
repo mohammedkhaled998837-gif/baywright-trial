@@ -14,13 +14,10 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import RecordStatus
-from baywright.store import items, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,9 +35,8 @@ def _fold(sku: str) -> str:
 
 def lookalikes(tx: Transaction) -> list[LookalikeSku]:
     """Every SKU shape shared by two or more active items, by shape."""
-    support.check_page_size(MAX_ROWS)
     grouped: dict[str, list[str]] = defaultdict(list)
-    for item in items.list_items(tx, status=RecordStatus.ACTIVE, limit=MAX_ROWS):
+    for item in items.list_items(tx, status=RecordStatus.ACTIVE):
         grouped[_fold(item.sku)].append(item.sku)
     found = [
         LookalikeSku(shape=shape, skus=tuple(sorted(skus)))

@@ -20,8 +20,6 @@ from baywright.db.connection import Transaction
 from baywright.spec.enums import PartnerRole
 from baywright.store import orders, partners, warehouse
 
-MAX_ROWS: Final[int] = 500
-
 DEFAULT_WINDOW_DAYS: Final[int] = 90
 
 
@@ -48,10 +46,10 @@ def report(
     """Every customer who ordered inside the window, the biggest baskets first."""
     offset = warehouse.offset_hours(tx)
     since = as_of.toordinal() - window_days
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     items: dict[str, set[str]] = {}
     counts: dict[str, int] = {}
-    for order in orders.list_orders(tx, limit=MAX_ROWS):
+    for order in orders.list_orders(tx):
         if day_of(order.created_at, offset_hours=offset).toordinal() < since:
             continue
         code = codes.get(order.customer_id)
@@ -63,7 +61,7 @@ def report(
             bucket.add(line.item_id)
     names = {
         partner.code: partner.name
-        for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER, limit=MAX_ROWS)
+        for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER)
     }
     return sorted(
         [

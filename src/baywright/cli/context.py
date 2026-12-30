@@ -7,6 +7,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Final, TypeVar
 
+import click
+
 from baywright.clock import Clock, SystemClock
 from baywright.config import Config
 from baywright.db.connection import Database
@@ -72,8 +74,24 @@ class AppContext:
                 hint="run 'bay init' first",
             ) from error
 
+    def page(self, rows: list[Result], *, limit: int) -> list[Result]:
+        """Shorten the displayed rows after computing totals on the full set."""
+        if len(rows) <= limit:
+            return rows
+        self.require_database().read().truncated = True
+        return rows[:limit]
+
+    def take_truncation(self) -> bool:
+        """Consume the notice once, whether output is JSON, a table or CSV."""
+        if self._database is None or not self._database.read().truncated:
+            return False
+        self._database.read().truncated = False
+        return True
+
     def close(self) -> None:
         if self._database is not None:
+            if self.take_truncation():
+                click.echo("results truncated at the requested page size", err=True)
             self._database.close()
             self._database = None
 

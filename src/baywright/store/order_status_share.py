@@ -22,7 +22,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import orders
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -37,7 +36,7 @@ class StatusShare:
 def by_status(tx: Transaction) -> list[tuple[StatusShare, int]]:
     """Each state with its part of the order book, the fullest first."""
     running: dict[str, int] = {}
-    for order in orders.list_orders(tx, limit=MAX_ROWS):
+    for order in orders.list_orders(tx):
         status = order.status.value
         running[status] = running.get(status, 0) + 1
     whole = sum(running.values())

@@ -83,6 +83,7 @@ def pick(
                 shortage=plan.shortage.format(),
             )
     staging = staging_location(tx)
+    tx.execute("DELETE FROM reservation WHERE order_id = ?", (order.id,))
     moved = Quantity(0)
     for line in plan.lines:
         for proposed in line.picks:
@@ -125,6 +126,7 @@ def _transfer(
             actor=actor,
             request=stock.MoveRequest(
                 kind=MoveKind.PICK,
+                owner_id=order.customer_id,
                 item_id=item_id,
                 quantity=signed,
                 reference_type=REFERENCE,

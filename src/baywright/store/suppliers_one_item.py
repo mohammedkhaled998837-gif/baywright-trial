@@ -12,12 +12,9 @@ Every live supplier whose receipts name exactly one item is listed, with that it
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import items, partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items, partners
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +28,6 @@ class SingleItemSupplier:
 
 def suppliers_with_one_item(tx: Transaction) -> list[SingleItemSupplier]:
     """Every live supplier whose receipts name exactly one item, by code."""
-    support.check_page_size(MAX_ROWS)
     statement = (
         "SELECT receipt.supplier_id AS supplier_id, MIN(line.item_id) AS item_id "
         "FROM receipt JOIN receipt_line line ON line.receipt_id = receipt.id "
@@ -40,14 +36,14 @@ def suppliers_with_one_item(tx: Transaction) -> list[SingleItemSupplier]:
     single = {str(row["supplier_id"]): str(row["item_id"]) for row in tx.query_all(statement)}
     if not single:
         return []
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     found = [
         SingleItemSupplier(
             code=partner.code,
             name=partner.name,
             sku=skus.get(single[partner.id], single[partner.id]),
         )
-        for partner in partners.list_partners(tx, limit=MAX_ROWS)
+        for partner in partners.list_partners(tx)
         if partner.id in single
     ]
     return sorted(found, key=lambda row: row.code)

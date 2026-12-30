@@ -20,7 +20,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import items, stock
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -34,9 +33,9 @@ class ItemShare:
 
 def by_item(tx: Transaction) -> list[tuple[ItemShare, int]]:
     """Each item with stock, the one holding most units first, with its part of the units."""
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     running: dict[str, int] = {}
-    for on_hand in stock.by_location(tx, limit=MAX_ROWS).values():
+    for on_hand in stock.by_location(tx).values():
         for entry in on_hand:
             units = entry.quantity.milli // 1000
             if units <= 0:

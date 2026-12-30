@@ -14,14 +14,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import balance, invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +44,7 @@ def by_customer(tx: Transaction, *, as_of: date) -> list[CustomerSilence]:
     for row in rows:
         paid[str(row["customer"])] = from_text(str(row["last_paid"])).date()
     owed: dict[str, int] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         cents = balance.outstanding_of(tx, invoice.id).cents

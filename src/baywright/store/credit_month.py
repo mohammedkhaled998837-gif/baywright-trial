@@ -13,14 +13,11 @@ not owed, not the month the bill it came off was issued.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import credit_notes
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,7 +41,7 @@ class CreditMonth:
 def by_month(tx: Transaction) -> list[CreditMonth]:
     """Every month with a credit note in it, oldest month first."""
     running: dict[str, list[int]] = {}
-    for credit in credit_notes.credit_notes(tx, limit=MAX_ROWS):
+    for credit in credit_notes.credit_notes(tx):
         month = f"{credit.credited_at.year:04d}-{credit.credited_at.month:02d}"
         row = running.setdefault(month, [0, 0])
         row[0] += 1

@@ -18,9 +18,7 @@ from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import OrderStatus
-from baywright.store import partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners
 
 LIVE_STATES: Final[tuple[OrderStatus, ...]] = (
     OrderStatus.DRAFT,
@@ -40,10 +38,9 @@ class ZeroLimitWithOrders:
 
 def capped_with_orders(tx: Transaction) -> list[ZeroLimitWithOrders]:
     """Every customer limited to zero with an unshipped order, the most orders first."""
-    support.check_page_size(MAX_ROWS)
     capped = {
         partner.id: partner
-        for partner in partners.list_partners(tx, limit=MAX_ROWS)
+        for partner in partners.list_partners(tx)
         if partner.credit_limit is not None and partner.credit_limit.cents == 0
     }
     if not capped:

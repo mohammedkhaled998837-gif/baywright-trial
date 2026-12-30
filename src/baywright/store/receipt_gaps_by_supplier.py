@@ -13,13 +13,10 @@ on every delivery is a loading dock that counts differently from the paperwork.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import partners, receipt_gaps, receiving
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,11 +50,11 @@ class SupplierGapReport:
         return total
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> SupplierGapReport:
+def report(tx: Transaction, *, limit: int | None = None) -> SupplierGapReport:
     """Add the receipt gaps up per supplier."""
     found = receipt_gaps.report(tx, limit=limit)
-    suppliers = {partner.code: partner for partner in partners.list_partners(tx, limit=limit)}
-    codes = {partner.id: partner.code for partner in partners.list_partners(tx, limit=limit)}
+    suppliers = {partner.code: partner for partner in partners.list_partners(tx)}
+    codes = {partner.id: partner.code for partner in partners.list_partners(tx)}
     owner: dict[str, str] = {}
     for receipt in receiving.list_receipts(tx, limit=limit):
         owner[receipt.number] = codes.get(receipt.supplier_id, receipt.supplier_id)

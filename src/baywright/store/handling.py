@@ -114,7 +114,7 @@ def set_rate(
 
 
 def list_rates(
-    tx: Transaction, *, kind: HandlingKind | None = None, limit: int = 100
+    tx: Transaction, *, kind: HandlingKind | None = None, limit: int | None = None
 ) -> list[HandlingRate]:
     """Tariffs newest first, optionally narrowed to one kind of document."""
     rows = tariff.rates(tx, tariff=TARIFF, kind=support.enum_value(kind), limit=limit)
@@ -225,11 +225,11 @@ def charges(
     *,
     period_start: date | None = None,
     period_end: date | None = None,
-    limit: int = 500,
+    limit: int | None = None,
 ) -> list[HandlingCharge]:
     """Issued handling charges, optionally narrowed to one period."""
     support.check_page_size(limit)
-    rows = tx.query_all(
+    rows = tx.query_page(
         "SELECT * FROM handling_charge "
         "WHERE (? IS NULL OR period_start = ?) AND (? IS NULL OR period_end = ?) "
         "ORDER BY period_start DESC, document_kind, reference_id LIMIT ?",
@@ -238,8 +238,8 @@ def charges(
             None if period_start is None else period_start.isoformat(),
             None if period_end is None else period_end.isoformat(),
             None if period_end is None else period_end.isoformat(),
-            limit,
         ),
+        limit=limit,
     )
     return [_to_charge(row) for row in rows]
 

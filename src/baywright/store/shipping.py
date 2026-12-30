@@ -15,7 +15,7 @@ the order closes with a number that matches what left the building.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
 from baywright.clock import Clock
@@ -24,7 +24,7 @@ from baywright.errors import ConflictError
 from baywright.ids import IdFactory
 from baywright.quantity import Quantity
 from baywright.spec.enums import MoveKind, OrderStatus
-from baywright.store import orders, packing, picking, stock
+from baywright.store import orders, packing, picking, stock, support
 
 REFERENCE: str = "order"
 LATEST: datetime = datetime.max.replace(tzinfo=timezone.utc)
@@ -40,13 +40,26 @@ class Shipment:
     shortage: Quantity = Quantity(0)
 
 
-def _staged(tx: Transaction, *, staging_id: str, item_id: str) -> list[stock.OnHand]:
-    """The staged stock of one item, soonest-expiring lot first."""
-    rows = [
-        entry
-        for entry in stock.on_hand(tx, item_id=item_id, location_id=staging_id)
-        if entry.quantity.is_positive()
-    ]
+def _staged(
+    tx: Transaction, *, order: orders.Order, staging_id: str, item_id: str
+) -> list[stock.OnHand]:
+    """Only the units this order picked, less any it has already shipped."""
+    picked = {
+        support.text_or_none(row["lot_id"]): int(row["units"])
+        for row in tx.query_all(
+            "SELECT lot_id, SUM(quantity_milli) AS units FROM stock_move "
+            "WHERE reference_type = ? AND reference_id = ? AND item_id = ? "
+            "AND location_id = ? AND owner_id = ? GROUP BY lot_id",
+            (REFERENCE, order.id, item_id, staging_id, order.customer_id),
+        )
+    }
+    rows = []
+    for entry in stock.on_hand(
+        tx, item_id=item_id, location_id=staging_id, owner_id=order.customer_id
+    ):
+        units = min(picked.get(entry.lot_id, 0), entry.quantity.milli)
+        if units > 0:
+            rows.append(replace(entry, quantity=Quantity(units)))
     rows.sort(key=lambda entry: (entry.expires_at is None, entry.expires_at or LATEST))
     return rows
 
@@ -68,29 +81,32 @@ def ship(
     packing.require(tx, order_id=order.id)
     staging = picking.staging_location(tx)
     lines = orders.lines_of(tx, order.id)
-    short = Quantity(0)
+    demand: dict[str, int] = {}
     for line in lines:
+        demand[line.item_id] = demand.get(line.item_id, 0) + line.quantity.milli
+    short = Quantity(0)
+    for item_id, amount in demand.items():
         staged = Quantity(
             sum(
                 entry.quantity.milli
-                for entry in _staged(tx, staging_id=staging.id, item_id=line.item_id)
+                for entry in _staged(tx, order=order, staging_id=staging.id, item_id=item_id)
             )
         )
-        if staged.milli < line.quantity.milli:
-            short = Quantity(short.milli + line.quantity.milli - staged.milli)
+        if staged.milli < amount:
+            short = Quantity(short.milli + amount - staged.milli)
             if not allow_short:
                 raise ConflictError(
                     "staging does not hold this order",
                     order_id=order.id,
-                    item_id=line.item_id,
+                    item_id=item_id,
                     staged=staged.format(),
-                    ordered=line.quantity.format(),
+                    ordered=Quantity(amount).format(),
                 )
     moved = Quantity(0)
     moves = 0
-    for line in lines:
-        remaining = line.quantity.milli
-        for entry in _staged(tx, staging_id=staging.id, item_id=line.item_id):
+    for item_id, amount in demand.items():
+        remaining = amount
+        for entry in _staged(tx, order=order, staging_id=staging.id, item_id=item_id):
             if remaining <= 0:
                 break
             taken = min(remaining, entry.quantity.milli)
@@ -101,7 +117,8 @@ def ship(
                 actor=actor,
                 request=stock.MoveRequest(
                     kind=MoveKind.SHIPMENT,
-                    item_id=line.item_id,
+                    owner_id=order.customer_id,
+                    item_id=item_id,
                     quantity=Quantity(-taken),
                     reference_type=REFERENCE,
                     reference_id=order.id,

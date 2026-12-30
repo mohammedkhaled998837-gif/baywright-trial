@@ -22,7 +22,6 @@ from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
 from baywright.store import handling
 
-MAX_CHARGES: Final[int] = 500
 MILLI: Final[int] = 1000
 
 
@@ -72,14 +71,14 @@ def _gather(charges: list[handling.HandlingCharge], keys: list[str]) -> list[Doc
 
 def by_kind(tx: Transaction) -> list[DocumentVolume]:
     """Every kind of document the warehouse has charged for, the busiest first."""
-    charges = handling.charges(tx, limit=MAX_CHARGES)
+    charges = handling.charges(tx)
     found = _gather(charges, [charge.document_kind.value for charge in charges])
     return sorted(found, key=lambda row: (-row.documents, row.key))
 
 
 def by_month(tx: Transaction) -> list[DocumentVolume]:
     """The same documents by the month their period started in, oldest month first."""
-    charges = handling.charges(tx, limit=MAX_CHARGES)
+    charges = handling.charges(tx)
     months = [
         f"{charge.period_start.year:04d}-{charge.period_start.month:02d}" for charge in charges
     ]
@@ -89,4 +88,4 @@ def by_month(tx: Transaction) -> list[DocumentVolume]:
 
 def total(tx: Transaction) -> Money:
     """What all the handling charges came to, which the averages have to divide."""
-    return sum_money([charge.amount for charge in handling.charges(tx, limit=MAX_CHARGES)])
+    return sum_money([charge.amount for charge in handling.charges(tx)])

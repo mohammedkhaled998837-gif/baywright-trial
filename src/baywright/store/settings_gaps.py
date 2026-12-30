@@ -13,13 +13,10 @@ else, because a gap is a fact about the record, not about the money.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import PartnerRole
 from baywright.store import partners
-
-MAX_PARTNERS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +36,7 @@ class CustomerGaps:
 def report(tx: Transaction) -> list[CustomerGaps]:
     """Every customer with at least one setting missing, the emptiest first."""
     found: list[CustomerGaps] = []
-    for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER, limit=MAX_PARTNERS):
+    for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER):
         missing: list[str] = []
         if partner.credit_limit is None:
             missing.append("limit")

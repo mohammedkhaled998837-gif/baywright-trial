@@ -20,7 +20,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import receiving
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -47,7 +46,7 @@ class ReceiptMonth:
 def by_month(tx: Transaction) -> list[ReceiptMonth]:
     """Every month with a receipt in it, oldest month first."""
     running: dict[str, list[int]] = {}
-    for receipt in receiving.list_receipts(tx, limit=MAX_ROWS):
+    for receipt in receiving.list_receipts(tx):
         month = f"{receipt.created_at.year:04d}-{receipt.created_at.month:02d}"
         row = running.setdefault(month, [0, 0])
         row[0] += 1

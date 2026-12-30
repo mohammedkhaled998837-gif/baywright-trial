@@ -19,7 +19,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import orders
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 SHORT_NOTICE_DAYS: Final[int] = 1
 
@@ -35,7 +34,7 @@ class NoticeBand:
 def bands(tx: Transaction) -> list[tuple[NoticeBand, int]]:
     """The orders counted by how much notice they gave, the shortest notice first."""
     running: dict[str, int] = {}
-    for order in orders.list_orders(tx, limit=MAX_ROWS):
+    for order in orders.list_orders(tx):
         if order.requested_at is None:
             continue
         days = (order.requested_at.date() - order.created_at.date()).days

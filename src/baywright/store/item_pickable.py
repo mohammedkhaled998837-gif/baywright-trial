@@ -20,7 +20,6 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items
 
-MAX_ROWS: Final[int] = 500
 PICK: Final[str] = "pick"
 
 
@@ -61,7 +60,7 @@ class PickableReport:
         return sum(1 for item in self.items if item.blocked)
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> PickableReport:
+def report(tx: Transaction, *, limit: int | None = None) -> PickableReport:
     """Read each item's held stock and how much of it sits on a pick face."""
     rows = tx.query_all(
         "SELECT m.item_id AS item_id, loc.kind AS kind, SUM(m.quantity_milli) AS total "
@@ -77,17 +76,16 @@ def report(tx: Transaction, *, limit: int = MAX_ROWS) -> PickableReport:
         held[item_id] = held.get(item_id, 0) + total
         if str(row["kind"]) == PICK:
             pickable[item_id] = pickable.get(item_id, 0) + total
-    skus = items.skus_by_id(tx, limit=limit)
-    names = {item.id: item.name for item in items.list_items(tx, limit=limit)}
+    catalog = items.list_items(tx, limit=limit)
     found = [
         Pickable(
-            sku=skus.get(item_id, item_id),
-            name=names.get(item_id, ""),
-            held=Quantity(total),
-            pickable=Quantity(pickable.get(item_id, 0)),
+            sku=item.sku,
+            name=item.name,
+            held=Quantity(held[item.id]),
+            pickable=Quantity(pickable.get(item.id, 0)),
         )
-        for item_id, total in held.items()
-        if total
+        for item in catalog
+        if held.get(item.id)
     ]
     found.sort(key=lambda item: (item.share, item.sku))
     return PickableReport(items=found)

@@ -14,12 +14,9 @@ them. A zero balance is not negative: it is an item that is simply out.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.store import items, stock
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,9 +30,9 @@ class NegativeItem:
 
 def items_below_zero(tx: Transaction) -> list[NegativeItem]:
     """Every item with a negative balance, the most negative first."""
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     running: dict[str, list[int]] = {}
-    for on_hand in stock.by_location(tx, limit=MAX_ROWS).values():
+    for on_hand in stock.by_location(tx).values():
         for entry in on_hand:
             held = entry.quantity.milli // 1000
             row = running.setdefault(entry.item_id, [0, 0])

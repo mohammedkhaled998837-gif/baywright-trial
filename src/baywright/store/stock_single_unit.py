@@ -18,9 +18,8 @@ from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
-from baywright.store import items, stock, support
+from baywright.store import items, stock
 
-MAX_ROWS: Final[int] = 500
 ONE_UNIT_MILLI: Final[int] = 1000
 
 
@@ -35,11 +34,10 @@ class SingleUnitItem:
 
 def items_with_one_unit(tx: Transaction) -> list[SingleUnitItem]:
     """Every item holding exactly one unit, the most scattered first."""
-    support.check_page_size(MAX_ROWS)
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     units: dict[str, int] = defaultdict(int)
     places: dict[str, set[str]] = defaultdict(set)
-    for row in stock.on_hand(tx, limit=MAX_ROWS):
+    for row in stock.on_hand(tx):
         units[row.item_id] += row.quantity.milli
         if row.location_id is not None and row.quantity.milli > 0:
             places[row.item_id].add(row.location_id)

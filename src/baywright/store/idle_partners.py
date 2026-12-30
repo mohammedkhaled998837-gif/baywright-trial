@@ -13,14 +13,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.spec.enums import PartnerRole
 from baywright.store import invoicing, orders, partners, payments, warehouse
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,17 +39,17 @@ class IdlePartner:
 def _activity(tx: Transaction) -> dict[str, date]:
     """The last day something happened per partner code, from the three records that count."""
     offset = warehouse.offset_hours(tx)
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     latest: dict[str, date] = {}
-    for order in orders.list_orders(tx, limit=MAX_ROWS):
+    for order in orders.list_orders(tx):
         code = codes.get(order.customer_id)
         if code is not None:
             _keep(latest, code, day_of(order.created_at, offset_hours=offset))
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         code = invoice.customer_code
         if code:
             _keep(latest, code, invoice.period_end)
-    for payment in payments.payments(tx, limit=MAX_ROWS):
+    for payment in payments.payments(tx):
         code = _customer_of_invoice(tx, payment.invoice_id)
         if code is not None:
             _keep(latest, code, day_of(payment.paid_at, offset_hours=offset))
@@ -83,7 +80,7 @@ def report(tx: Transaction) -> list[IdlePartner]:
     offset = warehouse.offset_hours(tx)
     activity = _activity(tx)
     found: list[IdlePartner] = []
-    for partner in partners.list_partners(tx, limit=MAX_ROWS):
+    for partner in partners.list_partners(tx):
         if partner.has_role(PartnerRole.CUSTOMER) and partner.code in activity:
             continue
         found.append(

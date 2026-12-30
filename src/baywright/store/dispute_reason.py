@@ -21,7 +21,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import invoicing
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 NO_REASON: Final[str] = "no reason given"
 
@@ -39,7 +38,7 @@ def by_reason(tx: Transaction) -> list[tuple[DisputeReason, int]]:
     """Each reason with its part of the bills issued, the one that disputes most first."""
     running: dict[str, list[int]] = {}
     issued = 0
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         issued += 1

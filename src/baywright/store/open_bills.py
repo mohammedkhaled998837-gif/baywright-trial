@@ -13,14 +13,11 @@ are not open, and a voided bill was never owed.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import balance, invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,7 +41,7 @@ class OpenBills:
 def by_customer(tx: Transaction) -> list[OpenBills]:
     """Every customer with an open bill, the most bills first."""
     running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         owed = balance.outstanding_of(tx, invoice.id).cents

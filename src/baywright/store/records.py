@@ -168,7 +168,7 @@ class CodeStore(Generic[RecordT]):
         filters: Sequence[tuple[str, object]] = (),
         after: tuple[str, object] | None = None,
         order_by: str,
-        limit: int,
+        limit: int | None,
     ) -> list[RecordT]:
         """Read one page of records, filtered by optional equality columns.
 
@@ -191,8 +191,7 @@ class CodeStore(Generic[RecordT]):
             parameters.extend([cast("Param", value), cast("Param", value)])
         statement = f"SELECT * FROM {self.table} WHERE {' AND '.join(clauses) or '1 = 1'}"  # noqa: S608
         statement += f" ORDER BY {order_by} LIMIT ?"
-        parameters.append(limit)
-        rows = tx.query_all(statement, tuple(parameters))
+        rows = tx.query_page(statement, tuple(parameters), limit=limit)
         return [self._mapper(row) for row in rows]
 
     def _check_column(self, column: str) -> None:
@@ -306,12 +305,13 @@ class DocumentStore(Generic[LineT]):
         )
         return 1 if row is None else int(row["last"]) + 1
 
-    def lines_of(self, tx: Transaction, header_id: str, *, limit: int = 500) -> list[LineT]:
+    def lines_of(self, tx: Transaction, header_id: str, *, limit: int | None = None) -> list[LineT]:
         """The lines of one document, in the order they were added."""
         support.check_page_size(limit)
-        rows = tx.query_all(
+        rows = tx.query_page(
             f"SELECT * FROM {self.line_table} WHERE {self.parent_column} = ? "  # noqa: S608
             "ORDER BY line_no LIMIT ?",
-            (header_id, limit),
+            (header_id,),
+            limit=limit,
         )
         return [self._line_mapper(row) for row in rows]

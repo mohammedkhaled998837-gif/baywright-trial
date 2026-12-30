@@ -18,10 +18,9 @@ HEADERS = ("SKU", "SUPPLIERS", "LOTS", "LARGEST")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=item_suppliers.MAX_ROWS,
-    show_default=True,
-    help="How many lots and items to read.",
+    type=click.IntRange(1, 500),
+    default=None,
+    help="How many lots to read.",
 )
 @click.option(
     "--csv",
@@ -30,7 +29,7 @@ HEADERS = ("SKU", "SUPPLIERS", "LOTS", "LARGEST")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def item_suppliers_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def item_suppliers_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """Which items come from one supplier only, the most single-sourced first."""
     found = app.read(item_suppliers.report, limit=limit)
     rows = [[row.sku, str(row.suppliers), str(row.lots), str(row.largest)] for row in found.rows]

@@ -15,13 +15,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.store import credit_notes, invoicing, warehouse
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,12 +34,12 @@ def by_customer(tx: Transaction) -> list[CreditSilence]:
     """Each customer with a bill, the one credited most recently first."""
     offset = warehouse.offset_hours(tx)
     owners: dict[str, str] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         customer = invoice.customer_code or invoice.customer_id or "unknown"
         owners[invoice.id] = customer
     newest: date | None = None
     last: dict[str, date] = {}
-    for credit in credit_notes.credit_notes(tx, limit=MAX_ROWS):
+    for credit in credit_notes.credit_notes(tx):
         credited = day_of(credit.credited_at, offset_hours=offset)
         if newest is None or credited > newest:
             newest = credited

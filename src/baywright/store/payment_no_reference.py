@@ -11,13 +11,10 @@ A reference of spaces counts as none, because a space is not something a bank st
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import payments
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,7 +34,7 @@ def missing(tx: Transaction) -> list[Unreferenced]:
             amount=payment.amount,
             paid_at=payment.paid_at.isoformat(),
         )
-        for payment in payments.payments(tx, limit=MAX_ROWS)
+        for payment in payments.payments(tx)
         if not (payment.reference or "").strip()
     ]
     return sorted(found, key=lambda row: (-row.amount.cents, row.invoice))

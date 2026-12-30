@@ -6,8 +6,8 @@ each order needs - and then merges them into one route: the same location, item
 and lot collected into one stop that names every order it serves, ordered by
 coordinate so the walk goes forwards down the aisle.
 
-The plan writes nothing. It is a proposal a picker reads, exactly like an
-allocation, so a wave that nobody runs leaves no reservation behind.
+A wave reads each order's existing reservations. It proposes the walk
+without changing those holds or making any new ones.
 """
 
 from __future__ import annotations
@@ -70,13 +70,13 @@ def plan_wave(
     planned: list[str] = []
     # One shelf serves the whole wave: an order's plan may only offer what the
     # orders before it did not already promise.
-    claimed: dict[tuple[str, str, str | None], int] = {}
+    claims = allocation.Claims.from_reservations(tx)
     for order_id in order_ids:
         order = orders.ensure_status(
             orders.require(tx, order_id), expected=OrderStatus.OPEN, purpose="a wave"
         )
         plan = allocation.plan_order(
-            tx, order_id=order.id, strategy=strategy, now=now, claimed=claimed
+            tx, order_id=order.id, strategy=strategy, now=now, claims=claims
         )
         shortage += plan.shortage.milli
         planned.append(order.id)

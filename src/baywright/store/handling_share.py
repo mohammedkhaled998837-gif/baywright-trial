@@ -20,7 +20,6 @@ from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
 from baywright.store import handling
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -52,7 +51,7 @@ def _share_of(part: Money, whole: Money) -> int:
 def shares(tx: Transaction) -> list[tuple[KindShare, int]]:
     """Each kind of document with its part of the handling money, the largest first."""
     running: dict[str, list[int]] = {}
-    for charge in handling.charges(tx, limit=MAX_ROWS):
+    for charge in handling.charges(tx):
         row = running.setdefault(charge.document_kind.value, [0, 0])
         row[0] += 1
         row[1] += charge.amount.cents

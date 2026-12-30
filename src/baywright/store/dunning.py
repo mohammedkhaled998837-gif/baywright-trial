@@ -147,7 +147,7 @@ def draft(tx: Transaction, *, number: str, as_of: date, tone: str = FRIENDLY) ->
     due_on = None if invoice.due_on is None else date.fromisoformat(invoice.due_on)
     days = _lateness(due_on, as_of)
     code, name = _name_of(tx, invoice.customer_code)
-    sent = reminders.reminders(tx, number=number, limit=1)
+    sent = reminders.reminders(tx, number=number)
     last = sent[0].sent_at.date() if sent else None
     body = _body(
         tone=tone,

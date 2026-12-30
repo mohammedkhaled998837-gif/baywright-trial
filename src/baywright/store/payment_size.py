@@ -14,14 +14,11 @@ not. A customer with no payment is left out: the question here is how they pay, 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import invoicing, payments
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,7 +53,7 @@ class PaymentSize:
 def by_customer(tx: Transaction) -> list[PaymentSize]:
     """Every customer who has paid something, the one paying in most pieces first."""
     running: dict[str, list[int]] = {}
-    for payment in payments.payments(tx, limit=MAX_ROWS):
+    for payment in payments.payments(tx):
         row = running.setdefault(payment.invoice_number, [0, 0])
         row[0] += 1
         row[1] += payment.amount.cents
@@ -81,7 +78,4 @@ def by_customer(tx: Transaction) -> list[PaymentSize]:
 
 def _customers(tx: Transaction) -> dict[str, str]:
     """Each bill's number against the customer it belongs to."""
-    return {
-        invoice.number: invoice.customer_code or ""
-        for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
-    }
+    return {invoice.number: invoice.customer_code or "" for invoice in invoicing.list_invoices(tx)}

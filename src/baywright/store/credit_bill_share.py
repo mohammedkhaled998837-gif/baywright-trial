@@ -19,7 +19,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import credit_notes, invoicing
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -46,15 +45,11 @@ class CreditBills:
 
 def summary(tx: Transaction) -> CreditBills:
     """The book's bills and the credits written against them."""
-    live = {
-        invoice.id
-        for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
-        if invoice.voided_at is None
-    }
+    live = {invoice.id for invoice in invoicing.list_invoices(tx) if invoice.voided_at is None}
     credited: set[str] = set()
     notes = 0
     cents = 0
-    for credit in credit_notes.credit_notes(tx, limit=MAX_ROWS):
+    for credit in credit_notes.credit_notes(tx):
         if credit.invoice_id not in live:
             continue
         credited.add(credit.invoice_id)

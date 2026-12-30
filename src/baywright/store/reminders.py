@@ -86,14 +86,20 @@ def remind(
     return _to_reminder(row)
 
 
-def reminders(tx: Transaction, *, number: str | None = None, limit: int = 100) -> list[Reminder]:
+def reminders(
+    tx: Transaction, *, number: str | None = None, limit: int | None = None
+) -> list[Reminder]:
     """Reminders newest first, optionally for one invoice."""
     support.check_page_size(limit)
-    rows = tx.query_all(
+    rows = tx.query_page(
         "SELECT reminder.*, invoice.number AS number FROM invoice_reminder reminder "
         "JOIN invoice ON invoice.id = reminder.invoice_id "
         "WHERE (? IS NULL OR invoice.number = ?) "
         "ORDER BY reminder.sent_at DESC, reminder.id LIMIT ?",
-        (number, number, limit),
+        (
+            number,
+            number,
+        ),
+        limit=limit,
     )
     return [_to_reminder(row) for row in rows]

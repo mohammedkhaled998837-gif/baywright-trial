@@ -19,8 +19,6 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, receiving
 
-MAX_ROWS: Final[int] = 500
-
 BY_LOT: Final[str] = (
     "SELECT COALESCE(SUM(m.quantity_milli), 0) AS total FROM stock_move m "
     "WHERE m.reference_type = 'receipt' AND m.reference_id = ? AND m.lot_id = ?"
@@ -77,9 +75,9 @@ def _lot_milli(tx: Transaction, receipt_id: str, line: receiving.ReceiptLine) ->
     return sum(int(row["total"]) for row in rows)
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> LineGapReport:
+def report(tx: Transaction, *, limit: int | None = None) -> LineGapReport:
     """Check every posted receipt line's own movement against what the line claims."""
-    skus = items.skus_by_id(tx, limit=limit)
+    skus = items.skus_by_id(tx)
     checked = 0
     gaps: list[LineGap] = []
     for receipt in receiving.list_receipts(tx, limit=limit):

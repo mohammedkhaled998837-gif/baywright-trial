@@ -192,7 +192,7 @@ def list_partners(
     *,
     role: PartnerRole | None = None,
     status: RecordStatus | None = None,
-    limit: int = 200,
+    limit: int | None = None,
 ) -> list[Partner]:
     """Partners ordered by code, optionally filtered by role and status."""
     support.check_page_size(limit)
@@ -209,9 +209,8 @@ def list_partners(
         support.enum_value(status),
         support.enum_value(role),
         support.enum_value(role),
-        limit,
     )
-    return [_to_partner(row) for row in tx.query_all(statement, parameters)]
+    return [_to_partner(row) for row in tx.query_page(statement, parameters, limit=limit)]
 
 
 set_status = _RECORDS.set_status
@@ -262,7 +261,7 @@ def set_roles(
     return require(tx, partner_id)
 
 
-def codes_by_id(tx: Transaction, *, limit: int = 500) -> dict[str, str]:
+def codes_by_id(tx: Transaction, *, limit: int | None = None) -> dict[str, str]:
     """Every partner's code by identifier, for a listing that prints codes."""
     return {partner.id: partner.code for partner in list_partners(tx, limit=limit)}
 

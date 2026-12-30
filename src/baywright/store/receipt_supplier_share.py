@@ -20,7 +20,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import partners, receiving
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -35,9 +34,9 @@ class SupplierReceipts:
 
 def by_supplier(tx: Transaction) -> list[tuple[SupplierReceipts, int]]:
     """Each supplier with a receipt, the one who sent most first, with its part of the arrivals."""
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     running: dict[str, list[int]] = {}
-    for receipt in receiving.list_receipts(tx, limit=MAX_ROWS):
+    for receipt in receiving.list_receipts(tx):
         row = running.setdefault(receipt.supplier_id, [0, 0])
         row[0] += 1
         if receipt.posted_at is not None:

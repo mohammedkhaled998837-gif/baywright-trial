@@ -22,7 +22,6 @@ from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
 from baywright.store import credit_notes, fees, invoicing, writeoff
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -59,7 +58,7 @@ def _live_bills(tx: Transaction) -> dict[str, tuple[str, Money]]:
     """Each live bill's number, its customer and what it charged, by the number."""
     return {
         invoice.number: (invoice.customer_code or "", invoice.subtotal)
-        for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
+        for invoice in invoicing.list_invoices(tx)
         if invoice.voided_at is None
     }
 
@@ -74,15 +73,15 @@ def by_customer(tx: Transaction) -> list[CustomerAdjustments]:
     running: dict[str, list[int]] = {
         customer: [billed.cents, 0, 0, 0] for customer, billed in bills.values()
     }
-    for fee in fees.fees(tx, limit=MAX_ROWS):
+    for fee in fees.fees(tx):
         known = bills.get(fee.invoice_number)
         if known is not None:
             running[known[0]][1] += fee.amount.cents
-    for credit in credit_notes.credit_notes(tx, limit=MAX_ROWS):
+    for credit in credit_notes.credit_notes(tx):
         known = bills.get(credit.invoice_number)
         if known is not None:
             running[known[0]][2] += credit.amount.cents
-    for given_up in writeoff.writeoffs(tx, limit=MAX_ROWS):
+    for given_up in writeoff.writeoffs(tx):
         known = bills.get(given_up.invoice_number)
         if known is not None:
             running[known[0]][3] += given_up.amount.cents

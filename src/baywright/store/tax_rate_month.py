@@ -12,13 +12,10 @@ no tax in a month where every other month charged one is a setting that was wron
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +36,7 @@ class RateMonth:
 def by_month(tx: Transaction) -> list[RateMonth]:
     """Every month and rate with a live bill in it, oldest month first, the most tax first."""
     running: dict[tuple[str, int], list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
@@ -56,7 +53,7 @@ def by_month(tx: Transaction) -> list[RateMonth]:
 def rates(tx: Transaction) -> list[int]:
     """The rates the book has been billed at, smallest first, with no repeats."""
     seen: set[int] = set()
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         seen.add(invoice.tax_basis_points)

@@ -18,7 +18,6 @@ from typing import Final
 from baywright.db.connection import Transaction
 from baywright.store import locations, lots, partners, stock
 
-MAX_ROWS: Final[int] = 500
 NOWHERE: Final[str] = "no place recorded"
 
 
@@ -45,11 +44,11 @@ class PlaceSupplierMix:
         return sum(1 for row in self.rows if row.total > row.lots)
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> PlaceSupplierMix:
+def report(tx: Transaction, *, limit: int | None = None) -> PlaceSupplierMix:
     """Add the stock in each place up by the supplier that sent it."""
-    codes = {place.id: place.code for place in locations.list_locations(tx, limit=limit)}
-    suppliers = {partner.id: partner.code for partner in partners.list_partners(tx, limit=limit)}
-    by_lot = {lot.id: lot for lot in lots.list_lots(tx, limit=limit)}
+    codes = {place.id: place.code for place in locations.list_locations(tx)}
+    suppliers = {partner.id: partner.code for partner in partners.list_partners(tx)}
+    by_lot = {lot.id: lot for lot in lots.list_lots(tx)}
     counted: dict[str, dict[str, int]] = {}
     for entry in stock.on_hand(tx, limit=limit):
         if entry.quantity.milli <= 0 or entry.lot_id is None:

@@ -23,7 +23,6 @@ from baywright.spec.enums import PartnerRole
 from baywright.store import exposure, partners, payments
 
 # One page of partners is what this reads; a bigger book wants a window.
-MAX_PARTNERS: Final[int] = 500
 
 DEFAULT_QUIET_DAYS: Final[int] = 30
 
@@ -75,7 +74,7 @@ def _open_by_customer(tx: Transaction) -> dict[str, Money]:
 def _held(tx: Transaction, *, as_of: date, open_by: dict[str, Money]) -> list[HeldCustomer]:
     """Every customer whose record carries a hold, the longest-held first."""
     found: list[HeldCustomer] = []
-    for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER, limit=MAX_PARTNERS):
+    for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER):
         if partner.credit_hold_at is None:
             continue
         since = partner.credit_hold_at.date()

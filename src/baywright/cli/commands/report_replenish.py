@@ -18,10 +18,9 @@ HEADERS = ("SKU", "DEMAND", "PICKABLE", "MOVE", "BULK", "COVERED")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=replenish.MAX_ROWS,
-    show_default=True,
-    help="How many orders and items to look through.",
+    type=click.IntRange(1, 500),
+    default=None,
+    help="How many orders to look through.",
 )
 @click.option(
     "--csv",
@@ -30,7 +29,7 @@ HEADERS = ("SKU", "DEMAND", "PICKABLE", "MOVE", "BULK", "COVERED")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def replenish_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def replenish_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """Items whose pick face cannot cover the open orders, and how much to carry forward."""
     found = app.read(replenish.report, limit=limit)
     rows = [

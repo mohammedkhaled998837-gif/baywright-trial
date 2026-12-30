@@ -14,14 +14,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.spec.enums import ReceiptStatus
-from baywright.store import partners, receiving, support, warehouse
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners, receiving, warehouse
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,10 +37,9 @@ def overdue_receipts(
     now: datetime | None = None,
 ) -> list[OverdueReceipt]:
     """Every draft receipt whose expected date has passed, the oldest first."""
-    support.check_page_size(MAX_ROWS)
     offset = warehouse.offset_hours(tx)
     today = day_of(now or datetime.now(tz=timezone.utc), offset_hours=offset)
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     found = [
         OverdueReceipt(
             number=receipt.number,
@@ -51,7 +47,7 @@ def overdue_receipts(
             expected_on=day_of(receipt.expected_at, offset_hours=offset).isoformat(),
             days_late=(today - day_of(receipt.expected_at, offset_hours=offset)).days,
         )
-        for receipt in receiving.list_receipts(tx, status=ReceiptStatus.DRAFT, limit=MAX_ROWS)
+        for receipt in receiving.list_receipts(tx, status=ReceiptStatus.DRAFT)
         if receipt.expected_at is not None
         and day_of(receipt.expected_at, offset_hours=offset) < today
     ]

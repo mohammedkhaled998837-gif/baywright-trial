@@ -14,14 +14,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import credit_notes, warehouse, writeoff
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,7 +41,7 @@ def report(tx: Transaction, *, since: date | None = None) -> list[Allowance]:
     """Every reason money was given up or given back for, the most costly first."""
     offset = warehouse.offset_hours(tx)
     buckets: dict[str, dict[str, int]] = {}
-    for entry in writeoff.writeoffs(tx, limit=MAX_ROWS):
+    for entry in writeoff.writeoffs(tx):
         if since is not None and day_of(entry.written_off_at, offset_hours=offset) < since:
             continue
         bucket = buckets.setdefault(
@@ -52,7 +49,7 @@ def report(tx: Transaction, *, since: date | None = None) -> list[Allowance]:
         )
         bucket["wo"] += 1
         bucket["wo_cents"] += entry.amount.cents
-    for note in credit_notes.credit_notes(tx, limit=MAX_ROWS):
+    for note in credit_notes.credit_notes(tx):
         if since is not None and day_of(note.credited_at, offset_hours=offset) < since:
             continue
         bucket = buckets.setdefault(

@@ -21,7 +21,6 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import locations, stock, warehouse
 
-MAX_ROWS: Final[int] = 500
 DEFAULT_DAYS: Final[int] = 90
 
 
@@ -53,11 +52,11 @@ class AgeByPlace:
 
 
 def report(
-    tx: Transaction, *, as_of: date, days: int = DEFAULT_DAYS, limit: int = MAX_ROWS
+    tx: Transaction, *, as_of: date, days: int = DEFAULT_DAYS, limit: int | None = None
 ) -> AgeByPlace:
     """Read the ledger and age each place's holdings against the day asked about."""
     offset = warehouse.offset_hours(tx)
-    codes = {place.id: place.code for place in locations.list_locations(tx, limit=limit)}
+    codes = {place.id: place.code for place in locations.list_locations(tx)}
     oldest: dict[str, int] = {}
     old: dict[str, int] = {}
     whole: dict[str, int] = {}

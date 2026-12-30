@@ -17,15 +17,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from datetime import date
-from typing import Final
 
 from baywright.clock import from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
 from baywright.spec.enums import PartnerRole
 from baywright.store import balance, chase, forecast, invoicing, overdue, partners, promises
-
-MAX_INVOICES: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,14 +98,14 @@ class OpenBill:
     promised_on: date | None
 
 
-def open_bills(tx: Transaction, *, as_of: date, limit: int = 500) -> list[OpenBill]:
+def open_bills(tx: Transaction, *, as_of: date, limit: int | None = None) -> list[OpenBill]:
     """Every bill still holding money, the latest one first.
 
     This is the export a bookkeeper asks for: one row per bill, with what was issued, what
     was paid, what is left and how late it is, so the numbers can be added up outside the
     warehouse and still agree with the page they came from.
     """
-    promised = promises.standing_dates(tx, as_of=as_of, limit=limit)
+    promised = promises.standing_dates(tx, as_of=as_of)
     found: list[OpenBill] = []
     for invoice in invoicing.list_invoices(tx, limit=limit):
         if invoice.voided_at is not None:
@@ -136,7 +133,7 @@ def open_bills(tx: Transaction, *, as_of: date, limit: int = 500) -> list[OpenBi
         )
     names = {
         partner.code: partner.name
-        for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER, limit=limit)
+        for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER)
     }
     named = [replace(row, name=names.get(row.customer, row.customer)) for row in found]
     return sorted(named, key=lambda row: (row.issued_on, row.number), reverse=True)
@@ -149,7 +146,7 @@ def by_customer(tx: Transaction, *, as_of: date, weeks: int = 4) -> list[Custome
     appears once in the promised column however many instalments it was split into.
     """
     open_by: dict[str, list[Money]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_INVOICES):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         owed = balance.outstanding_of(tx, invoice.id)
@@ -161,7 +158,7 @@ def by_customer(tx: Transaction, *, as_of: date, weeks: int = 4) -> list[Custome
         late_by.setdefault(entry.customer, []).append(entry.open)
     promised_by: dict[str, dict[str, int]] = {}
     broken_by: dict[str, dict[str, int]] = {}
-    for status in promises.promises(tx, as_of=as_of, limit=MAX_INVOICES):
+    for status in promises.promises(tx, as_of=as_of):
         target = broken_by if status.broken else promised_by
         if status.kept:
             continue
@@ -198,7 +195,7 @@ def report(tx: Transaction, *, as_of: date, within_days: int = 14, weeks: int = 
     open_count = 0
     disputed_money: list[Money] = []
     disputed_count = 0
-    for invoice in invoicing.list_invoices(tx, limit=MAX_INVOICES):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         owed = balance.outstanding_of(tx, invoice.id)
@@ -211,7 +208,7 @@ def report(tx: Transaction, *, as_of: date, within_days: int = 14, weeks: int = 
             disputed_money.append(owed)
     late = overdue.overdue(tx, as_of=as_of)
     quiet = chase.unchased(tx, as_of=as_of, within_days=within_days)
-    judged = promises.promises(tx, as_of=as_of, limit=MAX_INVOICES)
+    judged = promises.promises(tx, as_of=as_of)
     standing = [status for status in judged if not status.broken and not status.kept]
     broken = [status for status in judged if status.broken]
     candidates = overdue.write_off_candidates(tx, as_of=as_of)

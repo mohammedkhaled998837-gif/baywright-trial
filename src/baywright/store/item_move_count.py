@@ -17,9 +17,8 @@ from typing import Final
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.scaled import Rounding
-from baywright.store import items, support
+from baywright.store import items
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -33,12 +32,10 @@ class ItemMoves:
 
 def by_item(tx: Transaction) -> list[tuple[ItemMoves, int]]:
     """Each item that moved, the one touched most first, with its part of the handling."""
-    support.check_page_size(MAX_ROWS)
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     rows = tx.query_all(
         "SELECT item_id, COUNT(*) AS moves FROM stock_move GROUP BY item_id "
-        "ORDER BY moves DESC, item_id LIMIT ?",
-        (MAX_ROWS,),
+        "ORDER BY moves DESC, item_id",
     )
     whole = sum(int(row["moves"]) for row in rows)
     found = [

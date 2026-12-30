@@ -14,16 +14,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Final
 
 from baywright.clock import Clock
 from baywright.db.connection import Transaction
 from baywright.ids import IdFactory
 from baywright.quantity import Quantity
 from baywright.spec.order import OrderSpec
-from baywright.store import items, orders, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items, orders
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,11 +43,10 @@ def copy(
     requested_at: datetime | None = None,
 ) -> CopiedOrder:
     """Copy one order's customer and lines into a new draft."""
-    support.check_page_size(MAX_ROWS)
     source = orders.require_by_number(tx, source_number)
     spec = OrderSpec(number=number, customer_id=source.customer_id, requested_at=requested_at)
     created = orders.create(tx, ids=ids, clock=clock, actor=actor, spec=spec)
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     copied = 0
     for line in orders.lines_of(tx, header_id=source.id):
         orders.add_line(
@@ -69,7 +65,7 @@ def copy(
 def quantities(tx: Transaction, *, source_number: str) -> list[tuple[str, Quantity]]:
     """The lines of one order as SKU and quantity, which is what a copy carries over."""
     source = orders.require_by_number(tx, source_number)
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     return [
         (skus[line.item_id], line.quantity) for line in orders.lines_of(tx, header_id=source.id)
     ]

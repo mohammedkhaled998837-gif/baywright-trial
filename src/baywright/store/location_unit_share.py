@@ -20,7 +20,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import locations, stock
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -34,9 +33,9 @@ class LocationUnits:
 
 def by_location(tx: Transaction) -> list[tuple[LocationUnits, int]]:
     """Each place with stock, the one holding most units first, with its part of the units."""
-    codes = {place.id: place.code for place in locations.list_locations(tx, limit=MAX_ROWS)}
+    codes = {place.id: place.code for place in locations.list_locations(tx)}
     running: dict[str, int] = {}
-    for location_id, on_hand in stock.by_location(tx, limit=MAX_ROWS).items():
+    for location_id, on_hand in stock.by_location(tx).items():
         for entry in on_hand:
             units = entry.quantity.milli // 1000
             if units <= 0:

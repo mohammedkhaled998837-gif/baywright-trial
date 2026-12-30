@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
@@ -23,8 +22,6 @@ from baywright.quantity import Quantity
 from baywright.spec.enums import LotStatus
 from baywright.store import items as item_store
 from baywright.store import lots, stock, warehouse
-
-MAX_LOTS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,10 +77,7 @@ def report(tx: Transaction, *, as_of: date) -> QuarantineReport:
     """Read the held and rejected lots, the ones held longest first."""
     found: list[QuarantinedLot] = []
     for status in (LotStatus.HOLD, LotStatus.REJECTED):
-        found.extend(
-            _one(tx, lot=lot, as_of=as_of)
-            for lot in lots.list_lots(tx, status=status, limit=MAX_LOTS)
-        )
+        found.extend(_one(tx, lot=lot, as_of=as_of) for lot in lots.list_lots(tx, status=status))
     entries = sorted(
         found,
         key=lambda entry: (

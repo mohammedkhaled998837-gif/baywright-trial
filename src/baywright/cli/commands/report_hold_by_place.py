@@ -18,10 +18,9 @@ HEADERS = ("PLACE", "LOTS", "QUANTITY")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=hold_by_place.MAX_ROWS,
-    show_default=True,
-    help="How many lots and stock rows to read.",
+    type=click.IntRange(1, 500),
+    default=None,
+    help="How many lots to read.",
 )
 @click.option(
     "--csv",
@@ -30,7 +29,7 @@ HEADERS = ("PLACE", "LOTS", "QUANTITY")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def hold_by_place_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def hold_by_place_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """Where the stock under a hold is standing, the most stock first."""
     found = app.read(hold_by_place.report, limit=limit)
     rows = [[place.place, str(place.lots), place.quantity.format()] for place in found.places]

@@ -18,9 +18,8 @@ HEADERS = ("SKU", "NAME", "HELD", "PICKABLE", "STUCK", "SHARE")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=item_pickable.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many items to look through.",
 )
 @click.option(
@@ -30,7 +29,7 @@ HEADERS = ("SKU", "NAME", "HELD", "PICKABLE", "STUCK", "SHARE")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def item_pickable_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def item_pickable_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """How much of each item's held stock sits on a pick face."""
     found = app.read(item_pickable.report, limit=limit)
     rows = [

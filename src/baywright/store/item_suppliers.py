@@ -12,12 +12,9 @@ a second source however often they are asked to quote.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.store import items, lots, partners
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,10 +39,10 @@ class ItemSupplierMix:
         return sum(1 for row in self.rows if row.suppliers == 1)
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> ItemSupplierMix:
+def report(tx: Transaction, *, limit: int | None = None) -> ItemSupplierMix:
     """Add the lots up by item and supplier, and count the sources behind each item."""
-    skus = {item.id: item.sku for item in items.list_items(tx, limit=limit)}
-    codes = {partner.id: partner.code for partner in partners.list_partners(tx, limit=limit)}
+    skus = {item.id: item.sku for item in items.list_items(tx)}
+    codes = {partner.id: partner.code for partner in partners.list_partners(tx)}
     per_item: dict[str, dict[str, int]] = {}
     for lot in lots.list_lots(tx, limit=limit):
         if lot.supplier_id is None:

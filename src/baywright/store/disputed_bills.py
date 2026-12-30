@@ -21,7 +21,6 @@ from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import invoicing
 
-MAX_ROWS: Final[int] = 500
 NO_REASON: Final[str] = "no reason given"
 
 
@@ -39,7 +38,7 @@ class DisputedBill:
 def bills(tx: Transaction) -> list[DisputedBill]:
     """Every live bill being argued about, the one that has held money longest first."""
     found: list[DisputedBill] = []
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None or invoice.disputed_at is None:
             continue
         found.append(

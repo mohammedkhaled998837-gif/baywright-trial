@@ -22,7 +22,7 @@ from baywright.ids import IdFactory
 from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.spec.enums import PartnerRole
-from baywright.store import billing, handling, invoicing, partners, support
+from baywright.store import invoicing, partners, support
 from baywright.store.invoicing import INVOICE_PREFIX, LINE_PREFIX, Invoice
 
 
@@ -61,6 +61,7 @@ def _refuse_an_impossible_issue(
     period_start: date,
     period_end: date,
     tax_basis_points: int,
+    customer_id: str,
 ) -> None:
     """Everything that has to be true before a bill may be written."""
     if not 0 <= tax_basis_points <= 10_000:
@@ -77,8 +78,8 @@ def _refuse_an_impossible_issue(
     if invoicing.find_by_number(tx, number) is not None:
         raise ConflictError("an invoice already has that number", number=number)
     existing = tx.query_one(
-        "SELECT number FROM invoice WHERE period_start = ? AND period_end = ?",
-        (period_start.isoformat(), period_end.isoformat()),
+        "SELECT number FROM invoice WHERE period_start = ? AND period_end = ? AND customer_id = ?",
+        (period_start.isoformat(), period_end.isoformat(), customer_id),
     )
     if existing is not None:
         raise ConflictError(
@@ -90,13 +91,38 @@ def _refuse_an_impossible_issue(
 
 
 def _sources_for(
-    tx: Transaction, *, period_start: date, period_end: date
+    tx: Transaction, *, period_start: date, period_end: date, customer_id: str
 ) -> list[tuple[str, str, Money, str]]:
-    """Every charge the period produced, as (kind, id, amount, currency)."""
-    storage = billing.charges(tx, period_start=period_start, period_end=period_end)
-    handled = handling.charges(tx, period_start=period_start, period_end=period_end)
-    sources = [("storage", charge.id, charge.amount, charge.currency) for charge in storage]
-    sources += [("handling", charge.id, charge.amount, charge.currency) for charge in handled]
+    """The customer's storage and the handling of its own receipts and shipments."""
+    # The old invoice key covered a whole period. A shipment may already appear
+    # on a legacy bill even when that bill was issued to a different customer.
+    rows = tx.query_all(
+        """
+        WITH charges AS (
+            SELECT 'storage' AS source, id, amount_cents, currency,
+                   location_id AS kind, item_id AS reference
+            FROM storage_charge
+            WHERE owner_id = ? AND period_start = ? AND period_end = ?
+            UNION ALL
+            SELECT 'handling', h.id, h.amount_cents, h.currency, h.document_kind, h.reference_id
+            FROM handling_charge h
+            LEFT JOIN receipt r ON h.document_kind = 'receipt' AND r.id = h.reference_id
+            LEFT JOIN outbound_order o ON h.document_kind = 'shipment' AND o.id = h.reference_id
+            WHERE COALESCE(r.customer_id, o.customer_id) = ?
+                AND h.period_start = ? AND h.period_end = ?
+        )
+        SELECT source, id, amount_cents, currency FROM charges c
+        WHERE NOT EXISTS (
+            SELECT 1 FROM invoice_line l WHERE l.source = c.source AND l.source_id = c.id
+        )
+        ORDER BY source DESC, kind, reference, id
+        """,
+        (customer_id, period_start.isoformat(), period_end.isoformat()) * 2,
+    )
+    sources = [
+        (str(row["source"]), str(row["id"]), Money(int(row["amount_cents"])), str(row["currency"]))
+        for row in rows
+    ]
     if not sources:
         raise ConflictError(
             "there is nothing to invoice for this period",
@@ -178,8 +204,11 @@ def issue(
         period_start=period_start,
         period_end=period_end,
         tax_basis_points=tax_basis_points,
+        customer_id=payer.id,
     )
-    sources = _sources_for(tx, period_start=period_start, period_end=period_end)
+    sources = _sources_for(
+        tx, period_start=period_start, period_end=period_end, customer_id=payer.id
+    )
     currency, subtotal, tax, total = _priced(sources, tax_basis_points)
     invoice_id = support.audited_insert(
         tx,

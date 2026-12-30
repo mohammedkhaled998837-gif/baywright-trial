@@ -73,12 +73,12 @@ def expiring(
     days: int = 30,
     item_id: str | None = None,
     location_id: str | None = None,
-    limit: int = 500,
+    limit: int | None = None,
 ) -> list[ExpiringStock]:
     """Stock whose lot expires within ``days`` days of ``now``, soonest first."""
     support.check_page_size(limit)
     horizon = to_text(now + timedelta(days=days))
-    rows = tx.query_all(
+    rows = tx.query_page(
         "SELECT held.item_id AS item_id, item.sku AS item_sku, held.lot_id AS lot_id, "
         "lot.code AS lot_code, held.location_id AS location_id, "
         "location.code AS location_code, held.quantity_milli AS quantity_milli, "
@@ -90,7 +90,14 @@ def expiring(
         "AND (? IS NULL OR held.item_id = ?) "
         "AND (? IS NULL OR held.location_id = ?) "
         "ORDER BY held.expires_at, item.sku, lot.code LIMIT ?",
-        (horizon, item_id, item_id, location_id, location_id, limit),
+        (
+            horizon,
+            item_id,
+            item_id,
+            location_id,
+            location_id,
+        ),
+        limit=limit,
     )
     return [_to_row(row, now) for row in rows]
 

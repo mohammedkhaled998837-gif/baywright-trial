@@ -107,15 +107,19 @@ def charge(
     return _to_fee(row)
 
 
-def fees(tx: Transaction, *, number: str | None = None, limit: int = 100) -> list[Fee]:
+def fees(tx: Transaction, *, number: str | None = None, limit: int | None = None) -> list[Fee]:
     """Fees newest first, optionally for one invoice."""
     support.check_page_size(limit)
-    rows = tx.query_all(
+    rows = tx.query_page(
         "SELECT fee.*, invoice.number AS number FROM invoice_fee fee "
         "JOIN invoice ON invoice.id = fee.invoice_id "
         "WHERE (? IS NULL OR invoice.number = ?) "
         "ORDER BY fee.charged_on DESC, fee.id LIMIT ?",
-        (number, number, limit),
+        (
+            number,
+            number,
+        ),
+        limit=limit,
     )
     return [_to_fee(row) for row in rows]
 
@@ -130,7 +134,7 @@ class CustomerFees:
     amount: Money
 
 
-def by_customer(tx: Transaction, *, limit: int = 500) -> list[CustomerFees]:
+def by_customer(tx: Transaction, *, limit: int | None = None) -> list[CustomerFees]:
     """Every customer with charges added after issue, the most charged first.
 
     A charge after issue is the warehouse's own correction landing on the customer's bill,
@@ -139,13 +143,14 @@ def by_customer(tx: Transaction, *, limit: int = 500) -> list[CustomerFees]:
     counted apart and netted off, because a charge that was taken back is not a charge the
     customer kept, and a total that ignored them would overstate the bill.
     """
-    rows = tx.query_all(
+    rows = tx.query_page(
         "SELECT COALESCE(partner.code, '') AS customer, fee.amount_cents AS cents, "
         "fee.reason AS reason FROM invoice_fee fee "
         "JOIN invoice ON invoice.id = fee.invoice_id "
         "LEFT JOIN partner ON partner.id = invoice.customer_id "
         "ORDER BY fee.charged_on DESC, fee.id LIMIT ?",
-        (limit,),
+        (),
+        limit=limit,
     )
     totals: dict[str, dict[str, int]] = {}
     for row in rows:

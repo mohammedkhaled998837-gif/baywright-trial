@@ -21,7 +21,6 @@ from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
 from baywright.store import fees, invoicing
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -45,18 +44,14 @@ class FeeReason:
 
 def _live_numbers(tx: Transaction) -> set[str]:
     """The numbers of the bills that still stand, which a fee can count against."""
-    return {
-        invoice.number
-        for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
-        if invoice.voided_at is None
-    }
+    return {invoice.number for invoice in invoicing.list_invoices(tx) if invoice.voided_at is None}
 
 
 def by_reason(tx: Transaction) -> list[FeeReason]:
     """Every reason a fee was added for, the most valuable first."""
     live = _live_numbers(tx)
     running: dict[str, list[int]] = {}
-    for fee in fees.fees(tx, limit=MAX_ROWS):
+    for fee in fees.fees(tx):
         if fee.invoice_number not in live:
             continue
         row = running.setdefault(fee.reason, [0, 0])
@@ -72,11 +67,7 @@ def by_reason(tx: Transaction) -> list[FeeReason]:
 def billed(tx: Transaction) -> Money:
     """What the bills still standing charged, which the fees are a share of."""
     return sum_money(
-        [
-            invoice.subtotal
-            for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
-            if invoice.voided_at is None
-        ]
+        [invoice.subtotal for invoice in invoicing.list_invoices(tx) if invoice.voided_at is None]
     )
 
 

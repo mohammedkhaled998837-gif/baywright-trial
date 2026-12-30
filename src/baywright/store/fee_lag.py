@@ -15,14 +15,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import fees, invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,7 +53,7 @@ def _bills(tx: Transaction) -> dict[str, tuple[str, date]]:
     """Each live bill's number, its customer and the day it was issued."""
     return {
         invoice.number: (invoice.customer_code or "", from_text(invoice.issued_at).date())
-        for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
+        for invoice in invoicing.list_invoices(tx)
         if invoice.voided_at is None
     }
 
@@ -65,7 +62,7 @@ def charges(tx: Transaction) -> list[FeeLag]:
     """Every fee on a live bill, the one discovered latest first."""
     bills = _bills(tx)
     found: list[FeeLag] = []
-    for fee in fees.fees(tx, limit=MAX_ROWS):
+    for fee in fees.fees(tx):
         known = bills.get(fee.invoice_number)
         if known is None:
             continue

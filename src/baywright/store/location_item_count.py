@@ -11,12 +11,9 @@ pick. A place with nothing in it is not a row, because it holds no kinds.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.store import locations, stock
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,10 +27,10 @@ class PlaceKinds:
 
 def by_location(tx: Transaction) -> list[PlaceKinds]:
     """Each place with stock, the one holding most kinds first."""
-    codes = {place.id: place.code for place in locations.list_locations(tx, limit=MAX_ROWS)}
+    codes = {place.id: place.code for place in locations.list_locations(tx)}
     kinds: dict[str, set[str]] = {}
     units: dict[str, int] = {}
-    for location_id, on_hand in stock.by_location(tx, limit=MAX_ROWS).items():
+    for location_id, on_hand in stock.by_location(tx).items():
         for entry in on_hand:
             held = entry.quantity.milli // 1000
             if held <= 0:

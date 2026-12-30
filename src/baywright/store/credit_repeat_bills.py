@@ -12,13 +12,10 @@ are part of the same withdrawal and not a repeated correction.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import credit_notes, invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,13 +31,13 @@ class RepeatCredit:
 def bills(tx: Transaction) -> list[RepeatCredit]:
     """Every live bill with more than one credit note, the most notes first."""
     owners: dict[str, tuple[str, str]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         customer = invoice.customer_code or invoice.customer_id or "unknown"
         owners[invoice.id] = (customer, invoice.number)
     running: dict[str, list[int]] = {}
-    for credit in credit_notes.credit_notes(tx, limit=MAX_ROWS):
+    for credit in credit_notes.credit_notes(tx):
         if credit.invoice_id not in owners:
             continue
         row = running.setdefault(credit.invoice_id, [0, 0])

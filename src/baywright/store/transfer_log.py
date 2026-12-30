@@ -17,9 +17,8 @@ from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
-from baywright.store import items, locations, support
+from baywright.store import items, locations
 
-MAX_ROWS: Final[int] = 500
 REFERENCE: Final[str] = "transfer"
 
 
@@ -37,9 +36,8 @@ class TransferEntry:
 
 def entries(tx: Transaction) -> list[TransferEntry]:
     """Every transfer, newest first, one row per movement."""
-    support.check_page_size(MAX_ROWS)
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
-    places = {place.id: place.code for place in locations.list_locations(tx, limit=MAX_ROWS)}
+    skus = items.skus_by_id(tx)
+    places = {place.id: place.code for place in locations.list_locations(tx)}
     statement = (
         "SELECT occurred_at, item_id, quantity_milli, location_id, reference_id, "
         "COALESCE(note, '') AS note FROM stock_move "

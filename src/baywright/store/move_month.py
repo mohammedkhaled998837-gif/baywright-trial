@@ -38,8 +38,8 @@ def by_kind(tx: Transaction) -> list[tuple[MoveMonth, int]]:
     support.check_page_size(MAX_ROWS)
     rows = tx.query_all(
         "SELECT substr(date(occurred_at, ?), 1, 7) AS month, kind, COUNT(*) AS moves "
-        "FROM stock_move GROUP BY month, kind ORDER BY month, moves DESC, kind LIMIT ?",
-        (f"{warehouse.offset_hours(tx):+d} hours", MAX_ROWS),
+        "FROM stock_move GROUP BY month, kind ORDER BY month, moves DESC, kind",
+        (f"{warehouse.offset_hours(tx):+d} hours",),
     )
     by_month: dict[str, int] = {}
     found: list[MoveMonth] = []

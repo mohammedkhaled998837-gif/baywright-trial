@@ -162,7 +162,7 @@ def list_items(
     tx: Transaction,
     *,
     status: RecordStatus | None = None,
-    limit: int = 100,
+    limit: int | None = None,
     after_sku: str | None = None,
 ) -> list[Item]:
     """Items ordered by SKU, optionally filtered by status, paged by SKU."""
@@ -221,6 +221,6 @@ def _spec_fields(item: Item) -> dict[str, object]:
     }
 
 
-def skus_by_id(tx: Transaction, *, limit: int = 500) -> dict[str, str]:
+def skus_by_id(tx: Transaction, *, limit: int | None = None) -> dict[str, str]:
     """Every item's SKU by identifier, for a listing that prints SKUs."""
     return {item.id: item.sku for item in list_items(tx, limit=limit)}

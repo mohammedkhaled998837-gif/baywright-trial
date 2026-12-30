@@ -14,14 +14,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.spec.enums import OrderStatus
-from baywright.store import orders, partners, support, warehouse
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import orders, partners, warehouse
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,11 +33,10 @@ class UndatedOrder:
 
 def orders_without_a_date(tx: Transaction, *, as_of: date) -> list[UndatedOrder]:
     """Every open order with no requested date, the oldest first."""
-    support.check_page_size(MAX_ROWS)
     offset = warehouse.offset_hours(tx)
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     found = []
-    for order in orders.list_orders(tx, status=OrderStatus.OPEN, limit=MAX_ROWS):
+    for order in orders.list_orders(tx, status=OrderStatus.OPEN):
         if order.requested_at is not None:
             continue
         opened_on = day_of(order.created_at, offset_hours=offset)

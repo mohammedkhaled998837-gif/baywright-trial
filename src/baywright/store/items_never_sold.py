@@ -12,13 +12,10 @@ Only active items are listed, and only those that have never appeared on an orde
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import RecordStatus
-from baywright.store import items, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,13 +28,12 @@ class NeverSold:
 
 def items_never_ordered(tx: Transaction) -> list[NeverSold]:
     """Every active item that has never been on an order line, by SKU."""
-    support.check_page_size(MAX_ROWS)
     ordered = {
         str(row["item_id"]) for row in tx.query_all("SELECT DISTINCT item_id FROM order_line")
     }
     found = [
         NeverSold(sku=item.sku, name=item.name)
-        for item in items.list_items(tx, status=RecordStatus.ACTIVE, limit=MAX_ROWS)
+        for item in items.list_items(tx, status=RecordStatus.ACTIVE)
         if item.id not in ordered
     ]
     return sorted(found, key=lambda row: row.sku)

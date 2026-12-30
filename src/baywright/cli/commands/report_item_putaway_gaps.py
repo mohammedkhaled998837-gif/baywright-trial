@@ -18,10 +18,9 @@ HEADERS = ("SKU", "RECEIVED", "PLACED", "WAITING")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=item_putaway_gaps.MAX_ROWS,
-    show_default=True,
-    help="How many receipts and items to look through.",
+    type=click.IntRange(1, 500),
+    default=None,
+    help="How many receipts to look through.",
 )
 @click.option(
     "--csv",
@@ -30,7 +29,7 @@ HEADERS = ("SKU", "RECEIVED", "PLACED", "WAITING")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def item_putaway_gaps_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def item_putaway_gaps_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """Items with stock that arrived and was never put away."""
     found = app.read(item_putaway_gaps.report, limit=limit)
     rows = [

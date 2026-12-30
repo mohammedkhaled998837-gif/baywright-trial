@@ -38,20 +38,20 @@ def short_orders(
     *,
     strategy: allocation.Strategy = allocation.Strategy.FEFO,
     now: datetime | None = None,
-    limit: int = 100,
+    limit: int | None = None,
 ) -> list[ShortOrder]:
     """Every open order that comes up short, the shortest first.
 
-    Orders are planned in the order they were promised, so an order that asked first
-    gets the stock first: the shortage a later order sees is the stock that is really
-    left for it.
+    Existing reservations come first. Unreserved quantities go to open orders
+    in the order they were promised.
     """
-    claimed: dict[tuple[str, str, str | None], int] = {}
-    codes = partners.codes_by_id(tx, limit=limit)
+    claims = allocation.Claims.from_reservations(tx)
+    codes = partners.codes_by_id(tx)
     found: list[ShortOrder] = []
-    for order in orders.list_orders(tx, status=OrderStatus.OPEN, limit=limit):
+    open_orders = orders.list_orders(tx, status=OrderStatus.OPEN, limit=limit)
+    for order in open_orders:
         plan = allocation.plan_order(
-            tx, order_id=order.id, strategy=strategy, now=now, claimed=claimed
+            tx, order_id=order.id, strategy=strategy, now=now, claims=claims
         )
         shortage = plan.shortage
         if shortage.milli <= 0:

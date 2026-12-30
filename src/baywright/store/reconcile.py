@@ -86,7 +86,7 @@ def _date_or_none(text: str) -> date | None:
 def _already_recorded(
     tx: Transaction, *, number: str, amount: Money, paid_on: date, reference: str | None
 ) -> bool:
-    for payment in payments.payments(tx, number=number, limit=500):
+    for payment in payments.payments(tx, number=number):
         if payment.amount.cents != amount.cents:
             continue
         if payment.paid_at.date() != paid_on:

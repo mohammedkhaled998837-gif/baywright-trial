@@ -19,8 +19,6 @@ from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import invoicing
 
-MAX_ROWS: Final[int] = 500
-
 BANDS: Final[tuple[tuple[str, int, int | None], ...]] = (
     ("under 100", 0, 9_999),
     ("100 to 500", 10_000, 50_000),
@@ -49,7 +47,7 @@ def _band_of(cents: int) -> str:
 def bands(tx: Transaction) -> list[SizeBand]:
     """Every band with a live bill in it, smallest band first."""
     running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         row = running.setdefault(_band_of(invoice.total.cents), [0, 0])

@@ -14,15 +14,12 @@ a number of days, it is still waiting.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import receiving, warehouse
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,7 +49,7 @@ def by_month(tx: Transaction, *, months: int | None = None) -> list[WaitMonth]:
     """
     offset = warehouse.offset_hours(tx)
     running: dict[str, list[int]] = {}
-    for receipt in receiving.list_receipts(tx, limit=MAX_ROWS):
+    for receipt in receiving.list_receipts(tx):
         arrived = day_of(receipt.created_at, offset_hours=offset)
         month = f"{arrived.year:04d}-{arrived.month:02d}"
         row = running.setdefault(month, [0, 0, 0, 0])

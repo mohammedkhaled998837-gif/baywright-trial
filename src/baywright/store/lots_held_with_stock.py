@@ -14,14 +14,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import LotStatus
-from baywright.store import items, lots, stock, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items, lots, stock
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,13 +32,12 @@ class HeldStock:
 
 def lots_with_stock(tx: Transaction) -> list[HeldStock]:
     """Every held lot with units on hand, the most units first."""
-    support.check_page_size(MAX_ROWS)
-    held = {lot.id: lot for lot in lots.list_lots(tx, status=LotStatus.HOLD, limit=MAX_ROWS)}
+    held = {lot.id: lot for lot in lots.list_lots(tx, status=LotStatus.HOLD)}
     if not held:
         return []
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     totals: dict[str, int] = defaultdict(int)
-    for row in stock.on_hand(tx, limit=MAX_ROWS):
+    for row in stock.on_hand(tx):
         if row.lot_id is not None and row.lot_id in held:
             totals[row.lot_id] += row.quantity.milli
     found = [

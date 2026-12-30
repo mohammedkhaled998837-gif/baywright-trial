@@ -14,13 +14,10 @@ first.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import credit_notes, invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,13 +38,13 @@ class OverCredited:
 def bills(tx: Transaction) -> list[OverCredited]:
     """Every live bill credited beyond its subtotal, the largest excess first."""
     owners: dict[str, tuple[str, str, int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         customer = invoice.customer_code or invoice.customer_id or "unknown"
         owners[invoice.id] = (customer, invoice.number, invoice.subtotal.cents)
     credited: dict[str, int] = {}
-    for credit in credit_notes.credit_notes(tx, limit=MAX_ROWS):
+    for credit in credit_notes.credit_notes(tx):
         if credit.invoice_id not in owners:
             continue
         credited[credit.invoice_id] = credited.get(credit.invoice_id, 0) + credit.amount.cents

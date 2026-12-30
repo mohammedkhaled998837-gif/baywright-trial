@@ -22,7 +22,6 @@ from baywright.quantity import Quantity
 from baywright.store import items, locations, stock, warehouse
 from baywright.store import lots as lot_store
 
-MAX_ROWS: Final[int] = 500
 DEFAULT_DAYS: Final[int] = 30
 
 
@@ -61,13 +60,13 @@ class ExpiryReport:
 
 
 def report(
-    tx: Transaction, *, as_of: date, within_days: int = DEFAULT_DAYS, limit: int = MAX_ROWS
+    tx: Transaction, *, as_of: date, within_days: int = DEFAULT_DAYS, limit: int | None = None
 ) -> ExpiryReport:
     """Read the lots expiring inside the window, soonest first."""
     offset = warehouse.offset_hours(tx)
-    skus = items.skus_by_id(tx, limit=limit)
-    places = {place.id: place.code for place in locations.list_locations(tx, limit=limit)}
-    lots = _lot_codes(tx, limit=limit)
+    skus = items.skus_by_id(tx)
+    places = {place.id: place.code for place in locations.list_locations(tx)}
+    lots = _lot_codes(tx)
     rows: list[Expiring] = []
     for entry in stock.on_hand(tx, limit=limit):
         if entry.expires_at is None or entry.quantity.milli <= 0:
@@ -90,9 +89,9 @@ def report(
     return ExpiryReport(as_of=as_of, within_days=within_days, rows=rows)
 
 
-def _lot_codes(tx: Transaction, *, limit: int) -> dict[str, str]:
+def _lot_codes(tx: Transaction) -> dict[str, str]:
     """Every lot's code by identifier, so a row can print the label on the pallet."""
-    return {lot.id: lot.code for lot in lot_store.list_lots(tx, limit=limit)}
+    return {lot.id: lot.code for lot in lot_store.list_lots(tx)}
 
 
-__all__ = ["DEFAULT_DAYS", "MAX_ROWS", "Expiring", "ExpiryReport", "report"]
+__all__ = ["DEFAULT_DAYS", "Expiring", "ExpiryReport", "report"]

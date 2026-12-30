@@ -13,14 +13,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import LotStatus, RecordStatus
-from baywright.store import items, lots, stock, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items, lots, stock
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,22 +31,17 @@ class BlockedWithLots:
 
 def blocked_with_lots(tx: Transaction) -> list[BlockedWithLots]:
     """Every blocked item whose live lots still hold units, the most units first."""
-    support.check_page_size(MAX_ROWS)
-    blocked = {
-        item.id: item for item in items.list_items(tx, status=RecordStatus.BLOCKED, limit=MAX_ROWS)
-    }
+    blocked = {item.id: item for item in items.list_items(tx, status=RecordStatus.BLOCKED)}
     if not blocked:
         return []
     live_lots = {
-        lot.id
-        for lot in lots.list_lots(tx, status=LotStatus.AVAILABLE, limit=MAX_ROWS)
-        if lot.item_id in blocked
+        lot.id for lot in lots.list_lots(tx, status=LotStatus.AVAILABLE) if lot.item_id in blocked
     }
     if not live_lots:
         return []
     lots_per_item: dict[str, set[str]] = defaultdict(set)
     units: dict[str, int] = defaultdict(int)
-    for row in stock.on_hand(tx, limit=MAX_ROWS):
+    for row in stock.on_hand(tx):
         if row.lot_id is not None and row.lot_id in live_lots and row.quantity.milli > 0:
             lots_per_item[row.item_id].add(row.lot_id)
             units[row.item_id] += row.quantity.milli

@@ -18,10 +18,9 @@ from datetime import date
 from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.money import Money
-from baywright.store import balance, invoicing, payments
+from baywright.store import balance, invoicing
 
 # One page of invoices is what this reads; a bigger book wants a window.
-MAX_INVOICES: int = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +39,7 @@ class OverdueInvoice:
 def overdue(tx: Transaction, *, as_of: date) -> list[OverdueInvoice]:
     """Every open bill whose due date has passed, the latest one first."""
     found: list[OverdueInvoice] = []
-    for invoice in invoicing.list_invoices(tx, limit=MAX_INVOICES):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None or invoice.due_on is None:
             continue
         owed = balance.outstanding_of(tx, invoice.id)
@@ -80,7 +79,14 @@ def write_off_candidates(
     for entry in overdue(tx, as_of=as_of):
         if entry.days_overdue < older_than_days:
             continue
-        if payments.payments(tx, number=entry.number, limit=1):
+        if (
+            tx.query_one(
+                "SELECT 1 FROM invoice_payment p JOIN invoice i ON i.id = p.invoice_id "
+                "WHERE i.number = ? LIMIT 1",
+                (entry.number,),
+            )
+            is not None
+        ):
             continue
         candidates.append(entry)
     return candidates

@@ -15,13 +15,10 @@ and highest rate on the month are the two numbers that need no arithmetic at all
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import billing, handling
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,14 +45,14 @@ def _month_of(year: int, month: int) -> str:
 def months(tx: Transaction) -> list[RateMonth]:
     """Every month with a charge in it, by kind, oldest month first."""
     running: dict[tuple[str, str], list[int]] = {}
-    for charge in billing.charges(tx, limit=MAX_ROWS):
+    for charge in billing.charges(tx):
         key = (_month_of(charge.period_start.year, charge.period_start.month), "storage")
         row = running.setdefault(key, [0, charge.cents_per_unit_day, charge.cents_per_unit_day, 0])
         row[0] += 1
         row[1] = min(row[1], charge.cents_per_unit_day)
         row[2] = max(row[2], charge.cents_per_unit_day)
         row[3] += charge.amount.cents
-    for handled in handling.charges(tx, limit=MAX_ROWS):
+    for handled in handling.charges(tx):
         kind = str(handled.document_kind.value)
         key = (_month_of(handled.period_start.year, handled.period_start.month), kind)
         row = running.setdefault(key, [0, handled.cents_per_unit, handled.cents_per_unit, 0])

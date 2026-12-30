@@ -21,8 +21,6 @@ from baywright.quantity import Quantity
 from baywright.store import items as item_store
 from baywright.store import lots, stock, warehouse
 
-MAX_LOTS: Final[int] = 500
-
 DEFAULT_OLDER_THAN: Final[int] = 90
 
 
@@ -59,13 +57,13 @@ def report(
     that expired last week is the first of them, not a lot the filter hides.
     """
     quantities: dict[str, int] = {}
-    for entry in stock.on_hand(tx, limit=MAX_LOTS):
+    for entry in stock.on_hand(tx):
         if entry.lot_id is None:
             continue
         quantities[entry.lot_id] = quantities.get(entry.lot_id, 0) + entry.quantity.milli
     offset = warehouse.offset_hours(tx)
     found: list[AgedLot] = []
-    for lot in lots.list_lots(tx, limit=MAX_LOTS):
+    for lot in lots.list_lots(tx):
         held = quantities.get(lot.id, 0)
         if held <= 0:
             continue

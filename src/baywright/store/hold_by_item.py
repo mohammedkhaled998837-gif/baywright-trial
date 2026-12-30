@@ -12,14 +12,11 @@ item that cannot be sold wherever the pallet happens to be.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import LotStatus
 from baywright.store import items, lots, stock
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,16 +48,14 @@ class HoldByItem:
         return total
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> HoldByItem:
+def report(tx: Transaction, *, limit: int | None = None) -> HoldByItem:
     """Add the held stock up by the item it is."""
-    skus = {item.id: item.sku for item in items.list_items(tx, limit=limit)}
+    skus = {item.id: item.sku for item in items.list_items(tx)}
     counted: dict[str, tuple[int, int]] = {}
     for lot in lots.list_lots(tx, limit=limit):
         if lot.status is not LotStatus.HOLD:
             continue
-        quantity = sum(
-            entry.quantity.milli for entry in stock.on_hand(tx, lot_id=lot.id, limit=limit)
-        )
+        quantity = sum(entry.quantity.milli for entry in stock.on_hand(tx, lot_id=lot.id))
         if quantity <= 0:
             continue
         sku = skus.get(lot.item_id, lot.item_id)

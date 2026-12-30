@@ -23,8 +23,6 @@ from baywright.money import Money
 from baywright.spec.enums import PartnerRole
 from baywright.store import ar, cash, dso, fees, invoicing, partners, reports
 
-MAX_PARTNERS: Final[int] = 500
-
 DEFAULT_MONTHS: Final[int] = 12
 
 
@@ -48,7 +46,7 @@ class Scorecard:
 def _billed_by_customer(tx: Transaction, *, since: date) -> dict[str, Money]:
     """What each customer was billed inside the window."""
     totals: dict[str, int] = {}
-    for invoice in invoicing.list_invoices(tx, limit=500):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         if invoice.period_start < since:
@@ -75,7 +73,7 @@ def report(tx: Transaction, *, as_of: date, months: int = DEFAULT_MONTHS) -> lis
     orders = {entry.customer: entry.orders for entry in shipped}
     open_now = {entry.customer: entry.open_money for entry in ar.by_customer(tx, as_of=as_of)}
     rows: list[Scorecard] = []
-    for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER, limit=MAX_PARTNERS):
+    for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER):
         code = partner.code
         bought = billed.get(code, Money(0))
         if bought.cents == 0 and code not in money and code not in open_now:

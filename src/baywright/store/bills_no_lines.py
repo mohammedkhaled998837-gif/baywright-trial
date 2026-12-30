@@ -11,13 +11,10 @@ Only live bills are listed. A voided bill with no lines has already been unsaid.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +38,7 @@ def bills(tx: Transaction) -> list[LineLessBill]:
             period=f"{invoice.period_start.isoformat()}..{invoice.period_end.isoformat()}",
             total=invoice.total,
         )
-        for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
+        for invoice in invoicing.list_invoices(tx)
         if invoice.voided_at is None and invoice.id not in with_lines
     ]
     return sorted(found, key=lambda bill: (-bill.total.cents, bill.number))

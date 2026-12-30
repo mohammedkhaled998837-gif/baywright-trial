@@ -154,7 +154,9 @@ def record_of(tx: Transaction, *, as_of: date, customer: str) -> PromiseRecord |
     return None
 
 
-def standing_by_invoice(tx: Transaction, *, as_of: date, limit: int = 500) -> dict[str, int]:
+def standing_by_invoice(
+    tx: Transaction, *, as_of: date, limit: int | None = None
+) -> dict[str, int]:
     """Open cents per invoice that carries a promise still standing, one entry per bill.
 
     A plan gives one bill several promises; the balance behind it is counted once, because
@@ -168,7 +170,7 @@ def standing_by_invoice(tx: Transaction, *, as_of: date, limit: int = 500) -> di
     return standing
 
 
-def standing_dates(tx: Transaction, *, as_of: date, limit: int = 500) -> dict[str, date]:
+def standing_dates(tx: Transaction, *, as_of: date, limit: int | None = None) -> dict[str, date]:
     """The latest date still standing per invoice, for a page that shows it in one row.
 
     A customer who moves the date twice leaves a trail, and the row that matters is the one
@@ -208,7 +210,7 @@ class PromiseMonth:
     broken_money: Money
 
 
-def by_month(tx: Transaction, *, as_of: date, limit: int = 500) -> list[PromiseMonth]:
+def by_month(tx: Transaction, *, as_of: date, limit: int | None = None) -> list[PromiseMonth]:
     """Promises grouped by the month they were made for, oldest first.
 
     The customer view says who keeps their word; this says when the book is promised to
@@ -245,7 +247,7 @@ def by_month(tx: Transaction, *, as_of: date, limit: int = 500) -> list[PromiseM
 
 
 def reliability(
-    tx: Transaction, *, as_of: date, customer: str | None = None, limit: int = 500
+    tx: Transaction, *, as_of: date, customer: str | None = None, limit: int | None = None
 ) -> list[PromiseRecord]:
     """Every customer who gave a promise, the ones who missed the most first.
 
@@ -290,17 +292,23 @@ def promises(
     as_of: date,
     number: str | None = None,
     customer: str | None = None,
-    limit: int = 100,
+    limit: int | None = None,
 ) -> list[PromiseStatus]:
     """Every promise on the book, judged, the broken ones first."""
     support.check_page_size(limit)
-    rows = tx.query_all(
+    rows = tx.query_page(
         "SELECT promise.*, invoice.number AS number, partner.code AS customer_code "
         "FROM invoice_promise promise JOIN invoice ON invoice.id = promise.invoice_id "
         "LEFT JOIN partner ON partner.id = invoice.customer_id "
         "WHERE (? IS NULL OR invoice.number = ?) AND (? IS NULL OR partner.code = ?) "
         "ORDER BY promise.promised_on, promise.id LIMIT ?",
-        (number, number, customer, customer, limit),
+        (
+            number,
+            number,
+            customer,
+            customer,
+        ),
+        limit=limit,
     )
     judged = [judge(tx, promise=_to_promise(row), as_of=as_of) for row in rows]
     return sorted(

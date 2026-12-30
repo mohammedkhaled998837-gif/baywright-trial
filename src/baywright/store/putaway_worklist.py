@@ -22,8 +22,6 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, receiving, warehouse
 
-MAX_ROWS: Final[int] = 500
-
 PLACED: Final[str] = (
     "SELECT COALESCE(SUM(m.quantity_milli), 0) AS placed "
     "FROM stock_move m "
@@ -84,7 +82,7 @@ def _placed_milli(tx: Transaction, item_id: str, lot_code: str | None) -> int:
 
 
 def worklist(
-    tx: Transaction, *, as_of: date, limit: int = MAX_ROWS, sku: str | None = None
+    tx: Transaction, *, as_of: date, limit: int | None = None, sku: str | None = None
 ) -> Worklist:
     """Read every posted receipt line that has not been placed in full.
 
@@ -92,7 +90,7 @@ def worklist(
     asks: where does this one go, and how long has it been standing here.
     """
     offset = warehouse.offset_hours(tx)
-    skus = items.skus_by_id(tx, limit=limit)
+    skus = items.skus_by_id(tx)
     lines: list[WorkLine] = []
     receipts = 0
     for receipt in receiving.list_receipts(tx, limit=limit):

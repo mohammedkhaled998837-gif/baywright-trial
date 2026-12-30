@@ -13,12 +13,9 @@ stored, so it can be corrected rather than discovered at the worst moment.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,10 +37,9 @@ def _looks_sendable(address: str) -> bool:
 
 def bad_addresses(tx: Transaction) -> list[BadAddress]:
     """Every live partner with an address that cannot be sent to, by code."""
-    support.check_page_size(MAX_ROWS)
     found = [
         BadAddress(code=partner.code, name=partner.name, address=partner.email or "")
-        for partner in partners.list_partners(tx, limit=MAX_ROWS)
+        for partner in partners.list_partners(tx)
         if partner.email is not None and not _looks_sendable(partner.email.strip())
     ]
     return sorted(found, key=lambda row: row.code)

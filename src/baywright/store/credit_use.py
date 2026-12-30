@@ -21,7 +21,6 @@ from baywright.scaled import Rounding
 from baywright.spec.enums import PartnerRole
 from baywright.store import partners, terms_money
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -55,7 +54,7 @@ def by_customer(tx: Transaction) -> list[CreditUse]:
     """Every customer with a limit recorded, the fullest first."""
     owed = terms_money.open_by_customer(tx)
     found: list[CreditUse] = []
-    for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER, limit=MAX_ROWS):
+    for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER):
         if partner.credit_limit is None:
             continue
         counts = owed.get(partner.code)

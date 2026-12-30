@@ -20,7 +20,6 @@ from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
 from baywright.store import balance, invoicing
 
-MAX_ROWS: Final[int] = 500
 BANDS: Final[tuple[tuple[str, int, int | None], ...]] = (
     ("late", -100_000, -1),
     ("next 7 days", 0, 7),
@@ -49,7 +48,7 @@ def _band_of(days: int) -> str:
 def bands(tx: Transaction, *, as_of: date) -> list[DueBand]:
     """The open money in each band of due days, the latest band first."""
     running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None or invoice.due_on is None:
             continue
         owed = balance.outstanding_of(tx, invoice.id).cents
@@ -70,7 +69,7 @@ def next_days(tx: Transaction, *, as_of: date, days: int = 7) -> Money:
     """What is due inside the next few days, which is the week's plan."""
     edge = as_of + timedelta(days=days)
     due: list[Money] = []
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None or invoice.due_on is None:
             continue
         when = date.fromisoformat(invoice.due_on)

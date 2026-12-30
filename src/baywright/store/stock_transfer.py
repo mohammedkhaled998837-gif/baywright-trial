@@ -23,7 +23,6 @@ from baywright.quantity import Quantity
 from baywright.spec.enums import MoveKind
 from baywright.store import locations, stock
 
-MAX_ROWS: Final[int] = 500
 REFERENCE: Final[str] = "transfer"
 
 
@@ -49,6 +48,7 @@ def transfer(
     source_code: str,
     target_code: str,
     lot_id: str | None = None,
+    owner_id: str | None = None,
     note: str | None = None,
 ) -> Transfer:
     """Move stock from one location to another, writing both legs of the move."""
@@ -58,6 +58,9 @@ def transfer(
     target = locations.require_by_code(tx, target_code)
     if source.id == target.id:
         raise ConflictError("a transfer needs two different locations", code=source_code)
+    owner_id = stock.source_owner(
+        tx, item_id=item_id, lot_id=lot_id, location_id=source.id, owner_id=owner_id
+    )
     for place_id, signed in ((source.id, -quantity.milli), (target.id, quantity.milli)):
         stock.record(
             tx,
@@ -70,6 +73,7 @@ def transfer(
                 quantity=Quantity(signed),
                 reference_type=REFERENCE,
                 reference_id=f"{source.id}|{target.id}",
+                owner_id=owner_id,
                 lot_id=lot_id,
                 location_id=place_id,
                 note=note,

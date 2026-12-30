@@ -178,7 +178,7 @@ def list_lots(
     supplier_id: str | None = None,
     expiring_before: datetime | None = None,
     status: LotStatus | None = None,
-    limit: int = 200,
+    limit: int | None = None,
 ) -> list[Lot]:
     """Lots in expiry order, with lots that never expire last."""
     support.check_page_size(limit)
@@ -199,9 +199,8 @@ def list_lots(
         support.enum_value(status),
         None if expiring_before is None else to_text(expiring_before),
         None if expiring_before is None else to_text(expiring_before),
-        limit,
     )
-    return [_to_lot(row) for row in tx.query_all(statement, parameters)]
+    return [_to_lot(row) for row in tx.query_page(statement, parameters, limit=limit)]
 
 
 set_status = _RECORDS.set_status

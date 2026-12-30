@@ -14,13 +14,10 @@ somebody has to walk over instead.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import exposure, partners
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,9 +60,7 @@ class CreditCallList:
 def calls(tx: Transaction) -> CreditCallList:
     """Read the customers past their credit limit, with the number to ring."""
     found = exposure.report(tx, over_only=True)
-    numbers = {
-        partner.code: partner.phone for partner in partners.list_partners(tx, limit=MAX_ROWS)
-    }
+    numbers = {partner.code: partner.phone for partner in partners.list_partners(tx)}
     rows: list[CreditCall] = []
     for row in found.customers:
         # The exposure report is read with over_only, so every row here is past a limit it carries.

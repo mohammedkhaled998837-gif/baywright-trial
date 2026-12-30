@@ -13,14 +13,11 @@ asked for, which are simply empty shelves.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import OrderStatus, RecordStatus
 from baywright.store import items as item_store
 from baywright.store import orders, stock
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +32,7 @@ class ZeroStockItem:
 def _ordered(tx: Transaction) -> dict[str, int]:
     """How many open order lines each item appears on."""
     waiting: dict[str, int] = {}
-    for order in orders.list_orders(tx, limit=MAX_ROWS):
+    for order in orders.list_orders(tx):
         if order.status is OrderStatus.SHIPPED or order.status is OrderStatus.CANCELLED:
             continue
         for line in orders.lines_of(tx, order.id):
@@ -46,12 +43,12 @@ def _ordered(tx: Transaction) -> dict[str, int]:
 def report(tx: Transaction) -> list[ZeroStockItem]:
     """Every active item with nothing on hand, the ones somebody ordered first."""
     held: set[str] = set()
-    for entry in stock.on_hand(tx, limit=MAX_ROWS):
+    for entry in stock.on_hand(tx):
         if entry.quantity.milli > 0:
             held.add(entry.item_id)
     waiting = _ordered(tx)
     found: list[ZeroStockItem] = []
-    for item in item_store.list_items(tx, limit=MAX_ROWS):
+    for item in item_store.list_items(tx):
         if item.status is not RecordStatus.ACTIVE or item.id in held:
             continue
         found.append(

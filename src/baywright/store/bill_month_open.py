@@ -20,7 +20,6 @@ from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
 from baywright.store import balance, invoicing
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -50,7 +49,7 @@ class MonthOpen:
 def by_month(tx: Transaction) -> list[MonthOpen]:
     """Every month with a live bill, oldest month first."""
     running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"

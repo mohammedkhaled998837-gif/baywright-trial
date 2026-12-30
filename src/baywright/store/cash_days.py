@@ -13,14 +13,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import payments, warehouse
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +35,7 @@ def report(tx: Transaction, *, since: date | None = None) -> list[CashDay]:
     """Every day with a payment in the window, oldest first, with a running total."""
     offset = warehouse.offset_hours(tx)
     per_day: dict[date, dict[str, int]] = {}
-    for payment in payments.payments(tx, limit=MAX_ROWS):
+    for payment in payments.payments(tx):
         day = day_of(payment.paid_at, offset_hours=offset)
         if since is not None and day < since:
             continue

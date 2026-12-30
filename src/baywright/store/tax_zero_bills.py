@@ -12,13 +12,10 @@ already being argued about somewhere else.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,7 +31,7 @@ class ZeroTaxBill:
 def bills(tx: Transaction) -> list[ZeroTaxBill]:
     """Every live bill charged at no tax, the one that carried most money first."""
     found: list[ZeroTaxBill] = []
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None or invoice.tax_basis_points != 0:
             continue
         found.append(

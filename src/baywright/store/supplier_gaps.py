@@ -15,13 +15,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.store import partners, receiving, warehouse
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,10 +44,10 @@ class GapList:
         return sum(gap.deliveries for gap in self.gaps)
 
 
-def gaps(tx: Transaction, *, limit: int = MAX_ROWS) -> GapList:
+def gaps(tx: Transaction, *, limit: int | None = None) -> GapList:
     """Read the suppliers with posted receipts and no number recorded."""
     offset = warehouse.offset_hours(tx)
-    suppliers = {partner.id: partner for partner in partners.list_partners(tx, limit=MAX_ROWS)}
+    suppliers = {partner.id: partner for partner in partners.list_partners(tx)}
     counted: dict[str, tuple[str, int, date]] = {}
     checked = 0
     for receipt in receiving.list_receipts(tx, limit=limit):

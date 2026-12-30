@@ -42,7 +42,13 @@ def seed_shelf(database: Database, clock: FixedClock, ids: CounterIdFactory) -> 
         capacity=Quantity.parse("500"),
         kind=LocationKind.STAGING,
     )
+    customer_spec = validate_spec(
+        PartnerSpec, code="CUS-1", name="Cafe", roles=(PartnerRole.CUSTOMER,)
+    )
     with database.transaction() as tx:
+        customer = partner_store.create(
+            tx, ids=ids, clock=clock, actor="tester", spec=customer_spec
+        )
         item = item_store.create(tx, ids=ids, clock=clock, actor="tester", spec=item_spec)
         place = location_store.create(tx, ids=ids, clock=clock, actor="tester", spec=pick_spec)
         location_store.create(tx, ids=ids, clock=clock, actor="tester", spec=stage_spec)
@@ -66,6 +72,7 @@ def seed_shelf(database: Database, clock: FixedClock, ids: CounterIdFactory) -> 
             actor="tester",
             request=stock.MoveRequest(
                 kind=MoveKind.RECEIPT,
+                owner_id=customer.id,
                 item_id=item.id,
                 quantity=Quantity.parse("10"),
                 reference_type="receipt",
@@ -80,13 +87,8 @@ def seed_shelf(database: Database, clock: FixedClock, ids: CounterIdFactory) -> 
 def open_order(
     database: Database, clock: FixedClock, ids: CounterIdFactory, item_id: str, quantity: str
 ) -> orders.Order:
-    customer_spec = validate_spec(
-        PartnerSpec, code="CUS-1", name="Cafe", roles=(PartnerRole.CUSTOMER,)
-    )
     with database.transaction() as tx:
-        customer = partner_store.create(
-            tx, ids=ids, clock=clock, actor="tester", spec=customer_spec
-        )
+        customer = partner_store.require_by_code(tx, "CUS-1")
         order = orders.create(
             tx,
             ids=ids,

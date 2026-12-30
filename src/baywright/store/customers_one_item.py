@@ -12,12 +12,9 @@ Every live customer whose orders name exactly one item is listed, with that item
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import items, partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items, partners
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +28,6 @@ class SingleItemCustomer:
 
 def customers_with_one_item(tx: Transaction) -> list[SingleItemCustomer]:
     """Every live customer whose orders name exactly one item, by code."""
-    support.check_page_size(MAX_ROWS)
     statement = (
         "SELECT outbound_order.customer_id AS customer_id, MIN(line.item_id) AS item_id "
         "FROM outbound_order JOIN order_line line ON line.order_id = outbound_order.id "
@@ -40,14 +36,14 @@ def customers_with_one_item(tx: Transaction) -> list[SingleItemCustomer]:
     single = {str(row["customer_id"]): str(row["item_id"]) for row in tx.query_all(statement)}
     if not single:
         return []
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     found = [
         SingleItemCustomer(
             code=partner.code,
             name=partner.name,
             sku=skus.get(single[partner.id], single[partner.id]),
         )
-        for partner in partners.list_partners(tx, limit=MAX_ROWS)
+        for partner in partners.list_partners(tx)
         if partner.id in single
     ]
     return sorted(found, key=lambda row: row.code)

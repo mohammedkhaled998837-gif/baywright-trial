@@ -14,13 +14,10 @@ somebody made once, whatever it weighed. A supplier whose lots were all rejected
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import LotStatus
 from baywright.store import lots, partners
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,9 +51,9 @@ class RejectShare:
         return sum(row.rejected for row in self.rows)
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> RejectShare:
+def report(tx: Transaction, *, limit: int | None = None) -> RejectShare:
     """Add the rejected lots up by the supplier that sent them."""
-    codes = {partner.id: partner.code for partner in partners.list_partners(tx, limit=limit)}
+    codes = {partner.id: partner.code for partner in partners.list_partners(tx)}
     counted: dict[str, list[int]] = {}
     for lot in lots.list_lots(tx, limit=limit):
         if lot.supplier_id is None:

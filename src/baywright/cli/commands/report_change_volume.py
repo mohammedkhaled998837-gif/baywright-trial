@@ -18,9 +18,8 @@ HEADERS = ("ENTITY", "CHANGES", "RECORDS", "ACTORS", "PER RECORD", "LAST")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=change_volume.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many audit rows to read back.",
 )
 @click.option(
@@ -30,7 +29,7 @@ HEADERS = ("ENTITY", "CHANGES", "RECORDS", "ACTORS", "PER RECORD", "LAST")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def change_volume_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def change_volume_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """How much writing each kind of record takes, and how far it spreads."""
     found = app.read(change_volume.report, limit=limit)
     if csv_target is not None:

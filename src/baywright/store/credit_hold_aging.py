@@ -14,13 +14,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.store import partners, warehouse
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +57,7 @@ class HoldAgingReport:
         )
 
 
-def report(tx: Transaction, *, as_of: date, limit: int = MAX_ROWS) -> HoldAgingReport:
+def report(tx: Transaction, *, as_of: date, limit: int | None = None) -> HoldAgingReport:
     """Read the customers held by hand, the oldest hold first."""
     offset = warehouse.offset_hours(tx)
     rows: list[HeldPartner] = []

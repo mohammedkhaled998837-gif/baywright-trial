@@ -13,13 +13,10 @@ the item moved to no shelf life at all.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import RecordStatus
-from baywright.store import items, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,10 +29,9 @@ class ZeroShelfLife:
 
 def items_with_zero_shelf_life(tx: Transaction) -> list[ZeroShelfLife]:
     """Every active item with a shelf life of zero days, by SKU."""
-    support.check_page_size(MAX_ROWS)
     found = [
         ZeroShelfLife(sku=item.sku, name=item.name)
-        for item in items.list_items(tx, status=RecordStatus.ACTIVE, limit=MAX_ROWS)
+        for item in items.list_items(tx, status=RecordStatus.ACTIVE)
         if item.shelf_life_days == 0
     ]
     return sorted(found, key=lambda row: row.sku)

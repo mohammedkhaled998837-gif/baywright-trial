@@ -14,15 +14,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import LotStatus
 from baywright.store import items, lots, stock, warehouse
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,14 +50,14 @@ class HoldReport:
         return total
 
 
-def report(tx: Transaction, *, as_of: date, limit: int = MAX_ROWS) -> HoldReport:
+def report(tx: Transaction, *, as_of: date, limit: int | None = None) -> HoldReport:
     """Read the held lots that still hold stock, the oldest hold first."""
     offset = warehouse.offset_hours(tx)
-    skus = items.skus_by_id(tx, limit=limit)
+    skus = items.skus_by_id(tx)
     held = [lot for lot in lots.list_lots(tx, limit=limit) if lot.status is LotStatus.HOLD]
     rows: list[HeldLot] = []
     for lot in held:
-        on_hand = stock.on_hand(tx, lot_id=lot.id, limit=limit)
+        on_hand = stock.on_hand(tx, lot_id=lot.id)
         quantity = sum(entry.quantity.milli for entry in on_hand)
         if quantity <= 0:
             continue

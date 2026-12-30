@@ -18,13 +18,12 @@ HEADERS = ("NUMBER", "KIND", "STATUS", "CHANGES", "LAST", "WHEN")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=corrected_drafts.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many corrections to read back.",
 )
 @click.pass_obj
-def corrected_drafts_command(app: AppContext, limit: int) -> int:
+def corrected_drafts_command(app: AppContext, limit: int | None) -> int:
     """Which documents were corrected after they were written, and whether they had moved on."""
     found = app.read(corrected_drafts.report, limit=limit)
     if app.json_output:

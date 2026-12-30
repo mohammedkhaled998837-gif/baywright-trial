@@ -12,13 +12,10 @@ what the building is holding, and a staging lane nobody uses is as much a waste 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import locations, stock
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,12 +30,12 @@ class EmptyLocation:
 def report(tx: Transaction) -> list[EmptyLocation]:
     """Every location holding no stock, the biggest first."""
     used: dict[str, int] = {}
-    for entry in stock.on_hand(tx, limit=MAX_ROWS):
+    for entry in stock.on_hand(tx):
         if entry.location_id is None:
             continue
         used[entry.location_id] = used.get(entry.location_id, 0) + entry.quantity.milli
     found: list[EmptyLocation] = []
-    for place in locations.list_locations(tx, limit=MAX_ROWS):
+    for place in locations.list_locations(tx):
         if used.get(place.id, 0) != 0:
             continue
         found.append(EmptyLocation(code=place.code, kind=place.kind.value, capacity=place.capacity))

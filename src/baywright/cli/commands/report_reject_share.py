@@ -18,10 +18,9 @@ HEADERS = ("SUPPLIER", "LOTS", "REJECTED", "SHARE")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=reject_share.MAX_ROWS,
-    show_default=True,
-    help="How many lots and partners to read.",
+    type=click.IntRange(1, 500),
+    default=None,
+    help="How many lots to read.",
 )
 @click.option(
     "--csv",
@@ -30,7 +29,7 @@ HEADERS = ("SUPPLIER", "LOTS", "REJECTED", "SHARE")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def reject_share_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def reject_share_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """Which suppliers had stock rejected, the worst share first."""
     found = app.read(reject_share.report, limit=limit)
     rows = [[row.supplier, str(row.lots), str(row.rejected), f"{row.share}%"] for row in found.rows]

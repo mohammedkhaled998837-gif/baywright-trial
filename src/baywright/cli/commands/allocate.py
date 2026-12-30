@@ -1,9 +1,4 @@
-"""The allocation command: which stock would answer an order, without moving it.
-
-Allocation is a question, not an action. `bay allocate` prints the picks it would
-make and the shortage it cannot cover, and changes nothing, so an operator can
-compare the proposal with what they expect before anything leaves a shelf.
-"""
+"""Reserve stock for an open order without moving it off the shelf."""
 
 from __future__ import annotations
 
@@ -34,14 +29,13 @@ from baywright.store import items as item_store
 )
 @click.pass_obj
 def allocate_command(app: AppContext, number: str, strategy: str) -> int:
-    """Show the picks that would fill an order, and any shortage."""
+    """Reserve the picks that fill an order, or report free stock and the shortage."""
     database = app.require_database()
     order = require_order(database.read(), number)
-    plan = allocation.plan_order(
-        database.read(),
+    plan = app.write(
+        allocation.allocate,
         order_id=order.id,
         strategy=allocation.Strategy(strategy),
-        now=app.clock.now(),
     )
     skus = item_store.skus_by_id(database.read())
     codes, lots = label_maps(database.read())
@@ -53,6 +47,7 @@ def allocate_command(app: AppContext, number: str, strategy: str) -> int:
                 "strategy": plan.strategy.value,
                 "picks": [allocation_dict(pick) for pick in picks],
                 "shortage": plan.shortage.format(),
+                "free": plan.free.format(),
                 "covered": plan.is_covered,
                 "count": len(picks),
             }
@@ -69,5 +64,5 @@ def allocate_command(app: AppContext, number: str, strategy: str) -> int:
         ]
         emit_line(render_table(ALLOCATION_HEADERS, rows) if rows else "nothing to pick")
         if not plan.is_covered:
-            emit_line(f"short {plan.shortage.format()} units")
+            emit_line(f"{plan.free.format()} free, short {plan.shortage.format()} units")
     return 0 if plan.is_covered else EXIT_NEGATIVE

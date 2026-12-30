@@ -18,9 +18,8 @@ HEADERS = ("REASON", "LOTS", "QUANTITY")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=lot_hold_reasons.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many lots to look through.",
 )
 @click.option(
@@ -30,7 +29,7 @@ HEADERS = ("REASON", "LOTS", "QUANTITY")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def lot_hold_reasons_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def lot_hold_reasons_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """Why the held lots are held, the most stock first."""
     found = app.read(lot_hold_reasons.report, limit=limit)
     rows = [[reason.reason, str(reason.lots), reason.quantity.format()] for reason in found.reasons]

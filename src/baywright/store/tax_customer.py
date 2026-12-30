@@ -20,7 +20,6 @@ from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
 from baywright.store import invoicing
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -36,7 +35,7 @@ class CustomerTax:
 def by_customer(tx: Transaction) -> list[tuple[CustomerTax, int]]:
     """Each customer's tax, the largest first, with its part of the tax collected."""
     running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         row = running.setdefault(invoice.customer_code or "", [0, 0])

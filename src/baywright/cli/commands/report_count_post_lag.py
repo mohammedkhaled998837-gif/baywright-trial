@@ -18,9 +18,8 @@ HEADERS = ("COUNT", "OPENED", "POSTED", "MINUTES")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=count_post_lag.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many counts to read.",
 )
 @click.option(
@@ -30,7 +29,7 @@ HEADERS = ("COUNT", "OPENED", "POSTED", "MINUTES")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def count_post_lag_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def count_post_lag_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """How long each count waited to post, the longest first."""
     found = app.read(count_post_lag.report, limit=limit)
     rows = [

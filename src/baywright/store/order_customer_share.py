@@ -19,7 +19,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import orders, partners
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -33,9 +32,9 @@ class CustomerOrders:
 
 def by_customer(tx: Transaction) -> list[tuple[CustomerOrders, int]]:
     """Each customer with an order, the one with most orders first, with its part of the book."""
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     running: dict[str, int] = {}
-    for order in orders.list_orders(tx, limit=MAX_ROWS):
+    for order in orders.list_orders(tx):
         code = codes.get(order.customer_id, order.customer_id)
         running[code] = running.get(code, 0) + 1
     whole = sum(running.values())

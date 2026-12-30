@@ -13,12 +13,9 @@ is being argued about somewhere else.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.store import invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +37,7 @@ def bills(tx: Transaction) -> list[ZeroBill]:
             period=f"{invoice.period_start.isoformat()}..{invoice.period_end.isoformat()}",
             lines=invoice.line_count,
         )
-        for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
+        for invoice in invoicing.list_invoices(tx)
         if invoice.voided_at is None and invoice.total.cents == 0
     ]
     return sorted(found, key=lambda bill: (-bill.lines, bill.number))

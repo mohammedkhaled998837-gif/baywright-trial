@@ -29,7 +29,6 @@ from baywright.store import balance, invoicing, payments, support, warehouse
 
 CREDIT_PREFIX: Final[str] = "ivc"
 # One page of invoices is what a credit walks; a bigger book wants a window.
-MAX_INVOICES: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,15 +127,21 @@ def record_credit(
     return _to_credit(row)
 
 
-def credit_notes(tx: Transaction, *, number: str | None = None, limit: int = 100) -> list[Credit]:
+def credit_notes(
+    tx: Transaction, *, number: str | None = None, limit: int | None = None
+) -> list[Credit]:
     """Credit notes newest first, optionally for one invoice."""
     support.check_page_size(limit)
-    rows = tx.query_all(
+    rows = tx.query_page(
         "SELECT credit.*, invoice.number AS number FROM invoice_credit credit "
         "JOIN invoice ON invoice.id = credit.invoice_id "
         "WHERE (? IS NULL OR invoice.number = ?) "
         "ORDER BY credit.credited_at DESC, credit.id LIMIT ?",
-        (number, number, limit),
+        (
+            number,
+            number,
+        ),
+        limit=limit,
     )
     return [_to_credit(row) for row in rows]
 
@@ -165,7 +170,7 @@ def apply_credit(
     """
     if amount.cents <= 0:
         raise ConflictError("a credit has to be more than nothing", cents=amount.cents)
-    open_bills = payments.open_invoices_of(tx, customer=customer, limit=MAX_INVOICES)
+    open_bills = payments.open_invoices_of(tx, customer=customer)
     if not open_bills:
         raise ConflictError("this customer owes nothing to take a credit off", customer=customer)
     written: list[Credit] = []

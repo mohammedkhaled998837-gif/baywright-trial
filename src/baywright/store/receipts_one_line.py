@@ -13,14 +13,11 @@ carried.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
-from baywright.store import partners, receiving, support, warehouse
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners, receiving, warehouse
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +32,6 @@ class SingleLineReceipt:
 
 def receipts_with_one_line(tx: Transaction) -> list[SingleLineReceipt]:
     """Every posted receipt with exactly one line, the newest first."""
-    support.check_page_size(MAX_ROWS)
     counts = {
         str(row["receipt_id"]): (int(row["lines"]), int(row["units"]))
         for row in tx.query_all(
@@ -44,7 +40,7 @@ def receipts_with_one_line(tx: Transaction) -> list[SingleLineReceipt]:
         )
     }
     offset = warehouse.offset_hours(tx)
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     found = [
         SingleLineReceipt(
             number=receipt.number,
@@ -56,7 +52,7 @@ def receipts_with_one_line(tx: Transaction) -> list[SingleLineReceipt]:
                 else ""
             ),
         )
-        for receipt in receiving.list_receipts(tx, limit=MAX_ROWS)
+        for receipt in receiving.list_receipts(tx)
         if receipt.posted_at is not None and counts.get(receipt.id, (0, 0))[0] == 1
     ]
     return sorted(found, key=lambda row: (row.posted_on, row.number), reverse=True)

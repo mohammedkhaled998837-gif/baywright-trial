@@ -18,9 +18,8 @@ from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
-from baywright.store import items, stock, support
+from baywright.store import items, stock
 
-MAX_ROWS: Final[int] = 500
 FRAGMENTED_AT: Final[int] = 4
 
 
@@ -35,11 +34,10 @@ class FragmentedItem:
 
 def fragmented_items(tx: Transaction) -> list[FragmentedItem]:
     """Every item whose stock sits in four or more lots, the most lots first."""
-    support.check_page_size(MAX_ROWS)
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     lots_per_item: dict[str, set[str]] = defaultdict(set)
     units: dict[str, int] = defaultdict(int)
-    for row in stock.on_hand(tx, limit=MAX_ROWS):
+    for row in stock.on_hand(tx):
         if row.lot_id is None or row.quantity.milli <= 0:
             continue
         lots_per_item[row.item_id].add(row.lot_id)

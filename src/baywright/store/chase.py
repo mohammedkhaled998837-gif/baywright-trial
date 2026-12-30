@@ -22,7 +22,6 @@ from baywright.money import Money
 from baywright.store import balance, invoicing, warehouse
 
 # One page of invoices is what this reads; a bigger book wants a window, not a list.
-MAX_INVOICES: int = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +42,7 @@ def unchased(tx: Transaction, *, as_of: date, within_days: int = 14) -> list[Unc
         raise ConflictError("the window cannot be negative", within_days=within_days)
     offset = warehouse.offset_hours(tx)
     found: list[UnchasedInvoice] = []
-    for invoice in invoicing.list_invoices(tx, limit=MAX_INVOICES):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None or invoice.disputed_at is not None:
             continue
         owed = balance.outstanding_of(tx, invoice.id)

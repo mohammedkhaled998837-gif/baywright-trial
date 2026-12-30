@@ -15,7 +15,7 @@ from baywright.store.stock import OnHand, StockMove
 
 RECEIPT_HEADERS = ("NUMBER", "SUPPLIER", "STATUS", "EXPECTED", "POSTED")
 LINE_HEADERS = ("LINE", "ITEM", "LOT", "QUANTITY", "EXPIRES")
-STOCK_HEADERS = ("ITEM", "LOT", "LOCATION", "QUANTITY")
+STOCK_HEADERS = ("ITEM", "LOT", "LOCATION", "QUANTITY", "OWNER")
 CANDIDATE_HEADERS = ("LOCATION", "COORD", "REMAINING", "HOLDS")
 
 
@@ -65,6 +65,7 @@ def receipt_dict(receipt: Receipt) -> dict[str, object]:
     return {
         **document_dict(receipt),
         "supplier_id": receipt.supplier_id,
+        "customer_id": receipt.customer_id,
         "expected_at": None if receipt.expected_at is None else receipt.expected_at.isoformat(),
         "posted_at": None if receipt.posted_at is None else receipt.posted_at.isoformat(),
         "note": receipt.note,
@@ -114,6 +115,8 @@ def stock_dict(entry: OnHand) -> dict[str, object]:
         "location_id": entry.location_id,
         "quantity": entry.quantity.format(),
         "placed": entry.is_placed,
+        "owner_id": entry.owner_id,
+        "owner": entry.owner or "unassigned",
     }
 
 
@@ -130,6 +133,7 @@ def stock_row(
         lot_label or "",
         location_label or "not placed",
         entry.quantity.format(),
+        entry.owner or "unassigned",
     ]
 
 
@@ -139,6 +143,7 @@ def move_dict(move: StockMove) -> dict[str, object]:
         "id": move.id,
         "kind": move.kind.value,
         "item_id": move.item_id,
+        "owner_id": move.owner_id,
         "lot_id": move.lot_id,
         "location_id": move.location_id,
         "quantity": move.quantity.format(),

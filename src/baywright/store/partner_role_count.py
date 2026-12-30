@@ -20,7 +20,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import partners
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -35,7 +34,7 @@ class RoleCount:
 def by_role(tx: Transaction) -> list[tuple[RoleCount, int]]:
     """Each role with its part of the partner records, the fullest first."""
     running: dict[str, int] = {}
-    for partner in partners.list_partners(tx, limit=MAX_ROWS):
+    for partner in partners.list_partners(tx):
         for role in partner.roles:
             running[role.value] = running.get(role.value, 0) + 1
     whole = sum(running.values())

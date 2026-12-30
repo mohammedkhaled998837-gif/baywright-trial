@@ -13,13 +13,10 @@ amount is listed, which is the shape a double entry takes.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import payments
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +37,7 @@ class DuplicatePayment:
 def payments_twice(tx: Transaction) -> list[DuplicatePayment]:
     """Every payment recorded more than once, the one counted most times first."""
     running: dict[tuple[str, str, int], int] = {}
-    for payment in payments.payments(tx, limit=MAX_ROWS):
+    for payment in payments.payments(tx):
         reference = (payment.reference or "").strip()
         if not reference:
             continue

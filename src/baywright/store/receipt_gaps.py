@@ -14,13 +14,10 @@ shortage and an excess read the same way as one number that is not zero.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, partners, receiving
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +71,7 @@ def _moved(tx: Transaction, receipt_id: str) -> dict[str, int]:
     return {str(row["item_id"]): int(row["total"]) for row in rows}
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS, supplier: str | None = None) -> GapReport:
+def report(tx: Transaction, *, limit: int | None = None, supplier: str | None = None) -> GapReport:
     """Check every posted receipt's ledger against its lines, or one supplier's."""
     supplier_id = None
     if supplier is not None:
@@ -84,7 +81,7 @@ def report(tx: Transaction, *, limit: int = MAX_ROWS, supplier: str | None = Non
         for receipt in receiving.list_receipts(tx, limit=limit, supplier_id=supplier_id)
         if receipt.posted_at is not None
     ]
-    skus = items.skus_by_id(tx, limit=limit)
+    skus = items.skus_by_id(tx)
     gaps: list[ReceiptGap] = []
     for receipt in posted:
         claimed = _claimed(tx, receipt.id)

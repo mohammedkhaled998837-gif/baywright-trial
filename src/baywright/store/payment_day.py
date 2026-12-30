@@ -21,7 +21,6 @@ from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
 from baywright.store import payments
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 DAYS: Final[tuple[str, ...]] = (
     "Monday",
@@ -46,7 +45,7 @@ class DayMoney:
 def by_day(tx: Transaction) -> list[tuple[DayMoney, int]]:
     """Each weekday with money on it, Monday first, with its part of the money received."""
     running: dict[str, list[int]] = {}
-    for payment in payments.payments(tx, limit=MAX_ROWS):
+    for payment in payments.payments(tx):
         day = DAYS[payment.paid_at.weekday()]
         row = running.setdefault(day, [0, 0])
         row[0] += 1

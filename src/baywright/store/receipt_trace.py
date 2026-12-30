@@ -21,8 +21,6 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, partners, receiving
 
-MAX_ROWS: Final[int] = 500
-
 MOVES: Final[str] = (
     "SELECT occurred_at, kind, item_id, location_id, quantity_milli FROM stock_move "
     "WHERE reference_type = 'receipt' AND reference_id = ? ORDER BY occurred_at, id"
@@ -108,8 +106,8 @@ def _places(tx: Transaction, identifiers: set[str]) -> dict[str, str]:
 def trace(tx: Transaction, *, number: str) -> ReceiptTrace:
     """Read one receipt's lines and the stock movements recorded against it."""
     found = receiving.require_by_number(tx, number)
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
-    supplier = partners.codes_by_id(tx, limit=MAX_ROWS).get(found.supplier_id, found.supplier_id)
+    skus = items.skus_by_id(tx)
+    supplier = partners.codes_by_id(tx).get(found.supplier_id, found.supplier_id)
     lines = [
         TraceLine(
             line_no=line.line_no,

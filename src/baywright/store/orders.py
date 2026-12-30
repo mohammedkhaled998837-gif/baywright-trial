@@ -168,7 +168,7 @@ def list_orders(
     *,
     status: OrderStatus | None = None,
     customer_id: str | None = None,
-    limit: int = 100,
+    limit: int | None = None,
 ) -> list[Order]:
     """Orders newest first, optionally narrowed to a status or a customer."""
     return _RECORDS.page(
@@ -278,6 +278,7 @@ def cancel(tx: Transaction, *, ids: IdFactory, clock: Clock, actor: str, order_i
             order_id=order.id,
             hint="an order that has been picked has to be shipped, or its stock moved back",
         )
+    tx.execute("DELETE FROM reservation WHERE order_id = ?", (order.id,))
     return _set_status(
         tx,
         ids=ids,

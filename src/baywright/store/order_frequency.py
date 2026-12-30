@@ -20,8 +20,6 @@ from baywright.quantity import Quantity
 from baywright.spec.enums import PartnerRole
 from baywright.store import orders, partners
 
-MAX_ROWS: Final[int] = 500
-
 DEFAULT_WINDOW_DAYS: Final[int] = 90
 
 
@@ -48,9 +46,9 @@ def report(
 ) -> list[CustomerFrequency]:
     """Every customer who ordered inside the window, the most frequent first."""
     since = as_of.toordinal() - window_days
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     buckets: dict[str, dict[str, object]] = {}
-    for order in orders.list_orders(tx, limit=MAX_ROWS):
+    for order in orders.list_orders(tx):
         day = order.created_at.date()
         if day.toordinal() < since:
             continue
@@ -66,7 +64,7 @@ def report(
             bucket["last"] = day
     names = {
         partner.code: partner.name
-        for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER, limit=MAX_ROWS)
+        for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER)
     }
     return sorted(
         [

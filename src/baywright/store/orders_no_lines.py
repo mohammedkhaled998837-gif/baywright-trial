@@ -13,12 +13,9 @@ shipment somebody made up. The oldest comes first, since it has been wrong the l
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import orders, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import orders
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,7 +29,6 @@ class EmptyOrder:
 
 def orders_without_lines(tx: Transaction) -> list[EmptyOrder]:
     """Every order with no lines, the oldest first."""
-    support.check_page_size(MAX_ROWS)
     empty = {
         str(row["order_id"])
         for row in tx.query_all(
@@ -49,7 +45,7 @@ def orders_without_lines(tx: Transaction) -> list[EmptyOrder]:
             status=order.status.value,
             created_at=order.created_at.isoformat(),
         )
-        for order in orders.list_orders(tx, limit=MAX_ROWS)
+        for order in orders.list_orders(tx)
         if order.id in empty
     ]
     return sorted(found, key=lambda row: (row.created_at, row.number))

@@ -18,9 +18,8 @@ HEADERS = ("NUMBER", "SKU", "CLAIMED", "MOVED", "GAP")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=receipt_gaps.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many receipts to check.",
 )
 @click.option("--supplier", "supplier", default=None, help="Only this supplier's receipts.")
@@ -32,7 +31,7 @@ HEADERS = ("NUMBER", "SKU", "CLAIMED", "MOVED", "GAP")
 )
 @click.pass_obj
 def receipt_gaps_command(
-    app: AppContext, limit: int, supplier: str | None, csv_target: str | None
+    app: AppContext, limit: int | None, supplier: str | None, csv_target: str | None
 ) -> int:
     """Posted receipts whose ledger moved something other than what their lines claim."""
     found = app.read(receipt_gaps.report, limit=limit, supplier=supplier)

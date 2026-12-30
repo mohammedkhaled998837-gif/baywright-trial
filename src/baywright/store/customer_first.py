@@ -14,13 +14,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
 from baywright.store import invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,7 +34,7 @@ class CustomerFirst:
 def by_customer(tx: Transaction) -> list[CustomerFirst]:
     """Every customer with a live bill, the newest relationship first."""
     running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         row = running.setdefault(invoice.customer_code or "", [0, 0, 0, 0])

@@ -20,7 +20,6 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, orders
 
-MAX_ROWS: Final[int] = 500
 OPEN_STATUSES: Final[tuple[str, ...]] = ("draft", "open", "picked")
 PICK: Final[str] = "pick"
 BULK: Final[str] = "bulk"
@@ -74,7 +73,7 @@ class ReplenishReport:
         return sum(1 for row in self.rows if not row.covered)
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> ReplenishReport:
+def report(tx: Transaction, *, limit: int | None = None) -> ReplenishReport:
     """Read the items whose pick face cannot cover the open orders."""
     demand: dict[str, int] = {}
     for order in orders.list_orders(tx, limit=limit):
@@ -85,7 +84,7 @@ def report(tx: Transaction, *, limit: int = MAX_ROWS) -> ReplenishReport:
     held: dict[str, dict[str, int]] = {}
     for row in tx.query_all(BY_KIND, ()):
         held.setdefault(str(row["item_id"]), {})[str(row["kind"])] = int(row["total"])
-    skus = items.skus_by_id(tx, limit=limit)
+    skus = items.skus_by_id(tx)
     found: list[ReplenishRow] = []
     for item_id, wanted in demand.items():
         places = held.get(item_id, {})

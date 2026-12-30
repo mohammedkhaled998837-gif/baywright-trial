@@ -21,7 +21,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import handling
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 MILLI: Final[int] = 1000
 
@@ -38,7 +37,7 @@ class DocShare:
 def by_kind(tx: Transaction) -> list[tuple[DocShare, int]]:
     """Each kind of document with its part of the units handled, the one that moved most first."""
     running: dict[str, list[int]] = {}
-    for charge in handling.charges(tx, limit=MAX_ROWS):
+    for charge in handling.charges(tx):
         row = running.setdefault(charge.document_kind.value, [0, 0])
         row[0] += 1
         row[1] += charge.quantity_milli

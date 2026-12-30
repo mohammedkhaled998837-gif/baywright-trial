@@ -32,7 +32,6 @@ def _report(
     days: int,
     item_sku: str | None,
     location_code: str | None,
-    limit: int,
 ) -> list[expiry.ExpiringStock]:
     """Read the report, resolving the codes the operator typed."""
     item_id = None if item_sku is None else item_store.require_by_sku(tx, item_sku).id
@@ -45,7 +44,6 @@ def _report(
         days=days,
         item_id=item_id,
         location_id=location_id,
-        limit=limit,
     )
 
 
@@ -80,16 +78,16 @@ def expiry_report(
         days=days,
         item_sku=item_sku,
         location_code=location_code,
-        limit=limit,
     )
     total = expiry.total_of(rows)
     expired = expiry.expired_count(rows)
+    shown = app.page(rows, limit=limit)
     if app.json_output:
         emit_json(
             {
                 "days": days,
-                "lots": [expiry_dict(entry) for entry in rows],
-                "count": len(rows),
+                "lots": [expiry_dict(entry) for entry in shown],
+                "count": len(shown),
                 "expired": expired,
                 "quantity": total.format(),
             }
@@ -97,7 +95,7 @@ def expiry_report(
         return 0 if rows else EXIT_NEGATIVE
     emit_records(
         app,
-        rows,
+        shown,
         key="lots",
         headers=EXPIRY_HEADERS,
         row=expiry_row,

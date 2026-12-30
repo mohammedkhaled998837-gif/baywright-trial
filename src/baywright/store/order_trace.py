@@ -13,13 +13,10 @@ quantity.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
-from baywright.store import items, orders, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items, orders
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,9 +31,8 @@ class OrderMove:
 
 def trace(tx: Transaction, *, number: str) -> list[OrderMove]:
     """Every move one order caused, oldest first."""
-    support.check_page_size(MAX_ROWS)
     order = orders.require_by_number(tx, number)
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     statement = (
         "SELECT occurred_at, kind, item_id, quantity_milli FROM stock_move "
         "WHERE reference_id = ? ORDER BY occurred_at, id"

@@ -22,7 +22,6 @@ from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
 from baywright.store import disputes, invoicing
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -59,11 +58,7 @@ def by_customer(tx: Transaction, *, as_of: date) -> list[CustomerDispute]:
 def owed(tx: Transaction) -> Money:
     """What the live bills still owe, which the disputed money is a share of."""
     return sum_money(
-        [
-            invoice.total
-            for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
-            if invoice.voided_at is None
-        ]
+        [invoice.total for invoice in invoicing.list_invoices(tx) if invoice.voided_at is None]
     )
 
 

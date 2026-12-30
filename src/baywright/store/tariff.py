@@ -95,14 +95,20 @@ def rate_on(tx: Transaction, *, tariff: Tariff, kind: str, on: date) -> sqlite3.
     )
 
 
-def rates(tx: Transaction, *, tariff: Tariff, kind: str | None, limit: int) -> list[sqlite3.Row]:
+def rates(
+    tx: Transaction, *, tariff: Tariff, kind: str | None, limit: int | None = None
+) -> list[sqlite3.Row]:
     """Prices newest first, optionally narrowed to one kind."""
     support.check_page_size(limit)
-    return tx.query_all(
+    return tx.query_page(
         f"SELECT * FROM {tariff.table} "  # noqa: S608
         f"WHERE (? IS NULL OR {tariff.kind_column} = ?) "
         f"ORDER BY effective_from DESC, {tariff.kind_column} LIMIT ?",
-        (kind, kind, limit),
+        (
+            kind,
+            kind,
+        ),
+        limit=limit,
     )
 
 

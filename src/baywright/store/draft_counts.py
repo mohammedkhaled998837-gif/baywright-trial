@@ -15,13 +15,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import CountStatus
 from baywright.store import counting, locations, support
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,10 +56,10 @@ class DraftCounts:
         return sum(1 for row in self.rows if row.done)
 
 
-def report(tx: Transaction, *, as_of: date, limit: int = MAX_ROWS) -> DraftCounts:
+def report(tx: Transaction, *, as_of: date, limit: int | None = None) -> DraftCounts:
     """Read the draft counts and measure how long each has been open."""
     support.check_page_size(limit)
-    places = {place.id: place.code for place in locations.list_locations(tx, limit=limit)}
+    places = {place.id: place.code for place in locations.list_locations(tx)}
     rows: list[DraftCount] = []
     for count in counting.list_counts(tx, status=CountStatus.DRAFT, limit=limit):
         lines = counting.lines_of(tx, count.id)

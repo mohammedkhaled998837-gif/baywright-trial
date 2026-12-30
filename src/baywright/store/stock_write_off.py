@@ -23,7 +23,6 @@ from baywright.quantity import Quantity
 from baywright.spec.enums import MoveKind
 from baywright.store import locations, stock
 
-MAX_ROWS: Final[int] = 500
 REFERENCE: Final[str] = "write-off"
 
 
@@ -49,6 +48,7 @@ def write_off(
     location_code: str,
     reason: str,
     lot_id: str | None = None,
+    owner_id: str | None = None,
 ) -> WriteOff:
     """Take stock off one location, recording the reason it went."""
     place = locations.require_by_code(tx, location_code)
@@ -60,6 +60,9 @@ def write_off(
         )
     if quantity.milli <= 0:
         raise ConflictError("a write-off removes a positive quantity", quantity=quantity.format())
+    owner_id = stock.source_owner(
+        tx, item_id=item_id, lot_id=lot_id, location_id=place.id, owner_id=owner_id
+    )
     stock.record(
         tx,
         ids=ids,
@@ -71,6 +74,7 @@ def write_off(
             quantity=Quantity(-quantity.milli),
             reference_type=REFERENCE,
             reference_id=place.id,
+            owner_id=owner_id,
             lot_id=lot_id,
             location_id=place.id,
             note=reason,

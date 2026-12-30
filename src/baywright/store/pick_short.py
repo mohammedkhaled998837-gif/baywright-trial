@@ -19,7 +19,6 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import order_pickable, orders, partners
 
-MAX_ROWS: Final[int] = 500
 OPEN_STATUSES: Final[tuple[str, ...]] = ("draft", "open", "picked")
 
 
@@ -56,9 +55,9 @@ class ShortReport:
         return total
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> ShortReport:
+def report(tx: Transaction, *, limit: int | None = None) -> ShortReport:
     """Check every open order with lines against the stock on pick faces."""
-    codes = {partner.id: partner.code for partner in partners.list_partners(tx, limit=limit)}
+    codes = {partner.id: partner.code for partner in partners.list_partners(tx)}
     checked = 0
     found: list[ShortOrder] = []
     for order in orders.list_orders(tx, limit=limit):

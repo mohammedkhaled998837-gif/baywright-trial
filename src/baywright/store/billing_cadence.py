@@ -14,12 +14,9 @@ yet and is left out rather than given a gap of zero.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.store import invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +38,7 @@ class Cadence:
 def by_customer(tx: Transaction) -> list[Cadence]:
     """Every customer with more than one live bill, the longest cycle first."""
     periods: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         periods.setdefault(invoice.customer_code or "", []).append(invoice.period_end.toordinal())

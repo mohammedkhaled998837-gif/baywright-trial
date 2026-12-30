@@ -19,9 +19,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import partners, receiving, support
+from baywright.store import partners, receiving
 
-MAX_ROWS: Final[int] = 500
 WINDOW_DAYS: Final[int] = 7
 DRIP_AT: Final[int] = 3
 
@@ -41,17 +40,16 @@ def dripping_suppliers(
     now: datetime | None = None,
 ) -> list[DripSupplier]:
     """Every supplier with three or more deliveries in the last week, the busiest first."""
-    support.check_page_size(MAX_ROWS)
     moment = now or datetime.now(tz=timezone.utc)
     since = moment - timedelta(days=WINDOW_DAYS)
     per_supplier: dict[str, int] = defaultdict(int)
-    for receipt in receiving.list_receipts(tx, limit=MAX_ROWS):
+    for receipt in receiving.list_receipts(tx):
         if receipt.posted_at is None or receipt.posted_at < since:
             continue
         per_supplier[receipt.supplier_id] += 1
     if not per_supplier:
         return []
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     found = [
         DripSupplier(
             code=codes.get(supplier_id, supplier_id),

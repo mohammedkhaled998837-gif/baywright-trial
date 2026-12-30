@@ -20,7 +20,6 @@ from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
 from baywright.store import invoicing
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -47,7 +46,7 @@ def _share_of(part: Money, whole: Money) -> int:
 def book(tx: Transaction) -> list[CustomerShare]:
     """Every customer with a live bill, the largest share of the book first."""
     running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         row = running.setdefault(invoice.customer_code or "", [0, 0])

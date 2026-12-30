@@ -11,13 +11,10 @@ Only live customers are listed. A supplier with no limit is not a customer and h
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import PartnerRole, RecordStatus
-from baywright.store import partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,10 +27,9 @@ class NoLimit:
 
 def customers(tx: Transaction) -> list[NoLimit]:
     """Every live customer with no credit limit, by code."""
-    support.check_page_size(MAX_ROWS)
     found = [
         NoLimit(code=partner.code, name=partner.name)
-        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE, limit=MAX_ROWS)
+        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE)
         if partner.has_role(PartnerRole.CUSTOMER) and partner.credit_limit is None
     ]
     return sorted(found, key=lambda row: row.code)

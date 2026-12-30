@@ -15,13 +15,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
 from baywright.store import billing, handling, invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +48,7 @@ def charges(tx: Transaction) -> list[Unbilled]:
     """Every charge no live bill carries, the oldest period first."""
     billed = invoicing.billed_source_ids(tx)
     found: list[Unbilled] = []
-    for rented in billing.charges(tx, limit=MAX_ROWS):
+    for rented in billing.charges(tx):
         if rented.id in billed:
             continue
         found.append(
@@ -64,7 +61,7 @@ def charges(tx: Transaction) -> list[Unbilled]:
                 currency=rented.currency,
             )
         )
-    for worked in handling.charges(tx, limit=MAX_ROWS):
+    for worked in handling.charges(tx):
         if worked.id in billed:
             continue
         found.append(

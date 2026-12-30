@@ -60,7 +60,7 @@ class PlanProgress:
 INSTALMENT_NOTE: Final[str] = "instalment "
 
 
-def progress(tx: Transaction, *, as_of: date, limit: int = 500) -> list[PlanProgress]:
+def progress(tx: Transaction, *, as_of: date, limit: int | None = None) -> list[PlanProgress]:
     """Every plan on the book, the ones that have slipped first.
 
     A plan is a set of promises on one bill, written when it was agreed, so the page reads

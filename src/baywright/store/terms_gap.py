@@ -15,12 +15,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.store import invoicing, partners
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,11 +38,11 @@ def by_customer(tx: Transaction) -> list[TermsGap]:
     """Each customer whose bills disagree with their terms, the widest gap first."""
     agreed = {
         partner.code: partner.payment_terms_days
-        for partner in partners.list_partners(tx, limit=MAX_ROWS)
+        for partner in partners.list_partners(tx)
         if partner.payment_terms_days is not None
     }
     allowed: dict[str, int] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None or invoice.due_on is None:
             continue
         customer = invoice.customer_code or ""

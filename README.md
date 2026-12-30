@@ -413,17 +413,28 @@ bay init --code MAIN --name "Main Warehouse"
 
 # Register a supplier, an item and a putaway location.
 bay partner add --code SUP-1 --name "Northwind Supply" --role supplier
+bay partner add --code C1 --name "Harbour Traders" --role customer
 bay item add --sku BOLT-M8 --name "Hex bolt M8" --uom each --weight-g 12
 bay location add --code A-01-01 --aisle 1 --bay 1 --level 1 --capacity 500
 
 # Receive stock, put it away, and look at the balance.
-bay receipt add --number DN-1001 --supplier SUP-1
+bay receipt add --number DN-1001 --supplier SUP-1 --customer C1
 bay receipt add-line DN-1001 --item BOLT-M8 --quantity 240
 bay receipt post DN-1001
 bay putaway suggest --item BOLT-M8 --quantity 240
 bay putaway place --item BOLT-M8 --quantity 240
 bay stock on-hand --item BOLT-M8
 ```
+
+For an existing warehouse, run `bay migrate` before using these commands.
+A receipt's `--customer` names the stock owner. When the same lot has several
+owners, use `--customer` on putaway, moves and write-offs to select the balance.
+Stock with no known owner appears as `unassigned`. It cannot fill an order
+or be billed to a customer.
+
+`bay allocate` reserves a fully covered order. Cancelling releases the hold.
+Picking moves the reserved stock to staging for that order to ship.
+Shortened lists show a truncation notice or `"truncated": true` in JSON.
 
 Every command accepts `--json` for machine-readable output and returns a
 documented exit status: `0` when the question was answered, `1` for a negative

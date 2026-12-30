@@ -13,15 +13,12 @@ the two together would price a supplier for work somebody else's order caused.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.spec.enums import HandlingKind
 from baywright.store import handling, receiving
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,16 +42,14 @@ class SupplierYield:
 
 def _supplier_of(tx: Transaction) -> dict[str, str]:
     """Each receipt's id against the supplier it came from."""
-    return {
-        receipt.id: receipt.supplier_id for receipt in receiving.list_receipts(tx, limit=MAX_ROWS)
-    }
+    return {receipt.id: receipt.supplier_id for receipt in receiving.list_receipts(tx)}
 
 
 def by_supplier(tx: Transaction) -> list[SupplierYield]:
     """Every supplier whose deliveries were charged for, the most expensive first."""
     suppliers = _supplier_of(tx)
     running: dict[str, list[int]] = {}
-    for charge in handling.charges(tx, limit=MAX_ROWS):
+    for charge in handling.charges(tx):
         if charge.document_kind is not HandlingKind.RECEIPT:
             continue
         supplier = suppliers.get(charge.reference_id, charge.reference_id)

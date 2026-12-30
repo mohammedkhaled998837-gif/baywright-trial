@@ -49,7 +49,7 @@ class CreditFile:
         return self.held_since is not None
 
 
-def build(tx: Transaction, *, as_of: date, customer: str, limit: int = 200) -> CreditFile:
+def build(tx: Transaction, *, as_of: date, customer: str, limit: int | None = None) -> CreditFile:
     """Read one customer's credit file, refusing a code nobody has."""
     partner = partners.require_by_code(tx, customer)
     hold = exposure.hold_for(tx, customer=partner.code)

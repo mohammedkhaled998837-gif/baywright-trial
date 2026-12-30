@@ -14,13 +14,10 @@ the two apart rather than lumping them together.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import PartnerRole, RecordStatus
-from baywright.store import partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,9 +31,8 @@ class NoPhone:
 
 def partners_without_phone(tx: Transaction) -> list[NoPhone]:
     """Every live partner with no telephone number, suppliers and customers apart."""
-    support.check_page_size(MAX_ROWS)
     found: list[NoPhone] = []
-    for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE, limit=MAX_ROWS):
+    for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE):
         if partner.phone:
             continue
         for role, side in ((PartnerRole.SUPPLIER, "supplier"), (PartnerRole.CUSTOMER, "customer")):

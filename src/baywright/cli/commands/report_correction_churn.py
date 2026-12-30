@@ -18,13 +18,12 @@ HEADERS = ("KIND", "DOCUMENTS", "CORRECTIONS", "SAME DAY", "LATER", "LATE SHARE"
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=correction_churn.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many corrections to read back.",
 )
 @click.pass_obj
-def correction_churn_command(app: AppContext, limit: int) -> int:
+def correction_churn_command(app: AppContext, limit: int | None) -> int:
     """How soon after writing a document its details were corrected."""
     found = app.read(correction_churn.report, limit=limit)
     if app.json_output:

@@ -14,13 +14,10 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
-from baywright.store import locations, stock, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import locations, stock
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,10 +32,9 @@ class Overfilled:
 
 def overfilled_locations(tx: Transaction) -> list[Overfilled]:
     """Every location holding more than its capacity, the biggest overflow first."""
-    support.check_page_size(MAX_ROWS)
-    places = {place.id: place for place in locations.list_locations(tx, limit=MAX_ROWS)}
+    places = {place.id: place for place in locations.list_locations(tx)}
     units: dict[str, int] = defaultdict(int)
-    for row in stock.on_hand(tx, limit=MAX_ROWS):
+    for row in stock.on_hand(tx):
         if row.location_id is not None and row.location_id in places:
             units[row.location_id] += row.quantity.milli
     found = [

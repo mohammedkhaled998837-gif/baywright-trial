@@ -76,6 +76,7 @@ class Transaction:
 
     connection: sqlite3.Connection
     depth: int = field(default=0)
+    truncated: bool = False
 
     def _guarded(self, sql: str, parameters: object, *, many: bool) -> sqlite3.Cursor:
         """Run a statement, translating SQLite failures into typed storage errors."""
@@ -101,6 +102,20 @@ class Transaction:
 
     def query_all(self, sql: str, params: Params = ()) -> list[sqlite3.Row]:
         return list(self.connection.execute(sql, params).fetchall())
+
+    def query_page(self, sql: str, params: Params = (), *, limit: int | None) -> list[sqlite3.Row]:
+        """Read the full result unless the caller explicitly requested a page.
+
+        A page probes one extra row so a result exactly at its limit does not
+        claim to be truncated. SQLite's negative LIMIT means all rows.
+        """
+        if limit is None:
+            return self.query_all(sql, (*params, -1))
+        rows = self.query_all(sql, (*params, limit + 1))
+        if len(rows) > limit:
+            self.truncated = True
+            rows.pop()
+        return rows
 
     def query_one(self, sql: str, params: Params = ()) -> sqlite3.Row | None:
         row: sqlite3.Row | None = self.connection.execute(sql, params).fetchone()
@@ -130,6 +145,10 @@ class Database:
     path: Path
     connection: sqlite3.Connection
     _transaction: Transaction | None = None
+    _reader: Transaction = field(init=False)
+
+    def __post_init__(self) -> None:
+        self._reader = Transaction(connection=self.connection)
 
     @classmethod
     def open(cls, path: Path, *, create: bool = False) -> Database:
@@ -187,7 +206,7 @@ class Database:
 
     def read(self) -> Transaction:
         """A read-only view of the same connection, for queries outside a write."""
-        return Transaction(connection=self.connection)
+        return self._reader
 
     def is_writable(self) -> bool:
         """Whether this process can take the write lock right now."""

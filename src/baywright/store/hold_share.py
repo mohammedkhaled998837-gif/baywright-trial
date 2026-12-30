@@ -13,13 +13,10 @@ read side by side.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import LotStatus
 from baywright.store import lots, partners
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,9 +50,9 @@ class HoldShare:
         return sum(row.held for row in self.rows)
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> HoldShare:
+def report(tx: Transaction, *, limit: int | None = None) -> HoldShare:
     """Add the held lots up by the supplier that sent them."""
-    codes = {partner.id: partner.code for partner in partners.list_partners(tx, limit=limit)}
+    codes = {partner.id: partner.code for partner in partners.list_partners(tx)}
     counted: dict[str, list[int]] = {}
     for lot in lots.list_lots(tx, limit=limit):
         if lot.supplier_id is None:

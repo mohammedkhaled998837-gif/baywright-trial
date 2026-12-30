@@ -18,9 +18,8 @@ HEADERS = ("SUPPLIER", "NAME", "LINES", "GAP")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=receipt_gaps_by_supplier.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many receipts to check.",
 )
 @click.option(
@@ -30,7 +29,9 @@ HEADERS = ("SUPPLIER", "NAME", "LINES", "GAP")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def receipt_gaps_by_supplier_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def receipt_gaps_by_supplier_command(
+    app: AppContext, limit: int | None, csv_target: str | None
+) -> int:
     """Which suppliers' deliveries disagree with their paperwork, the largest gap first."""
     found = app.read(receipt_gaps_by_supplier.report, limit=limit)
     rows = [

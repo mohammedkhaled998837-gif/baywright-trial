@@ -45,7 +45,9 @@ class Candidate:
         return (0 if self.holds_lot else 1 if self.holds_item else 2, self.location.coordinate)
 
 
-def _unplaced_of(tx: Transaction, *, item_id: str, lot_id: str | None) -> Quantity:
+def _unplaced_of(
+    tx: Transaction, *, item_id: str, lot_id: str | None, owner_id: str | None
+) -> Quantity:
     """Unplaced stock of exactly this lot, or of no lot at all.
 
     A lot is part of what a quantity is, not a label on it: counting every lot of
@@ -53,7 +55,13 @@ def _unplaced_of(tx: Transaction, *, item_id: str, lot_id: str | None) -> Quanti
     that no delivery ever brought in.
     """
     rows = stock.on_hand(tx, item_id=item_id, unplaced_only=True)
-    return Quantity(sum(entry.quantity.milli for entry in rows if entry.lot_id == lot_id))
+    return Quantity(
+        sum(
+            entry.quantity.milli
+            for entry in rows
+            if entry.lot_id == lot_id and entry.owner_id == owner_id
+        )
+    )
 
 
 def _held_at(rows: list[stock.OnHand]) -> set[tuple[str, str | None]]:
@@ -90,7 +98,7 @@ def candidates(
     item_id: str,
     quantity: Quantity,
     lot_id: str | None = None,
-    limit: int = 500,
+    limit: int | None = None,
 ) -> list[Candidate]:
     """The locations that can take this quantity of this item, best first."""
     item = item_store.require(tx, item_id)
@@ -125,13 +133,14 @@ def _check_it_can_be_placed(
     item_id: str,
     quantity: Quantity,
     lot_id: str | None,
+    owner_id: str | None,
 ) -> None:
     """Refuse a quantity the dock does not hold, before a location is chosen."""
     if quantity.milli <= 0:
         raise ConflictError("putaway moves a positive quantity", quantity=quantity.format())
     if lot_id is not None:
         lot_store.require(tx, lot_id)
-    unplaced = _unplaced_of(tx, item_id=item_id, lot_id=lot_id)
+    unplaced = _unplaced_of(tx, item_id=item_id, lot_id=lot_id, owner_id=owner_id)
     if unplaced.milli < quantity.milli:
         raise ConflictError(
             "not enough unplaced stock for this putaway",
@@ -187,6 +196,7 @@ def _move(
     lot_id: str | None,
     location_id: str,
     note: str | None,
+    owner_id: str | None,
 ) -> stock.StockMove:
     """One leg of the putaway: negative leaves the dock, positive arrives."""
     return stock.record(
@@ -202,6 +212,7 @@ def _move(
             reference_id=location_id,
             lot_id=lot_id,
             location_id=None if quantity.milli < 0 else location_id,
+            owner_id=owner_id,
             note=note,
         ),
     )
@@ -218,6 +229,7 @@ def place(
     lot_id: str | None = None,
     location_id: str | None = None,
     note: str | None = None,
+    owner_id: str | None = None,
 ) -> stock.StockMove:
     """Move a quantity of unplaced stock into a location.
 
@@ -225,7 +237,12 @@ def place(
     rules are checked against it, so naming a full or incompatible place is
     refused rather than quietly accepted.
     """
-    _check_it_can_be_placed(tx, item_id=item_id, quantity=quantity, lot_id=lot_id)
+    owner_id = stock.source_owner(
+        tx, item_id=item_id, lot_id=lot_id, location_id=None, owner_id=owner_id
+    )
+    _check_it_can_be_placed(
+        tx, item_id=item_id, quantity=quantity, lot_id=lot_id, owner_id=owner_id
+    )
     target = _target_for(
         tx, item_id=item_id, quantity=quantity, lot_id=lot_id, location_id=location_id
     )
@@ -240,6 +257,7 @@ def place(
         quantity=Quantity(-quantity.milli),
         lot_id=lot_id,
         location_id=target.id,
+        owner_id=owner_id,
         note=note,
     )
     return _move(
@@ -251,10 +269,11 @@ def place(
         quantity=quantity,
         lot_id=lot_id,
         location_id=target.id,
+        owner_id=owner_id,
         note=note,
     )
 
 
-def unplaced(tx: Transaction, *, limit: int = 500) -> list[stock.OnHand]:
+def unplaced(tx: Transaction, *, limit: int | None = None) -> list[stock.OnHand]:
     """Stock that has been posted but is not in a location yet."""
     return stock.on_hand(tx, unplaced_only=True, limit=limit)

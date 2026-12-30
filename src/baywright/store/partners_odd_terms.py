@@ -17,9 +17,8 @@ from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import PartnerRole, RecordStatus
-from baywright.store import partners, support
+from baywright.store import partners
 
-MAX_ROWS: Final[int] = 500
 USUAL_TERMS: Final[frozenset[int]] = frozenset({0, 7, 14, 30, 45, 60, 90})
 
 
@@ -34,10 +33,9 @@ class OddTerms:
 
 def customers_on_odd_terms(tx: Transaction) -> list[OddTerms]:
     """Every live customer whose terms are outside the usual set, by code."""
-    support.check_page_size(MAX_ROWS)
     found = [
         OddTerms(code=partner.code, name=partner.name, days=partner.payment_terms_days)
-        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE, limit=MAX_ROWS)
+        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE)
         if partner.has_role(PartnerRole.CUSTOMER)
         and partner.payment_terms_days is not None
         and partner.payment_terms_days not in USUAL_TERMS

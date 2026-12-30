@@ -19,9 +19,8 @@ from typing import Final
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.scaled import Rounding
-from baywright.store import locations, support
+from baywright.store import locations
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -35,13 +34,11 @@ class PlaceTraffic:
 
 def by_location(tx: Transaction) -> list[tuple[PlaceTraffic, int]]:
     """Each place that saw a movement, the busiest first, with its part of the traffic."""
-    support.check_page_size(MAX_ROWS)
-    codes = {place.id: place.code for place in locations.list_locations(tx, limit=MAX_ROWS)}
+    codes = {place.id: place.code for place in locations.list_locations(tx)}
     rows = tx.query_all(
         "SELECT location_id, COUNT(*) AS moves FROM stock_move "
         "WHERE location_id IS NOT NULL GROUP BY location_id "
-        "ORDER BY moves DESC, location_id LIMIT ?",
-        (MAX_ROWS,),
+        "ORDER BY moves DESC, location_id",
     )
     whole = sum(int(row["moves"]) for row in rows)
     found = [

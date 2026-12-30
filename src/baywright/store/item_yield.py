@@ -20,7 +20,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import billing, items
 
-MAX_ROWS: Final[int] = 500
 MILLI: Final[int] = 1000
 PER_YIELD: Final[int] = 1000
 
@@ -54,9 +53,9 @@ class ItemYield:
 
 def by_item(tx: Transaction) -> list[ItemYield]:
     """Every item with a storage charge, the one that earned most first."""
-    skus = {item.id: item.sku for item in items.list_items(tx, limit=MAX_ROWS)}
+    skus = {item.id: item.sku for item in items.list_items(tx)}
     running: dict[str, list[int]] = {}
-    for charge in billing.charges(tx, limit=MAX_ROWS):
+    for charge in billing.charges(tx):
         row = running.setdefault(charge.item_id, [0, 0, 0])
         row[0] += 1
         row[1] += charge.quantity_days_milli

@@ -13,7 +13,7 @@ from baywright.cli.context import AppContext
 from baywright.cli.render import emit_json, emit_line
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
-from baywright.store import items, lots, stock_transfer
+from baywright.store import items, lots, partners, stock_transfer
 
 
 @stock_group.command("move")
@@ -25,10 +25,12 @@ from baywright.store import items, lots, stock_transfer
 @click.option("--to", "target_code", required=True, help="Location the stock arrives in.")
 @click.option("--lot", "lot_code", default=None, help="Lot code, when the stock carries one.")
 @click.option("--note", "note", default=None, help="Why the stock is moving.")
+@click.option("--customer", help="Owner of the stock when several customers share a lot.")
 @click.pass_obj
 def stock_move_command(
     app: AppContext,
     sku: str,
+    customer: str | None,
     quantity_text: str,
     source_code: str,
     target_code: str,
@@ -47,6 +49,7 @@ def stock_move_command(
     moved = app.write(
         stock_transfer.transfer,
         item_id=item_id,
+        owner_id=None if customer is None else app.read(partners.require_by_code, code=customer).id,
         sku=sku,
         quantity=quantity,
         source_code=source_code,

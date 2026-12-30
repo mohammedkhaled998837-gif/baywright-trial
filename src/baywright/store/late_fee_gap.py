@@ -21,7 +21,6 @@ from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import fees, invoicing, late_fees
 
-MAX_ROWS: Final[int] = 500
 LATE_FEE_REASON: Final[str] = "late fee"
 
 
@@ -44,7 +43,7 @@ class LateFeeGap:
 def _charged_by_invoice(tx: Transaction) -> dict[str, int]:
     """What each bill already carries in late fees, by invoice number."""
     found: dict[str, int] = {}
-    for fee in fees.fees(tx, limit=MAX_ROWS):
+    for fee in fees.fees(tx):
         if not fee.reason.strip().lower().startswith(LATE_FEE_REASON):
             continue
         found[fee.invoice_number] = found.get(fee.invoice_number, 0) + fee.amount.cents
@@ -53,11 +52,7 @@ def _charged_by_invoice(tx: Transaction) -> dict[str, int]:
 
 def gaps(tx: Transaction, *, as_of: date) -> list[LateFeeGap]:
     """Every bill with a fee earned and not charged, the largest gap first."""
-    live = {
-        invoice.number
-        for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
-        if invoice.voided_at is None
-    }
+    live = {invoice.number for invoice in invoicing.list_invoices(tx) if invoice.voided_at is None}
     charged = _charged_by_invoice(tx)
     found: list[LateFeeGap] = []
     for quote in late_fees.quote_by_policy(tx, as_of=as_of):

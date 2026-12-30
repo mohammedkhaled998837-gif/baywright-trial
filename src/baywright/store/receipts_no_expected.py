@@ -14,13 +14,10 @@ plans anything.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import ReceiptStatus
-from baywright.store import partners, receiving, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners, receiving
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,15 +31,14 @@ class UndatedReceipt:
 
 def receipts_without_a_date(tx: Transaction) -> list[UndatedReceipt]:
     """Every draft receipt with no expected date, the oldest first."""
-    support.check_page_size(MAX_ROWS)
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     found = [
         UndatedReceipt(
             number=receipt.number,
             supplier=codes.get(receipt.supplier_id, receipt.supplier_id),
             created_at=receipt.created_at.isoformat(),
         )
-        for receipt in receiving.list_receipts(tx, status=ReceiptStatus.DRAFT, limit=MAX_ROWS)
+        for receipt in receiving.list_receipts(tx, status=ReceiptStatus.DRAFT)
         if receipt.expected_at is None
     ]
     return sorted(found, key=lambda row: (row.created_at, row.number))

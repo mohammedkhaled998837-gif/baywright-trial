@@ -18,10 +18,9 @@ HEADERS = ("SUPPLIER", "LOTS", "SHARE")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=supplier_share.MAX_ROWS,
-    show_default=True,
-    help="How many lots and partners to read.",
+    type=click.IntRange(1, 500),
+    default=None,
+    help="How many lots to read.",
 )
 @click.option(
     "--csv",
@@ -30,7 +29,7 @@ HEADERS = ("SUPPLIER", "LOTS", "SHARE")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def supplier_share_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def supplier_share_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """Which suppliers the stock came from, the largest share first."""
     found = app.read(supplier_share.report, limit=limit)
     rows = [[row.supplier, str(row.lots), f"{row.share}%"] for row in found.rows]

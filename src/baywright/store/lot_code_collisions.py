@@ -14,12 +14,9 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import items, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,8 +29,7 @@ class SharedLotCode:
 
 def colliding_codes(tx: Transaction) -> list[SharedLotCode]:
     """Every lot code two or more items answer to, by code."""
-    support.check_page_size(MAX_ROWS)
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     per_code: dict[str, set[str]] = defaultdict(set)
     for row in tx.query_all("SELECT code, item_id FROM lot"):
         per_code[str(row["code"])].add(str(row["item_id"]))

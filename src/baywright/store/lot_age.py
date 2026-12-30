@@ -14,14 +14,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, lots, stock, warehouse
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +54,7 @@ class AgesByLot:
 
 
 def report(
-    tx: Transaction, *, as_of: date, limit: int = MAX_ROWS, sku: str | None = None
+    tx: Transaction, *, as_of: date, limit: int | None = None, sku: str | None = None
 ) -> AgesByLot:
     """Read every lot holding stock and date it.
 
@@ -65,12 +62,10 @@ def report(
     something the shelf already holds in three vintages.
     """
     offset = warehouse.offset_hours(tx)
-    skus = {item.id: item.sku for item in items.list_items(tx, limit=limit)}
+    skus = {item.id: item.sku for item in items.list_items(tx)}
     rows: list[LotAge] = []
     for lot in lots.list_lots(tx, limit=limit):
-        quantity = sum(
-            entry.quantity.milli for entry in stock.on_hand(tx, lot_id=lot.id, limit=limit)
-        )
+        quantity = sum(entry.quantity.milli for entry in stock.on_hand(tx, lot_id=lot.id))
         if quantity <= 0:
             continue
         expires = lot.expires_at

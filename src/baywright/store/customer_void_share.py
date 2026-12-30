@@ -20,7 +20,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import invoicing
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -48,7 +47,7 @@ class CustomerVoids:
 def by_customer(tx: Transaction) -> list[CustomerVoids]:
     """Each customer with a bill, the one whose bills were voided most first."""
     running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         customer = invoice.customer_code or invoice.customer_id or "unknown"
         row = running.setdefault(customer, [0, 0, 0])
         row[0] += 1

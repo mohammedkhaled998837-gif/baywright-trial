@@ -27,6 +27,7 @@ from baywright.db.schema.late_fee_policy import LATE_FEE_POLICY_SCHEMA
 from baywright.db.schema.lot_hold_reason import LOT_HOLD_REASON_SCHEMA
 from baywright.db.schema.master_data import MASTER_DATA_SCHEMA
 from baywright.db.schema.outbound import OUTBOUND_SCHEMA
+from baywright.db.schema.ownership import OWNERSHIP_SCHEMA
 from baywright.db.schema.packing import PACKING_SCHEMA
 from baywright.db.schema.partner_phone import PARTNER_PHONE_SCHEMA
 from baywright.db.schema.payment_terms import PAYMENT_TERMS_SCHEMA
@@ -63,6 +64,7 @@ MIGRATIONS: Final[tuple[Migration, ...]] = (
     LOT_HOLD_REASON_SCHEMA,
     ITEM_REORDER_SCHEMA,
     PARTNER_PHONE_SCHEMA,
+    OWNERSHIP_SCHEMA,
 )
 
 __all__ = ["MIGRATIONS"]

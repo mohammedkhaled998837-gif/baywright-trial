@@ -19,7 +19,6 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, locations, stock
 
-MAX_ROWS: Final[int] = 500
 NOWHERE: Final[str] = "no place recorded"
 
 
@@ -52,9 +51,9 @@ class WaitingByPlace:
         return len(self.places)
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> WaitingByPlace:
+def report(tx: Transaction, *, limit: int | None = None) -> WaitingByPlace:
     """Read the unplaced stock by the place holding it."""
-    codes = {place.id: place.code for place in locations.list_locations(tx, limit=limit)}
+    codes = {place.id: place.code for place in locations.list_locations(tx)}
     items_seen: dict[str, set[str]] = {}
     totals: dict[str, int] = {}
     for entry in stock.on_hand(tx, unplaced_only=True, limit=limit):
@@ -70,4 +69,4 @@ def report(tx: Transaction, *, limit: int = MAX_ROWS) -> WaitingByPlace:
     return WaitingByPlace(places=rows)
 
 
-__all__ = ["MAX_ROWS", "NOWHERE", "PlaceWaiting", "WaitingByPlace", "report", "items"]
+__all__ = ["NOWHERE", "PlaceWaiting", "WaitingByPlace", "report", "items"]

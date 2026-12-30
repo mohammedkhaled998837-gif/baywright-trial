@@ -11,7 +11,7 @@ from baywright.store.billing import StorageCharge, StorageRate
 from baywright.store.tiers import RateTier
 
 RATE_HEADERS = ("KIND", "PER UNIT/DAY", "CURRENCY", "FROM", "STATUS")
-CHARGE_HEADERS = ("PERIOD", "LOCATION", "ITEM", "LOT", "QTY-DAYS", "RATE", "AMOUNT")
+CHARGE_HEADERS = ("PERIOD", "LOCATION", "ITEM", "LOT", "QTY-DAYS", "RATE", "AMOUNT", "OWNER")
 
 
 def rate_dict(rate: StorageRate) -> dict[str, object]:
@@ -57,6 +57,8 @@ def charge_dict(charge: StorageCharge) -> dict[str, object]:
         "location_id": charge.location_id,
         "item_id": charge.item_id,
         "lot_id": charge.lot_id,
+        "owner_id": charge.owner_id,
+        "owner": charge.owner or "unassigned",
         "quantity_days": Quantity(charge.quantity_days_milli).format(),
         "cents_per_unit_day": charge.cents_per_unit_day,
         "currency": charge.currency,
@@ -80,4 +82,5 @@ def charge_row(
         Quantity(charge.quantity_days_milli).format(),
         f"{charge.cents_per_unit_day / 100:.2f}",
         charge.amount.format(),
+        charge.owner or "unassigned",
     ]

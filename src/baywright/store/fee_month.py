@@ -21,7 +21,6 @@ from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
 from baywright.store import fees, invoicing
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -51,7 +50,7 @@ class FeeMonth:
 def _billed_by_month(tx: Transaction) -> dict[str, int]:
     """What the live bills of each month charged, by the month the period ended in."""
     found: dict[str, int] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
@@ -63,7 +62,7 @@ def by_month(tx: Transaction) -> list[FeeMonth]:
     """Every month with a fee added in it, oldest month first."""
     billed = _billed_by_month(tx)
     running: dict[str, list[int]] = {}
-    for fee in fees.fees(tx, limit=MAX_ROWS):
+    for fee in fees.fees(tx):
         month = f"{fee.charged_on.year:04d}-{fee.charged_on.month:02d}"
         row = running.setdefault(month, [0, 0])
         row[0] += 1

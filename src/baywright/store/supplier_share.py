@@ -12,12 +12,9 @@ huge pallet a month does not read the same as one sending a pallet a week.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.store import lots, partners
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,9 +43,9 @@ class SupplierMix:
         return 0 if not self.rows else self.rows[0].share
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> SupplierMix:
+def report(tx: Transaction, *, limit: int | None = None) -> SupplierMix:
     """Add the lots up by the supplier that sent them."""
-    codes = {partner.id: partner.code for partner in partners.list_partners(tx, limit=limit)}
+    codes = {partner.id: partner.code for partner in partners.list_partners(tx)}
     counted: dict[str, int] = {}
     for lot in lots.list_lots(tx, limit=limit):
         if lot.supplier_id is None:

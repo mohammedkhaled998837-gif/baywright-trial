@@ -147,15 +147,16 @@ def require_by_number(tx: Transaction, number: str) -> Invoice:
     return found
 
 
-def list_invoices(tx: Transaction, *, limit: int = 100) -> list[Invoice]:
+def list_invoices(tx: Transaction, *, limit: int | None = None) -> list[Invoice]:
     """Invoices newest first."""
     support.check_page_size(limit)
-    rows = tx.query_all(
+    rows = tx.query_page(
         "SELECT i.*, (SELECT COUNT(*) FROM invoice_line line WHERE line.invoice_id = i.id) "
         "AS line_count, partner.code AS customer_code FROM invoice i "
         "LEFT JOIN partner ON partner.id = i.customer_id "
         "ORDER BY i.period_start DESC, i.number LIMIT ?",
-        (limit,),
+        (),
+        limit=limit,
     )
     return [_to_invoice(row) for row in rows]
 

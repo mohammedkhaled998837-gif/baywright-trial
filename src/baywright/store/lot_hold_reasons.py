@@ -20,7 +20,6 @@ from baywright.quantity import Quantity
 from baywright.spec.enums import LotStatus
 from baywright.store import lots, stock
 
-MAX_ROWS: Final[int] = 500
 NO_REASON: Final[str] = "no reason recorded"
 
 
@@ -53,15 +52,13 @@ class HoldReasonReport:
         return total
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> HoldReasonReport:
+def report(tx: Transaction, *, limit: int | None = None) -> HoldReasonReport:
     """Add the held lots up by the reason written on them."""
     counted: dict[str, tuple[str, int, int]] = {}
     for lot in lots.list_lots(tx, limit=limit):
         if lot.status is not LotStatus.HOLD:
             continue
-        quantity = sum(
-            entry.quantity.milli for entry in stock.on_hand(tx, lot_id=lot.id, limit=limit)
-        )
+        quantity = sum(entry.quantity.milli for entry in stock.on_hand(tx, lot_id=lot.id))
         if quantity <= 0:
             continue
         written = (lot.hold_reason or "").strip()

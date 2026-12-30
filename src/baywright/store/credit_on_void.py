@@ -12,13 +12,10 @@ live bill is a correction and belongs on the credit pages.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import credit_notes, invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,7 +31,7 @@ def credits_on_void(tx: Transaction) -> list[VoidedCredit]:
     """Every credit against a voided bill, the largest first."""
     voided = {
         invoice.id: invoice.number
-        for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
+        for invoice in invoicing.list_invoices(tx)
         if invoice.voided_at is not None
     }
     found = [
@@ -43,7 +40,7 @@ def credits_on_void(tx: Transaction) -> list[VoidedCredit]:
             reason=credit.reason.strip() or "no reason given",
             amount=credit.amount,
         )
-        for credit in credit_notes.credit_notes(tx, limit=MAX_ROWS)
+        for credit in credit_notes.credit_notes(tx)
         if credit.invoice_id in voided
     ]
     return sorted(found, key=lambda row: (-row.amount.cents, row.bill))

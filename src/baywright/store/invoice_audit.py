@@ -15,12 +15,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.store import invoicing
-
-MAX_INVOICES: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,7 +46,7 @@ def _split(number: str) -> tuple[str, int] | None:
 
 def runs(tx: Transaction) -> list[NumberRun]:
     """Every numbering run on the books, the ones with holes first."""
-    return runs_from(invoice.number for invoice in invoicing.list_invoices(tx, limit=MAX_INVOICES))
+    return runs_from(invoice.number for invoice in invoicing.list_invoices(tx))
 
 
 def runs_from(numbers: Iterable[str]) -> list[NumberRun]:

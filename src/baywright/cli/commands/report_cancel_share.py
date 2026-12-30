@@ -18,10 +18,9 @@ HEADERS = ("CUSTOMER", "ORDERS", "CANCELLED", "SHARE")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=cancel_share.MAX_ROWS,
-    show_default=True,
-    help="How many orders and partners to read.",
+    type=click.IntRange(1, 500),
+    default=None,
+    help="How many orders to read.",
 )
 @click.option(
     "--csv",
@@ -30,7 +29,7 @@ HEADERS = ("CUSTOMER", "ORDERS", "CANCELLED", "SHARE")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def cancel_share_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def cancel_share_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """Which customers cancelled orders, the worst share first."""
     found = app.read(cancel_share.report, limit=limit)
     rows = [

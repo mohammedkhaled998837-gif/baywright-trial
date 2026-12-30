@@ -22,10 +22,6 @@ from baywright.money import Money
 from baywright.spec.enums import PartnerRole
 from baywright.store import ar, invoicing, orders, partners, payments
 
-MAX_PARTNERS: Final[int] = 500
-MAX_ORDERS: Final[int] = 500
-MAX_INVOICES: Final[int] = 500
-
 DEFAULT_QUIET_DAYS: Final[int] = 90
 
 
@@ -44,9 +40,9 @@ class DormantCustomer:
 
 def _order_dates(tx: Transaction) -> dict[str, date]:
     """The day of the newest order per customer code."""
-    codes = partners.codes_by_id(tx, limit=MAX_PARTNERS)
+    codes = partners.codes_by_id(tx)
     dates: dict[str, date] = {}
-    for order in orders.list_orders(tx, limit=MAX_ORDERS):
+    for order in orders.list_orders(tx):
         code = codes.get(order.customer_id)
         if code is None:
             continue
@@ -61,7 +57,7 @@ def _billed_since(tx: Transaction, *, as_of: date, days: int = 365) -> dict[str,
     """What each customer was billed inside the window, to size the call."""
     since = as_of.toordinal() - days
     totals: dict[str, int] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_INVOICES):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         if invoice.period_start.toordinal() < since:
@@ -84,7 +80,7 @@ def report(
     billed = _billed_since(tx, as_of=as_of)
     owed = _open_money(tx, as_of=as_of)
     found: list[DormantCustomer] = []
-    for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER, limit=MAX_PARTNERS):
+    for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER):
         last_order = order_dates.get(partner.code)
         last_payment = payments.last_for_customer(tx, customer=partner.code)
         newest = max(

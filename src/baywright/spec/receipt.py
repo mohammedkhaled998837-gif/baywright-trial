@@ -29,6 +29,7 @@ class ReceiptSpec(SpecModel):
 
     number: Code16
     supplier_id: str = Field(min_length=1, max_length=40)
+    customer_id: str | None = Field(default=None, min_length=1, max_length=40)
     expected_at: datetime | None = None
     note: str | None = Field(default=None, max_length=MAX_NOTE)
 

@@ -14,12 +14,9 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,10 +34,9 @@ def _fold(name: str) -> str:
 
 def names(tx: Transaction) -> list[SharedPartnerName]:
     """Every name shared by two or more live partners, by name."""
-    support.check_page_size(MAX_ROWS)
     grouped: dict[str, list[str]] = defaultdict(list)
     labels: dict[str, str] = {}
-    for partner in partners.list_partners(tx, limit=MAX_ROWS):
+    for partner in partners.list_partners(tx):
         key = _fold(partner.name)
         grouped[key].append(partner.code)
         labels.setdefault(key, " ".join(partner.name.split()))

@@ -33,6 +33,7 @@ class Migration:
     version: int
     name: str
     statements: tuple[str, ...]
+    rebuilds_parent: bool = False
 
     def __post_init__(self) -> None:
         if self.version < 1:
@@ -82,12 +83,25 @@ def apply_migrations(
     for migration in migrations:
         if migration.version in seen:
             continue
+        _apply_one(db, clock, migration)
+        applied.append(migration.version)
+    return applied
+
+
+def _apply_one(db: Database, clock: Clock, migration: Migration) -> None:
+    """Rebuilding an SQLite parent table requires disabling checks outside BEGIN."""
+    if migration.rebuilds_parent:
+        db.connection.execute("PRAGMA foreign_keys = OFF")
+    try:
         with db.transaction() as tx:
             for statement in migration.statements:
                 tx.execute(statement)
+            if migration.rebuilds_parent and tx.query_one("PRAGMA foreign_key_check") is not None:
+                raise StorageError("migration left a broken foreign key", version=migration.version)
             tx.execute(
                 "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
                 (migration.version, migration.name, to_text(clock.now())),
             )
-        applied.append(migration.version)
-    return applied
+    finally:
+        if migration.rebuilds_parent:
+            db.connection.execute("PRAGMA foreign_keys = ON")

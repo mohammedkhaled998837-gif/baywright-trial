@@ -24,8 +24,6 @@ from baywright.spec.enums import MoveKind, RecordStatus
 from baywright.store import items as item_store
 from baywright.store import stock
 
-MAX_ITEMS: Final[int] = 500
-
 DEFAULT_WINDOW_DAYS: Final[int] = 28
 
 
@@ -70,10 +68,10 @@ def report(
     since = as_of - timedelta(days=window_days)
     shipped = _shipped(tx, since=since, until=as_of + timedelta(days=1))
     on_hand: dict[str, int] = {}
-    for entry in stock.on_hand(tx, limit=MAX_ITEMS):
+    for entry in stock.on_hand(tx):
         on_hand[entry.item_id] = on_hand.get(entry.item_id, 0) + entry.quantity.milli
     rows: list[CoverRow] = []
-    for item in item_store.list_items(tx, limit=MAX_ITEMS):
+    for item in item_store.list_items(tx):
         if item.status is not RecordStatus.ACTIVE:
             continue
         held = on_hand.get(item.id, 0)

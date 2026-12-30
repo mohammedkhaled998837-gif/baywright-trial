@@ -55,8 +55,8 @@ def test_posted_stock_shows_as_not_placed(invoke: Invoke) -> None:
     result = invoke("stock", "on-hand")
     assert result.exit_code == 0
     lines = [line for line in result.stdout.splitlines() if not line.startswith("-")]
-    assert lines[0].split() == ["ITEM", "LOT", "LOCATION", "QUANTITY"]
-    assert lines[1].split() == ["BOLT-M8", "not", "placed", "20"]
+    assert lines[0].split() == ["ITEM", "LOT", "LOCATION", "QUANTITY", "OWNER"]
+    assert lines[1].split() == ["BOLT-M8", "not", "placed", "20", "unassigned"]
 
 
 def test_the_unplaced_filter_hides_placed_stock(invoke: Invoke) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import stat
 from pathlib import Path
@@ -23,7 +24,8 @@ def test_creating_a_database_sets_owner_only_permissions(tmp_path: Path) -> None
     path = tmp_path / "fresh.sqlite3"
     with Database.open(path, create=True):
         pass
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    if os.name != "nt":  # Windows has no owner-only mode bits
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
 def test_foreign_keys_are_enforced(database: Database) -> None:

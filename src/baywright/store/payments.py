@@ -122,14 +122,20 @@ def pay(
     return _to_payment(row)
 
 
-def payments(tx: Transaction, *, number: str | None = None, limit: int = 100) -> list[Payment]:
+def payments(
+    tx: Transaction, *, number: str | None = None, limit: int | None = None
+) -> list[Payment]:
     """Payments newest first, optionally for one invoice."""
     support.check_page_size(limit)
-    rows = tx.query_all(
+    rows = tx.query_page(
         "SELECT payment.*, invoice.number AS number FROM invoice_payment payment "
         "JOIN invoice ON invoice.id = payment.invoice_id "
         "WHERE (? IS NULL OR invoice.number = ?) ORDER BY payment.paid_at DESC, payment.id LIMIT ?",
-        (number, number, limit),
+        (
+            number,
+            number,
+        ),
+        limit=limit,
     )
     return [_to_payment(row) for row in rows]
 
@@ -147,7 +153,9 @@ def last_for_customer(tx: Transaction, *, customer: str) -> date | None:
     return from_text(str(row["last_paid"])).date()
 
 
-def disputed_of(tx: Transaction, *, customer: str, limit: int = 100) -> list[invoicing.Invoice]:
+def disputed_of(
+    tx: Transaction, *, customer: str, limit: int | None = None
+) -> list[invoicing.Invoice]:
     """The customer's open bills left out of a settlement because they are disputed.
 
     Naming them is the point: a transfer that silently skips a bill looks like a bug to the
@@ -164,7 +172,7 @@ def disputed_of(tx: Transaction, *, customer: str, limit: int = 100) -> list[inv
 
 
 def open_invoices_of(
-    tx: Transaction, *, customer: str, limit: int = 100
+    tx: Transaction, *, customer: str, limit: int | None = None
 ) -> list[invoicing.Invoice]:
     """The customer's invoices that still owe money, oldest first.
 

@@ -13,12 +13,9 @@ is taken over the receipts that arrived, not over the lines that happened to be 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,8 +37,7 @@ class SupplierLines:
 
 def by_supplier(tx: Transaction) -> list[SupplierLines]:
     """Each supplier with a receipt, the one whose arrivals carry most lines first."""
-    support.check_page_size(MAX_ROWS)
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     rows = tx.query_all(
         "SELECT r.supplier_id AS supplier_id, COUNT(DISTINCT r.id) AS receipts, "
         "COUNT(line.id) AS lines FROM receipt r "

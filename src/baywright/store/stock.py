@@ -42,6 +42,7 @@ class StockMove:
     reference_type: str
     reference_id: str
     note: str | None
+    owner_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +62,7 @@ class MoveRequest:
     lot_id: str | None = None
     location_id: str | None = None
     note: str | None = None
+    owner_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +81,8 @@ class OnHand:
     expires_at: datetime | None = None
     received_at: datetime | None = None
     lot_status: LotStatus | None = None
+    owner: str | None = None
+    owner_id: str | None = None
 
     @property
     def is_placed(self) -> bool:
@@ -93,9 +97,11 @@ def _to_on_hand(row: sqlite3.Row) -> OnHand:
     status = row["lot_status"]
     return OnHand(
         item_id=str(row["item_id"]),
+        owner_id=support.text_or_none(row["owner_id"]),
         lot_id=support.text_or_none(row["lot_id"]),
         location_id=support.text_or_none(row["location_id"]),
         quantity=Quantity(int(row["quantity_milli"])),
+        owner=support.text_or_none(row["owner"]),
         expires_at=None if expires_at is None else from_text(str(expires_at)),
         received_at=None if received_at is None else from_text(str(received_at)),
         lot_status=None if status is None else LotStatus(str(status)),
@@ -108,6 +114,7 @@ def _to_move(row: sqlite3.Row) -> StockMove:
         occurred_at=from_text(str(row["occurred_at"])),
         kind=MoveKind(str(row["kind"])),
         item_id=str(row["item_id"]),
+        owner_id=support.text_or_none(row["owner_id"]),
         lot_id=support.text_or_none(row["lot_id"]),
         location_id=support.text_or_none(row["location_id"]),
         quantity=Quantity(int(row["quantity_milli"])),
@@ -115,6 +122,27 @@ def _to_move(row: sqlite3.Row) -> StockMove:
         reference_id=str(row["reference_id"]),
         note=support.text_or_none(row["note"]),
     )
+
+
+def source_owner(
+    tx: Transaction,
+    *,
+    item_id: str,
+    lot_id: str | None,
+    location_id: str | None,
+    owner_id: str | None = None,
+) -> str | None:
+    """An omitted owner is safe only when there is a single source balance."""
+    if owner_id is not None:
+        return owner_id
+    rows = tx.query_all(
+        "SELECT owner_id FROM stock_on_hand WHERE item_id = ? AND lot_id IS ? "
+        "AND location_id IS ? AND quantity_milli > 0",
+        (item_id, lot_id, location_id),
+    )
+    if len(rows) > 1:
+        raise ConflictError("this stock has more than one owner", hint="specify --customer")
+    return support.text_or_none(rows[0]["owner_id"]) if rows else None
 
 
 def record(
@@ -130,7 +158,15 @@ def record(
     """
     if request.quantity.is_zero():
         raise ConflictError("a move must change the quantity", item_id=request.item_id)
+    owner_id = request.owner_id
     if request.quantity.milli < 0 and request.location_id is not None:
+        owner_id = source_owner(
+            tx,
+            item_id=request.item_id,
+            lot_id=request.lot_id,
+            location_id=request.location_id,
+            owner_id=owner_id,
+        )
         require_held(
             tx,
             item_id=request.item_id,
@@ -138,6 +174,7 @@ def record(
             code=request.note or request.reference_type or request.location_id,
             location_id=request.location_id,
             lot_id=request.lot_id,
+            owner_id=owner_id,
         )
     move_id = support.audited_insert(
         tx,
@@ -150,6 +187,7 @@ def record(
             "occurred_at": to_text(clock.now()),
             "kind": request.kind.value,
             "item_id": request.item_id,
+            "owner_id": owner_id,
             "lot_id": request.lot_id,
             "location_id": request.location_id,
             "quantity_milli": request.quantity.milli,
@@ -160,6 +198,7 @@ def record(
         detail={
             "kind": request.kind.value,
             "item_id": request.item_id,
+            "owner_id": owner_id,
             "quantity": request.quantity.format(),
             "location_id": request.location_id,
         },
@@ -180,14 +219,18 @@ def require(tx: Transaction, move_id: str) -> StockMove:
 
 
 def moves_for(
-    tx: Transaction, *, reference_type: str, reference_id: str, limit: int = 500
+    tx: Transaction, *, reference_type: str, reference_id: str, limit: int | None = None
 ) -> list[StockMove]:
     """Every move one document wrote, in the order it wrote them."""
     support.check_page_size(limit)
-    rows = tx.query_all(
+    rows = tx.query_page(
         "SELECT * FROM stock_move WHERE reference_type = ? AND reference_id = ? "
         "ORDER BY occurred_at, id LIMIT ?",
-        (reference_type, reference_id, limit),
+        (
+            reference_type,
+            reference_id,
+        ),
+        limit=limit,
     )
     return [_to_move(row) for row in rows]
 
@@ -199,18 +242,22 @@ def on_hand(
     lot_id: str | None = None,
     location_id: str | None = None,
     unplaced_only: bool = False,
-    limit: int = 500,
+    owner_id: str | None = None,
+    limit: int | None = None,
 ) -> list[OnHand]:
     """The summed stock, optionally narrowed to one item, lot or location."""
     support.check_page_size(limit)
     statement = (
-        "SELECT item_id, lot_id, location_id, quantity_milli, expires_at, received_at, lot_status "
+        "SELECT item_id, lot_id, location_id, owner_id, quantity_milli, "
+        "expires_at, received_at, lot_status, "
+        "(SELECT code FROM partner WHERE id = owner_id) AS owner "
         "FROM stock_on_hand "
         "WHERE (? IS NULL OR item_id = ?) "
         "AND (? IS NULL OR lot_id = ?) "
         "AND (? IS NULL OR location_id = ?) "
+        "AND (? IS NULL OR owner_id = ?) "
         "AND (? = 0 OR location_id IS NULL) "
-        "ORDER BY item_id, location_id IS NOT NULL, location_id, lot_id LIMIT ?"
+        "ORDER BY item_id, location_id IS NOT NULL, location_id, lot_id, owner_id LIMIT ?"
     )
     parameters = (
         item_id,
@@ -219,25 +266,28 @@ def on_hand(
         lot_id,
         location_id,
         location_id,
+        owner_id,
+        owner_id,
         1 if unplaced_only else 0,
-        limit,
     )
-    return [_to_on_hand(row) for row in tx.query_all(statement, parameters)]
+    return [_to_on_hand(row) for row in tx.query_page(statement, parameters, limit=limit)]
 
 
-def by_location(tx: Transaction, *, limit: int = 5000) -> dict[str, list[OnHand]]:
+def by_location(tx: Transaction, *, limit: int | None = None) -> dict[str, list[OnHand]]:
     """Every placed on-hand row, grouped by location, in one query.
 
     Putaway ranks every location in the warehouse, so it needs the whole picture
     rather than one query per location: a warehouse with a thousand locations
-    would otherwise cost a thousand round trips to answer one question. This is
-    the one read that is not a page, so it carries its own bound.
+    would otherwise cost a thousand round trips to answer one question.
     """
-    rows = tx.query_all(
-        "SELECT item_id, lot_id, location_id, quantity_milli, expires_at, received_at, lot_status "
+    rows = tx.query_page(
+        "SELECT item_id, lot_id, location_id, owner_id, quantity_milli, "
+        "expires_at, received_at, lot_status, "
+        "(SELECT code FROM partner WHERE id = owner_id) AS owner "
         "FROM stock_on_hand "
-        "WHERE location_id IS NOT NULL ORDER BY location_id, item_id, lot_id LIMIT ?",
-        (limit,),
+        "WHERE location_id IS NOT NULL ORDER BY location_id, item_id, lot_id, owner_id LIMIT ?",
+        (),
+        limit=limit,
     )
     grouped: dict[str, list[OnHand]] = {}
     for row in rows:
@@ -254,6 +304,7 @@ def require_held(
     code: str,
     location_id: str,
     lot_id: str | None = None,
+    owner_id: str | None = None,
 ) -> Quantity:
     """The quantity held at one place, refusing to take more than is there.
 
@@ -261,7 +312,22 @@ def require_held(
     quantity themselves. The comparison lives here, beside the ledger it reads, so a third path that
     takes stock out inherits the refusal instead of copying it.
     """
-    held = quantity_of(tx, item_id=item_id, lot_id=lot_id, location_id=location_id)
+    held = Quantity(
+        tx.count(
+            "SELECT COALESCE(SUM(quantity_milli), 0) FROM stock_on_hand "
+            "WHERE item_id = ? AND lot_id IS ? AND location_id = ? AND owner_id IS ?",
+            (item_id, lot_id, location_id, owner_id),
+        )
+    )
+    reserved = tx.count(
+        "SELECT COALESCE(SUM(r.quantity_milli), 0) FROM reservation r "
+        "JOIN outbound_order o ON o.id = r.order_id WHERE r.item_id = ? AND r.lot_id IS ? "
+        "AND r.location_id = ? AND o.customer_id IS ?",
+        (item_id, lot_id, location_id, owner_id),
+    )
+    if reserved and quantity.milli > held.milli - reserved:
+        free = Quantity(held.milli - reserved).format()
+        raise ConflictError(f"stock reserved for open orders; {free} free", free=free)
     if held.milli < quantity.milli:
         raise ConflictError(
             "that location does not hold this much",

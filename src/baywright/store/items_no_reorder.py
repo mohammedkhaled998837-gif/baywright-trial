@@ -13,12 +13,9 @@ nothing on hand and no point is an item nobody stocks, which is a decision and n
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import items, stock, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items, stock
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,9 +28,8 @@ class NoReorderPoint:
 
 def stocked_items(tx: Transaction) -> list[NoReorderPoint]:
     """Every stocked item with no reorder point, the one holding most units first."""
-    support.check_page_size(MAX_ROWS)
     stocked: dict[str, int] = {}
-    for on_hand in stock.by_location(tx, limit=MAX_ROWS).values():
+    for on_hand in stock.by_location(tx).values():
         for entry in on_hand:
             held = entry.quantity.milli // 1000
             if held <= 0:
@@ -43,7 +39,7 @@ def stocked_items(tx: Transaction) -> list[NoReorderPoint]:
         return []
     found = [
         NoReorderPoint(sku=item.sku, units=stocked[item.id])
-        for item in items.list_items(tx, limit=MAX_ROWS)
+        for item in items.list_items(tx)
         if item.id in stocked and item.reorder_point is None
     ]
     return sorted(found, key=lambda row: (-row.units, row.sku))

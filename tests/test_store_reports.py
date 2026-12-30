@@ -49,7 +49,7 @@ def seed_and_ship(invoke: Invoke) -> None:
         "--kind",
         "staging",
     )
-    invoke("receipt", "add", "--number", "DN-1", "--supplier", "SUP-1")
+    invoke("receipt", "add", "--number", "DN-1", "--supplier", "SUP-1", "--customer", "CUS-1")
     invoke("receipt", "add-line", "DN-1", "--item", "MILK-1", "--quantity", "10")
     invoke("receipt", "post", "DN-1")
     invoke("putaway", "place", "--item", "MILK-1", "--quantity", "10")

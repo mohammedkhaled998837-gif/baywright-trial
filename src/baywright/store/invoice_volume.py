@@ -13,14 +13,11 @@ as a fall in the average rather than as a quiet month.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,7 +41,7 @@ class BillMonth:
 def by_month(tx: Transaction) -> list[BillMonth]:
     """Every month with a live bill in it, oldest month first."""
     running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"

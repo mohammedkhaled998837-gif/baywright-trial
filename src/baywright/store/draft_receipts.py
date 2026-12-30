@@ -14,14 +14,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.spec.enums import ReceiptStatus
 from baywright.store import partners, receiving, warehouse
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,9 +35,9 @@ class DraftReceipt:
 def report(tx: Transaction, *, as_of: date) -> list[DraftReceipt]:
     """Every receipt still in draft, the oldest first."""
     offset = warehouse.offset_hours(tx)
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     found: list[DraftReceipt] = []
-    for receipt in receiving.list_receipts(tx, status=ReceiptStatus.DRAFT, limit=MAX_ROWS):
+    for receipt in receiving.list_receipts(tx, status=ReceiptStatus.DRAFT):
         opened = day_of(receipt.created_at, offset_hours=offset)
         found.append(
             DraftReceipt(

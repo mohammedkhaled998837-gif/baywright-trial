@@ -21,9 +21,7 @@ from typing import Final
 from baywright.clock import day_of, from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import support, warehouse
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import warehouse
 
 PAID: Final[str] = (
     "SELECT bill.number AS number, COALESCE(partner.code, '') AS customer, "
@@ -31,7 +29,7 @@ PAID: Final[str] = (
     "FROM invoice_payment payment "
     "JOIN invoice bill ON bill.id = payment.invoice_id "
     "LEFT JOIN partner ON partner.id = bill.customer_id "
-    "ORDER BY payment.paid_at DESC, bill.number LIMIT ?"
+    "ORDER BY payment.paid_at DESC, bill.number"
 )
 
 
@@ -64,9 +62,8 @@ class CustomerPace:
 
 def payments(tx: Transaction) -> list[PaymentPace]:
     """Every payment received, the slowest first."""
-    support.check_page_size(MAX_ROWS)
     offset = warehouse.offset_hours(tx)
-    rows = tx.query_all(PAID, (MAX_ROWS,))
+    rows = tx.query_all(PAID)
     found = [
         PaymentPace(
             invoice=str(row["number"]),

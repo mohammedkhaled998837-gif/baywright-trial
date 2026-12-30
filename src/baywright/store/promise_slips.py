@@ -14,13 +14,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import promises
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,7 +34,7 @@ class SlippedPromise:
 def report(tx: Transaction, *, as_of: date) -> list[SlippedPromise]:
     """Every bill promised more than once, the most moved first."""
     grouped: dict[str, list[promises.PromiseStatus]] = {}
-    for status in promises.promises(tx, as_of=as_of, limit=MAX_ROWS):
+    for status in promises.promises(tx, as_of=as_of):
         grouped.setdefault(status.promise.invoice_number, []).append(status)
     found: list[SlippedPromise] = []
     for number, judged in grouped.items():

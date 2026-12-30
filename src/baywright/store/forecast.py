@@ -21,7 +21,6 @@ from baywright.errors import ConflictError
 from baywright.money import Money
 from baywright.store import balance, invoicing
 
-MAX_INVOICES: int = 500
 PAST_DUE: str = "past due"
 
 
@@ -65,7 +64,7 @@ def by_customer(tx: Transaction, *, as_of: date, weeks: int = 4) -> list[Custome
         raise ConflictError("a forecast covers at least one week", weeks=weeks)
     end = as_of + timedelta(days=weeks * 7)
     totals: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_INVOICES):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None or invoice.disputed_at is not None:
             continue
         if invoice.due_on is None:
@@ -98,7 +97,7 @@ def by_week(tx: Transaction, *, as_of: date, weeks: int = 4) -> Forecast:
         buckets[index] = [0, 0]
     disputed = 0
     undated = 0
-    for invoice in invoicing.list_invoices(tx, limit=MAX_INVOICES):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         owed = balance.outstanding_of(tx, invoice.id)

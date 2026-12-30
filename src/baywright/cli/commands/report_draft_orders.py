@@ -22,9 +22,8 @@ HEADERS = ("ORDER", "CUSTOMER", "OPENED", "DAYS", "LINES")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=draft_orders.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many orders to read.",
 )
 @click.option(
@@ -35,7 +34,7 @@ HEADERS = ("ORDER", "CUSTOMER", "OPENED", "DAYS", "LINES")
 )
 @click.pass_obj
 def draft_orders_command(
-    app: AppContext, as_of: str | None, limit: int, csv_target: str | None
+    app: AppContext, as_of: str | None, limit: int | None, csv_target: str | None
 ) -> int:
     """Which orders are still drafts, the oldest first."""
     day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")

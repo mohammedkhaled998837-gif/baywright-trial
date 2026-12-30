@@ -21,7 +21,6 @@ from baywright.quantity import Quantity
 from baywright.store import expiry_soon, partners
 from baywright.store import lots as lot_store
 
-MAX_ROWS: Final[int] = 500
 UNKNOWN: Final[str] = "no supplier"
 
 
@@ -57,14 +56,14 @@ def report(
     *,
     as_of: date,
     within_days: int = expiry_soon.DEFAULT_DAYS,
-    limit: int = MAX_ROWS,
+    limit: int | None = None,
 ) -> ExpiryBySupplier:
     """Read the expiring stock and add it up per supplier."""
     found = expiry_soon.report(tx, as_of=as_of, within_days=within_days, limit=limit)
     owner: dict[str, str] = {}
-    for lot in lot_store.list_lots(tx, limit=limit):
+    for lot in lot_store.list_lots(tx):
         owner[lot.code] = lot.supplier_id or ""
-    codes = {partner.id: partner.code for partner in partners.list_partners(tx, limit=limit)}
+    codes = {partner.id: partner.code for partner in partners.list_partners(tx)}
     counted: dict[str, tuple[int, int, date]] = {}
     for row in found.rows:
         supplier_id = owner.get(row.lot_code, "")

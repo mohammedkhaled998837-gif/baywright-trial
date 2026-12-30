@@ -14,13 +14,10 @@ anybody.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import PartnerRole, RecordStatus
-from baywright.store import partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,9 +58,8 @@ class CoverageReport:
 
 def report(tx: Transaction) -> CoverageReport:
     """Count the live partners on each side and how many carry a number."""
-    support.check_page_size(MAX_ROWS)
     counted = {"supplier": [0, 0], "customer": [0, 0]}
-    for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE, limit=MAX_ROWS):
+    for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE):
         for role, side in ((PartnerRole.SUPPLIER, "supplier"), (PartnerRole.CUSTOMER, "customer")):
             if not partner.has_role(role):
                 continue

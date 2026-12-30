@@ -23,9 +23,8 @@ ACTOR_HEADERS = ("ACTOR", "CHANGES", "ACTIONS")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=audit_summary.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many audit rows to read back.",
 )
 @click.option(
@@ -36,7 +35,7 @@ ACTOR_HEADERS = ("ACTOR", "CHANGES", "ACTIONS")
 )
 @click.pass_obj
 def audit_summary_command(
-    app: AppContext, actor: str | None, limit: int, csv_target: str | None
+    app: AppContext, actor: str | None, limit: int | None, csv_target: str | None
 ) -> int:
     """What changed lately, added up by action and by actor."""
     found = app.read(audit_summary.report, actor=actor, limit=limit)

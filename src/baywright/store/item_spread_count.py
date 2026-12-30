@@ -11,12 +11,9 @@ in them, because a place an item used to be in is not a place it is in.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.store import items, stock
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,10 +27,10 @@ class ItemPlaces:
 
 def by_item(tx: Transaction) -> list[ItemPlaces]:
     """Each item with stock, the one spread over most places first."""
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     places: dict[str, set[str]] = {}
     units: dict[str, int] = {}
-    for on_hand in stock.by_location(tx, limit=MAX_ROWS).values():
+    for on_hand in stock.by_location(tx).values():
         for entry in on_hand:
             held = entry.quantity.milli // 1000
             if held <= 0:

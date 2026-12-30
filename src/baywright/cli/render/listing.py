@@ -52,6 +52,8 @@ def emit_records(
         emit_json({key: [as_dict(record) for record in records], "count": len(records)})
     elif records:
         emit_line(render_table(list(headers), [row(record) for record in records]))
+        if app.take_truncation():
+            emit_line("results truncated at the requested page size")
     else:
         emit_line(empty)
 

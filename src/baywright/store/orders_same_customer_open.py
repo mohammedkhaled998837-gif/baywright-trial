@@ -17,9 +17,7 @@ from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import OrderStatus
-from baywright.store import partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners
 
 LIVE_STATES: Final[tuple[OrderStatus, ...]] = (
     OrderStatus.DRAFT,
@@ -39,7 +37,6 @@ class CustomerWithOrders:
 
 def customers_with_several_orders(tx: Transaction) -> list[CustomerWithOrders]:
     """Every customer with two or more unshipped orders, the most orders first."""
-    support.check_page_size(MAX_ROWS)
     statement = (
         "SELECT customer_id, COUNT(*) AS orders, GROUP_CONCAT(number) AS numbers "
         "FROM outbound_order "
@@ -48,7 +45,7 @@ def customers_with_several_orders(tx: Transaction) -> list[CustomerWithOrders]:
         "HAVING COUNT(*) > 1"
     )
     rows = tx.query_all(statement, tuple(state.value for state in LIVE_STATES))
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     found = [
         CustomerWithOrders(
             code=codes.get(str(row["customer_id"]), str(row["customer_id"])),

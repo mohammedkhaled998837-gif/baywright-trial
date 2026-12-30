@@ -19,7 +19,6 @@ from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.scaled import Rounding
 
-MAX_LINES: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 BIGGEST: Final[str] = (
@@ -57,9 +56,9 @@ class BigLine:
         )
 
 
-def largest(tx: Transaction, *, limit: int = 10) -> list[BigLine]:
+def largest(tx: Transaction, *, limit: int | None = 10) -> list[BigLine]:
     """The largest single lines across the live bills, the biggest first."""
-    rows = tx.query_all(BIGGEST, (max(1, min(limit, MAX_LINES)),))
+    rows = tx.query_page(BIGGEST, limit=limit)
     return [
         BigLine(
             invoice=str(row["number"]),
@@ -72,6 +71,6 @@ def largest(tx: Transaction, *, limit: int = 10) -> list[BigLine]:
     ]
 
 
-def dominated(tx: Transaction, *, share: int = 5_000, limit: int = MAX_LINES) -> list[BigLine]:
+def dominated(tx: Transaction, *, share: int = 5_000, limit: int | None = None) -> list[BigLine]:
     """The lines that are most of their bill, by the share they carry."""
     return [line for line in largest(tx, limit=limit) if line.share >= share]

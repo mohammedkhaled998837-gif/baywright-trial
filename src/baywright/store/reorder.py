@@ -10,15 +10,12 @@ that is a different problem from a shelf that is nearly empty.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import RecordStatus
 from baywright.store import items as item_store
 from baywright.store import stock
-
-MAX_ITEMS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +36,7 @@ class ReorderRow:
 def _on_hand(tx: Transaction) -> dict[str, int]:
     """The stock per item, wherever it sits."""
     totals: dict[str, int] = {}
-    for entry in stock.on_hand(tx, limit=MAX_ITEMS):
+    for entry in stock.on_hand(tx):
         totals[entry.item_id] = totals.get(entry.item_id, 0) + entry.quantity.milli
     return totals
 
@@ -49,7 +46,7 @@ def report(tx: Transaction) -> tuple[list[ReorderRow], list[str]]:
     held = _on_hand(tx)
     due: list[ReorderRow] = []
     undecided: list[str] = []
-    for item in item_store.list_items(tx, limit=MAX_ITEMS):
+    for item in item_store.list_items(tx):
         if item.status is not RecordStatus.ACTIVE:
             continue
         if item.reorder_point is None:

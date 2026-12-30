@@ -14,13 +14,10 @@ who knows the code.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import PartnerRole, RecordStatus
-from baywright.store import partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,10 +31,9 @@ class GateRow:
 
 def gate_list(tx: Transaction) -> list[GateRow]:
     """Every live supplier that carries a number, by name."""
-    support.check_page_size(MAX_ROWS)
     rows = [
         GateRow(code=partner.code, name=partner.name, phone=partner.phone)
-        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE, limit=MAX_ROWS)
+        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE)
         if partner.has_role(PartnerRole.SUPPLIER) and partner.phone
     ]
     return sorted(rows, key=lambda row: (row.name.lower(), row.code))

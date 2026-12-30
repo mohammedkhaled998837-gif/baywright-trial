@@ -75,8 +75,20 @@ def stock_at(
     lot_id: str | None,
     location_id: str | None,
     quantity: str,
+    customer_code: str = "CUS-1",
 ) -> None:
     with database.transaction() as tx:
+        customer = partner_store.find_by_code(tx, customer_code)
+        if customer is None:
+            customer = partner_store.create(
+                tx,
+                ids=ids,
+                clock=clock,
+                actor="tester",
+                spec=validate_spec(
+                    PartnerSpec, code=customer_code, name="Cafe", roles=(PartnerRole.CUSTOMER,)
+                ),
+            )
         stock.record(
             tx,
             ids=ids,
@@ -84,6 +96,7 @@ def stock_at(
             actor="tester",
             request=stock.MoveRequest(
                 kind=MoveKind.RECEIPT,
+                owner_id=customer.id,
                 item_id=item_id,
                 quantity=Quantity.parse(quantity),
                 reference_type="receipt",
@@ -120,11 +133,8 @@ def stock_lots(
 def make_order(
     database: Database, clock: FixedClock, ids: CounterIdFactory, item_id: str, quantity: str
 ) -> orders.Order:
-    partner_spec = validate_spec(
-        PartnerSpec, code="CUS-1", name="Cafe", roles=(PartnerRole.CUSTOMER,)
-    )
     with database.transaction() as tx:
-        customer = partner_store.create(tx, ids=ids, clock=clock, actor="tester", spec=partner_spec)
+        customer = partner_store.require_by_code(tx, "CUS-1")
         order = orders.create(
             tx,
             ids=ids,
@@ -278,12 +288,18 @@ def test_two_lines_of_one_item_cannot_claim_the_same_stock(
     item = make_item(database, clock, ids)
     place = make_location(database, clock, ids, code="A-01-01")
     lot = make_lot(database, clock, ids, item, code="L-1", received_days_ago=1, expires_in_days=60)
-    stock_at(database, clock, ids, item_id=item, lot_id=lot, location_id=place, quantity="5")
-    partner_spec = validate_spec(
-        PartnerSpec, code="CUS-2", name="Cafe", roles=(PartnerRole.CUSTOMER,)
+    stock_at(
+        database,
+        clock,
+        ids,
+        item_id=item,
+        lot_id=lot,
+        location_id=place,
+        quantity="5",
+        customer_code="CUS-2",
     )
     with database.transaction() as tx:
-        customer = partner_store.create(tx, ids=ids, clock=clock, actor="tester", spec=partner_spec)
+        customer = partner_store.require_by_code(tx, "CUS-2")
         order = orders.create(
             tx,
             ids=ids,

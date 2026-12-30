@@ -15,12 +15,9 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,9 +30,8 @@ class SharedAddress:
 
 def shared_addresses(tx: Transaction) -> list[SharedAddress]:
     """Every address two or more live partners answer at, by address."""
-    support.check_page_size(MAX_ROWS)
     grouped: dict[str, list[str]] = defaultdict(list)
-    for partner in partners.list_partners(tx, limit=MAX_ROWS):
+    for partner in partners.list_partners(tx):
         address = (partner.email or "").strip().casefold()
         if address:
             grouped[address].append(partner.code)

@@ -15,12 +15,9 @@ the day the warehouse started paying for the space.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import items, stock, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items, stock
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,11 +31,10 @@ class StillItem:
 
 def never_moved(tx: Transaction) -> list[StillItem]:
     """Every item holding stock with no movement against it, the most units first."""
-    support.check_page_size(MAX_ROWS)
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     moved = {str(row["item_id"]) for row in tx.query_all("SELECT DISTINCT item_id FROM stock_move")}
     running: dict[str, list[int]] = {}
-    for on_hand in stock.by_location(tx, limit=MAX_ROWS).values():
+    for on_hand in stock.by_location(tx).values():
         for entry in on_hand:
             units = entry.quantity.milli // 1000
             if units <= 0:

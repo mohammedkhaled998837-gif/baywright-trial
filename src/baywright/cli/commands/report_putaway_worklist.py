@@ -19,9 +19,8 @@ HEADERS = ("NUMBER", "POSTED", "AGE", "SKU", "LOT", "CLAIMED", "PLACED", "LEFT")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=putaway_worklist.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many receipts to look through.",
 )
 @click.option(
@@ -44,7 +43,7 @@ HEADERS = ("NUMBER", "POSTED", "AGE", "SKU", "LOT", "CLAIMED", "PLACED", "LEFT")
 )
 @click.pass_obj
 def putaway_worklist_command(
-    app: AppContext, limit: int, as_of: str | None, sku: str | None, csv_target: str | None
+    app: AppContext, limit: int | None, as_of: str | None, sku: str | None, csv_target: str | None
 ) -> int:
     """Every posted receipt line still waiting to reach a shelf, oldest first."""
     day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")

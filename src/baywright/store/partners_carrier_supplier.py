@@ -12,13 +12,10 @@ Every live partner with both the carrier and the supplier role is listed.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import PartnerRole, RecordStatus
-from baywright.store import partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,10 +28,9 @@ class CarrierSupplier:
 
 def carrier_suppliers(tx: Transaction) -> list[CarrierSupplier]:
     """Every live partner that is both a carrier and a supplier, by code."""
-    support.check_page_size(MAX_ROWS)
     found = [
         CarrierSupplier(code=partner.code, name=partner.name)
-        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE, limit=MAX_ROWS)
+        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE)
         if partner.has_role(PartnerRole.CARRIER) and partner.has_role(PartnerRole.SUPPLIER)
     ]
     return sorted(found, key=lambda row: row.code)

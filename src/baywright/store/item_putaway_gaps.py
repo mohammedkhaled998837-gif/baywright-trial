@@ -19,8 +19,6 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, receiving
 
-MAX_ROWS: Final[int] = 500
-
 RECEIVED: Final[str] = (
     "SELECT m.item_id AS item_id, SUM(m.quantity_milli) AS total FROM stock_move m "
     "WHERE m.reference_type = 'receipt' GROUP BY m.item_id"
@@ -65,12 +63,12 @@ class ItemGapReport:
         return total
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> ItemGapReport:
+def report(tx: Transaction, *, limit: int | None = None) -> ItemGapReport:
     """Read the received and placed quantities per item."""
     checked = sum(1 for receipt in receiving.list_receipts(tx, limit=limit) if receipt.posted_at)
     received = {str(row["item_id"]): int(row["total"]) for row in tx.query_all(RECEIVED, ())}
     placed = {str(row["item_id"]): int(row["total"]) for row in tx.query_all(PLACED, ())}
-    skus = items.skus_by_id(tx, limit=limit)
+    skus = items.skus_by_id(tx)
     found: list[ItemGap] = []
     for item_id, arrived in received.items():
         gap = ItemGap(

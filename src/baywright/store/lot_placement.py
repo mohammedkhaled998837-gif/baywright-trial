@@ -20,8 +20,6 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, lots
 
-MAX_ROWS: Final[int] = 500
-
 HELD: Final[str] = (
     "SELECT loc.code AS code, SUM(m.quantity_milli) AS total "
     "FROM stock_move m JOIN location loc ON loc.id = m.location_id "
@@ -79,7 +77,7 @@ class Placement:
 def placement(tx: Transaction, *, code: str) -> Placement:
     """Read where one lot's stock sits and how much of it was never placed."""
     found = lots.resolve(tx, code)
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     rows = tx.query_all(HELD, (found.id,))
     placed = sum(
         int(row["total"])

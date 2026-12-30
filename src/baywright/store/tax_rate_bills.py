@@ -14,13 +14,10 @@ return.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,7 +41,7 @@ def at_rate(tx: Transaction, *, basis_points: int) -> list[RatedBill]:
             subtotal=invoice.subtotal,
             tax=invoice.tax,
         )
-        for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
+        for invoice in invoicing.list_invoices(tx)
         if invoice.voided_at is None and invoice.tax_basis_points == basis_points
     ]
     return sorted(found, key=lambda bill: (-bill.subtotal.cents, bill.number))

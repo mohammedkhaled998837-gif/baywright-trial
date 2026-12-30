@@ -15,15 +15,12 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import LotStatus
-from baywright.store import items, lots, stock, support, warehouse
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items, lots, stock, warehouse
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,19 +39,18 @@ def expired_available(
     now: datetime | None = None,
 ) -> list[ExpiredLot]:
     """Every available lot already past its date, the oldest first."""
-    support.check_page_size(MAX_ROWS)
     offset = warehouse.offset_hours(tx)
     today = day_of(now or datetime.now(tz=timezone.utc), offset_hours=offset)
     available = {
         lot.id: lot
-        for lot in lots.list_lots(tx, status=LotStatus.AVAILABLE, limit=MAX_ROWS)
+        for lot in lots.list_lots(tx, status=LotStatus.AVAILABLE)
         if lot.expires_at is not None and day_of(lot.expires_at, offset_hours=offset) < today
     }
     if not available:
         return []
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     units: dict[str, int] = defaultdict(int)
-    for row in stock.on_hand(tx, limit=MAX_ROWS):
+    for row in stock.on_hand(tx):
         if row.lot_id is not None and row.lot_id in available:
             units[row.lot_id] += row.quantity.milli
     found = [

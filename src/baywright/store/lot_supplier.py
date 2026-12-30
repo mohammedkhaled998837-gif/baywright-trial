@@ -14,15 +14,12 @@ it, which puts the lot back on the list of lots a recall cannot trace.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.clock import Clock, to_text
 from baywright.db.connection import Transaction
 from baywright.ids import IdFactory
 from baywright.spec.enums import PartnerRole
 from baywright.store import audit, lots, partners, support
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,7 +51,7 @@ def set_supplier(
             purpose="a lot",
         )
         supplier_id = supplier.id
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     support.set_column(
         tx,
         table="lot",

@@ -58,6 +58,7 @@ def _open_receipt(
     actor: str,
     number: str,
     supplier_code: str,
+    customer: str | None,
     expected_at: datetime | None,
     note: str | None,
 ) -> tuple[receiving.Receipt, str]:
@@ -67,6 +68,7 @@ def _open_receipt(
         ReceiptSpec,
         number=number,
         supplier_id=supplier.id,
+        customer_id=None if customer is None else partner_store.require_by_code(tx, customer).id,
         expected_at=expected_at,
         note=note,
     )
@@ -116,16 +118,23 @@ def _post_receipt(
 @click.option("--number", required=True, help="The supplier's delivery number, unique.")
 @click.option("--supplier", "supplier_code", required=True, help="Supplier code.")
 @click.option("--expected", default=None, help="Expected delivery date as YYYY-MM-DD.")
+@click.option("--customer", help="Customer who owns the stock. Omit for unassigned stock.")
 @click.option("--note", default=None, help="Free text kept with the receipt.")
 @click.pass_obj
 def receipt_add(
-    app: AppContext, number: str, supplier_code: str, expected: str | None, note: str | None
+    app: AppContext,
+    number: str,
+    supplier_code: str,
+    customer: str | None,
+    expected: str | None,
+    note: str | None,
 ) -> int:
     """Open a draft receipt."""
     receipt, code = app.write(
         _open_receipt,
         number=number,
         supplier_code=supplier_code,
+        customer=customer,
         expected_at=None if expected is None else expiry_from_date(expected, field="expected"),
         note=note,
     )

@@ -16,14 +16,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Final
 
 from baywright.clock import day_of, from_text
 from baywright.db.connection import Transaction
 from baywright.store import warehouse
 from baywright.store.corrected_drafts import CORRECTIONS
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +60,7 @@ class ChurnReport:
         return max(late, key=lambda row: row.late_share).kind
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> ChurnReport:
+def report(tx: Transaction, *, limit: int | None = None) -> ChurnReport:
     """Read how long after writing the corrections on each document kind arrived."""
     placeholders = ", ".join("?" for _ in CORRECTIONS)
     statement = f"""
@@ -79,7 +76,7 @@ def report(tx: Transaction, *, limit: int = MAX_ROWS) -> ChurnReport:
         LIMIT ?
     """  # noqa: S608 - the placeholders are generated, the values are bound
     offset = warehouse.offset_hours(tx)
-    rows = tx.query_all(statement, (*CORRECTIONS, limit))
+    rows = tx.query_page(statement, (*CORRECTIONS,), limit=limit)
 
     documents: dict[str, set[str]] = {}
     corrections: dict[str, int] = {}

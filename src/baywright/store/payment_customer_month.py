@@ -13,14 +13,11 @@ old bill is money this month, and that is the number a cash conversation is abou
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import invoicing, payments
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,10 +43,10 @@ def by_customer(tx: Transaction) -> list[CustomerMonth]:
     """Each customer's months with a payment in them, the biggest month first."""
     owners = {
         invoice.id: invoice.customer_code or invoice.customer_id or "unknown"
-        for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
+        for invoice in invoicing.list_invoices(tx)
     }
     running: dict[tuple[str, str], list[int]] = {}
-    for payment in payments.payments(tx, limit=MAX_ROWS):
+    for payment in payments.payments(tx):
         customer = owners.get(payment.invoice_id, "unknown")
         month = f"{payment.paid_at.year:04d}-{payment.paid_at.month:02d}"
         row = running.setdefault((customer, month), [0, 0])

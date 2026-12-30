@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import balance, invoicing, support
+from baywright.store import balance, invoicing
 
 
 # One page of invoices is what a summary reads; the store refuses a larger page, and a
@@ -39,7 +39,7 @@ def by_customer(tx: Transaction) -> list[CustomerBalance]:
     """Every customer with an invoice, the ones who owe the most first."""
     running: dict[str, list[int]] = {}
     currency = ""
-    for invoice in invoicing.list_invoices(tx, limit=support.MAX_PAGE):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         code = invoice.customer_code or ""

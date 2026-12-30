@@ -14,14 +14,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of, from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import invoicing, warehouse, writeoff
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,7 +56,7 @@ def _bills(tx: Transaction) -> dict[str, tuple[str, date]]:
             invoice.customer_code or "",
             day_of(from_text(invoice.issued_at), offset_hours=offset),
         )
-        for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
+        for invoice in invoicing.list_invoices(tx)
         if invoice.voided_at is None
     }
 
@@ -69,7 +66,7 @@ def write_offs(tx: Transaction) -> list[WriteOffLag]:
     offset = warehouse.offset_hours(tx)
     bills = _bills(tx)
     found: list[WriteOffLag] = []
-    for given_up in writeoff.writeoffs(tx, limit=MAX_ROWS):
+    for given_up in writeoff.writeoffs(tx):
         known = bills.get(given_up.invoice_number)
         if known is None:
             continue

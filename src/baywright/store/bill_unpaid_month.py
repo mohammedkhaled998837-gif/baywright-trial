@@ -21,7 +21,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import invoicing, payments
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -56,14 +55,14 @@ def by_month(tx: Transaction) -> list[UnpaidMonth]:
     """Every month with a live bill in it, oldest month first."""
     billed: dict[str, int] = {}
     month_of: dict[str, str] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
         month_of[invoice.id] = month
         billed[month] = billed.get(month, 0) + invoice.total.cents
     paid: dict[str, int] = {}
-    for payment in payments.payments(tx, limit=MAX_ROWS):
+    for payment in payments.payments(tx):
         if payment.invoice_id not in month_of:
             continue
         month = month_of[payment.invoice_id]

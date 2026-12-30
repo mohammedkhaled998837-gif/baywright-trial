@@ -21,7 +21,6 @@ from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import billing
 
-MAX_ROWS: Final[int] = 500
 MILLI: Final[int] = 1000
 
 
@@ -58,7 +57,7 @@ class StorageHold:
 def months(tx: Transaction) -> list[StorageHold]:
     """Every month with a storage charge in it, oldest month first."""
     running: dict[str, list[int]] = {}
-    for charge in billing.charges(tx, limit=MAX_ROWS):
+    for charge in billing.charges(tx):
         month = f"{charge.period_start.year:04d}-{charge.period_start.month:02d}"
         row = running.setdefault(month, [0, 0, 0, 0])
         row[0] += 1

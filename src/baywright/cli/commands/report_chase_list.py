@@ -25,9 +25,8 @@ HEADERS = ("RECEIPT", "SUPPLIER", "NUMBER", "AGE", "OUTSTANDING")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=chase_list.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many receipts to look through.",
 )
 @click.option(
@@ -38,7 +37,7 @@ HEADERS = ("RECEIPT", "SUPPLIER", "NUMBER", "AGE", "OUTSTANDING")
 )
 @click.pass_obj
 def chase_list_command(
-    app: AppContext, as_of: str | None, limit: int, csv_target: str | None
+    app: AppContext, as_of: str | None, limit: int | None, csv_target: str | None
 ) -> int:
     """The receipts with stock waiting, and the supplier to ring about each."""
     day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")

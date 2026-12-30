@@ -21,7 +21,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import partners, receiving, warehouse
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -55,7 +54,7 @@ def by_month(tx: Transaction, *, supplier: str | None = None) -> list[LateMonth]
     offset = warehouse.offset_hours(tx)
     supplier_id = None if supplier is None else partners.require_by_code(tx, supplier).id
     running: dict[str, list[int]] = {}
-    for receipt in receiving.list_receipts(tx, supplier_id=supplier_id, limit=MAX_ROWS):
+    for receipt in receiving.list_receipts(tx, supplier_id=supplier_id):
         if receipt.expected_at is None or receipt.posted_at is None:
             continue
         posted_on = day_of(receipt.posted_at, offset_hours=offset)

@@ -20,7 +20,6 @@ from baywright.quantity import Quantity
 from baywright.spec.enums import LotStatus
 from baywright.store import locations, lots, stock
 
-MAX_ROWS: Final[int] = 500
 NOWHERE: Final[str] = "no place recorded"
 
 
@@ -53,14 +52,14 @@ class HoldByPlace:
         return total
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> HoldByPlace:
+def report(tx: Transaction, *, limit: int | None = None) -> HoldByPlace:
     """Add the held stock up by the place it stands in."""
-    codes = {place.id: place.code for place in locations.list_locations(tx, limit=limit)}
+    codes = {place.id: place.code for place in locations.list_locations(tx)}
     counted: dict[str, tuple[int, int]] = {}
     for lot in lots.list_lots(tx, limit=limit):
         if lot.status is not LotStatus.HOLD:
             continue
-        for entry in stock.on_hand(tx, lot_id=lot.id, limit=limit):
+        for entry in stock.on_hand(tx, lot_id=lot.id):
             place = codes.get(entry.location_id or "", NOWHERE)
             held, total = counted.get(place, (0, 0))
             counted[place] = (held + 1, total + entry.quantity.milli)

@@ -13,13 +13,10 @@ nothing.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import RecordStatus
-from baywright.store import items, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,10 +29,9 @@ class NoCaseSize:
 
 def items_without_case_size(tx: Transaction) -> list[NoCaseSize]:
     """Every active item with no units per case, by SKU."""
-    support.check_page_size(MAX_ROWS)
     found = [
         NoCaseSize(sku=item.sku, name=item.name)
-        for item in items.list_items(tx, status=RecordStatus.ACTIVE, limit=MAX_ROWS)
+        for item in items.list_items(tx, status=RecordStatus.ACTIVE)
         if item.units_per_case is None
     ]
     return sorted(found, key=lambda row: row.sku)

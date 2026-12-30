@@ -15,13 +15,10 @@ is how long the money took to arrive once it started.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import invoicing, payments
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,13 +35,13 @@ class SplitBill:
 def bills(tx: Transaction) -> list[SplitBill]:
     """Every live bill paid in more than one payment, the one that took longest first."""
     owners: dict[str, tuple[str, str]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         customer = invoice.customer_code or invoice.customer_id or "unknown"
         owners[invoice.id] = (customer, invoice.number)
     running: dict[str, list[int]] = {}
-    for payment in payments.payments(tx, limit=MAX_ROWS):
+    for payment in payments.payments(tx):
         if payment.invoice_id not in owners:
             continue
         row = running.setdefault(payment.invoice_id, [0, 0, 0])

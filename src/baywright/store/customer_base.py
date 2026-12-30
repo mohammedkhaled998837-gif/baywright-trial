@@ -15,15 +15,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.spec.enums import PartnerRole
 from baywright.store import orders, partners, warehouse
-
-MAX_PARTNERS: Final[int] = 500
-MAX_ORDERS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,9 +45,9 @@ class BaseMonth:
 def _history(tx: Transaction) -> dict[str, list[date]]:
     """Every customer's order days, oldest first."""
     offset = warehouse.offset_hours(tx)
-    codes = partners.codes_by_id(tx, limit=MAX_PARTNERS)
+    codes = partners.codes_by_id(tx)
     found: dict[str, list[date]] = {}
-    for order in orders.list_orders(tx, limit=MAX_ORDERS):
+    for order in orders.list_orders(tx):
         code = codes.get(order.customer_id)
         if code is None:
             continue
@@ -63,7 +59,7 @@ def ages(tx: Transaction) -> list[CustomerAge]:
     """Every customer who has ever ordered, the newest relationship first."""
     history = _history(tx)
     rows: list[CustomerAge] = []
-    for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER, limit=MAX_PARTNERS):
+    for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER):
         days = history.get(partner.code)
         rows.append(
             CustomerAge(

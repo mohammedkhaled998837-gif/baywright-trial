@@ -161,8 +161,10 @@ def audited_insert(
 MAX_PAGE: Final[int] = 500
 
 
-def check_page_size(limit: int) -> int:
+def check_page_size(limit: int | None) -> int:
     """Refuse a page size outside the range every listing command supports."""
+    if limit is None:
+        return -1
     if not 1 <= limit <= MAX_PAGE:
         raise ConflictError("page size is out of range", field="limit", value=limit)
     return limit

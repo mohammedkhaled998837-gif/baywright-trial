@@ -14,13 +14,10 @@ first.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import ReceiptStatus
 from baywright.store import partners, receiving
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,9 +51,9 @@ class ReceiptCancelShare:
         return sum(row.cancelled for row in self.rows)
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> ReceiptCancelShare:
+def report(tx: Transaction, *, limit: int | None = None) -> ReceiptCancelShare:
     """Add the cancelled receipts up by the supplier that sent them."""
-    codes = {partner.id: partner.code for partner in partners.list_partners(tx, limit=limit)}
+    codes = {partner.id: partner.code for partner in partners.list_partners(tx)}
     counted: dict[str, list[int]] = {}
     for receipt in receiving.list_receipts(tx, limit=limit):
         supplier = codes.get(receipt.supplier_id, receipt.supplier_id)

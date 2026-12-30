@@ -67,6 +67,7 @@ TABLE_COLUMNS: Final[dict[str, frozenset[str]]] = {
     ),
     "receipt": frozenset(
         {
+            "customer_id",
             "id",
             "number",
             "supplier_id",
@@ -298,6 +299,7 @@ TABLE_COLUMNS: Final[dict[str, frozenset[str]]] = {
     ),
     "storage_charge": frozenset(
         {
+            "owner_id",
             "id",
             "period_start",
             "period_end",
@@ -315,6 +317,7 @@ TABLE_COLUMNS: Final[dict[str, frozenset[str]]] = {
     ),
     "stock_move": frozenset(
         {
+            "owner_id",
             "id",
             "occurred_at",
             "kind",

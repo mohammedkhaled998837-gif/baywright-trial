@@ -15,14 +15,11 @@ left out, for the same reason its money is.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import credit_notes, invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +44,7 @@ def _live(tx: Transaction) -> dict[str, str]:
     """Each live bill's number against its customer."""
     return {
         invoice.number: invoice.customer_code or ""
-        for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
+        for invoice in invoicing.list_invoices(tx)
         if invoice.voided_at is None
     }
 
@@ -56,7 +53,7 @@ def by_customer(tx: Transaction) -> list[CreditSize]:
     """Every customer with a credit note on a live bill, the largest average first."""
     live = _live(tx)
     running: dict[str, list[int]] = {}
-    for credit in credit_notes.credit_notes(tx, limit=MAX_ROWS):
+    for credit in credit_notes.credit_notes(tx):
         customer = live.get(credit.invoice_number)
         if customer is None:
             continue

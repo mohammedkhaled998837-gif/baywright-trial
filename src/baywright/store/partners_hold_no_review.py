@@ -12,12 +12,9 @@ Every customer on hold with no review date is listed, the longest held first.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,7 +29,6 @@ class HoldWithoutReview:
 
 def holds_without_review(tx: Transaction) -> list[HoldWithoutReview]:
     """Every customer on hold with no review date, the longest held first."""
-    support.check_page_size(MAX_ROWS)
     found = [
         HoldWithoutReview(
             code=partner.code,
@@ -40,7 +36,7 @@ def holds_without_review(tx: Transaction) -> list[HoldWithoutReview]:
             reason=partner.credit_hold_reason or "",
             held_at=partner.credit_hold_at.isoformat() if partner.credit_hold_at else "",
         )
-        for partner in partners.list_partners(tx, limit=MAX_ROWS)
+        for partner in partners.list_partners(tx)
         if partner.credit_hold_at is not None and partner.credit_hold_review_on is None
     ]
     return sorted(found, key=lambda row: (row.held_at, row.code))

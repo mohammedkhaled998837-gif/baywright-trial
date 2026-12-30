@@ -13,12 +13,9 @@ being written, and it is not a problem until somebody closes it.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import partners, receiving, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners, receiving
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,7 +29,6 @@ class EmptyReceipt:
 
 def receipts(tx: Transaction) -> list[EmptyReceipt]:
     """Every posted receipt with no lines, the newest first."""
-    support.check_page_size(MAX_ROWS)
     empty = {
         str(row["receipt_id"])
         for row in tx.query_all(
@@ -43,14 +39,14 @@ def receipts(tx: Transaction) -> list[EmptyReceipt]:
     }
     if not empty:
         return []
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     found = [
         EmptyReceipt(
             number=receipt.number,
             supplier=codes.get(receipt.supplier_id, receipt.supplier_id),
             posted_at=receipt.posted_at.isoformat() if receipt.posted_at else "",
         )
-        for receipt in receiving.list_receipts(tx, limit=MAX_ROWS)
+        for receipt in receiving.list_receipts(tx)
         if receipt.id in empty and receipt.posted_at is not None
     ]
     return sorted(found, key=lambda row: (row.posted_at, row.number), reverse=True)

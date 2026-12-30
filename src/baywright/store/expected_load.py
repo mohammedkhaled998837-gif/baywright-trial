@@ -18,9 +18,8 @@ from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import ReceiptStatus
-from baywright.store import partners, receiving, support
+from baywright.store import partners, receiving
 
-MAX_ROWS: Final[int] = 500
 BUSY_AT: Final[int] = 3
 
 
@@ -35,10 +34,9 @@ class LoadedDay:
 
 def busy_days(tx: Transaction) -> list[LoadedDay]:
     """Every day with three or more deliveries expected, the busiest first."""
-    support.check_page_size(MAX_ROWS)
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     per_day: dict[str, list[str]] = defaultdict(list)
-    for receipt in receiving.list_receipts(tx, status=ReceiptStatus.DRAFT, limit=MAX_ROWS):
+    for receipt in receiving.list_receipts(tx, status=ReceiptStatus.DRAFT):
         if receipt.expected_at is None:
             continue
         per_day[receipt.expected_at.date().isoformat()].append(

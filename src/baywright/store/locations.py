@@ -22,8 +22,6 @@ from baywright.spec.enums import LocationKind, RecordStatus, StorageRequirement
 from baywright.spec.location import LocationSpec
 from baywright.store import audit, records, stock, support
 
-MAX_HOLDINGS: Final[int] = 500
-
 LOCATION_PREFIX: Final[str] = "loc"
 
 
@@ -137,7 +135,7 @@ def list_locations(
     *,
     kind: LocationKind | None = None,
     status: RecordStatus | None = None,
-    limit: int = 200,
+    limit: int | None = None,
 ) -> list[Location]:
     """Locations in pick order: aisle, then bay, then level."""
     return _RECORDS.page(
@@ -172,9 +170,7 @@ def resize(
     if not capacity.is_positive():
         raise ConflictError("capacity must be greater than zero", location_id=location_id)
     held = sum(
-        entry.quantity.milli
-        for entry in stock.on_hand(tx, limit=MAX_HOLDINGS)
-        if entry.location_id == location_id
+        entry.quantity.milli for entry in stock.on_hand(tx) if entry.location_id == location_id
     )
     if held > capacity.milli:
         raise ConflictError(

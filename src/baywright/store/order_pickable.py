@@ -19,12 +19,13 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, orders
 
-MAX_ROWS: Final[int] = 500
-
 PICKABLE: Final[str] = (
-    "SELECT COALESCE(SUM(m.quantity_milli), 0) AS total "
-    "FROM stock_move m JOIN location loc ON loc.id = m.location_id "
-    "WHERE m.item_id = ? AND loc.kind = 'pick'"
+    "SELECT COALESCE(SUM(m.quantity_milli), 0) - "
+    "(SELECT COALESCE(SUM(r.quantity_milli), 0) FROM reservation r "
+    " JOIN outbound_order o ON r.order_id = o.id JOIN location l ON l.id = r.location_id "
+    " WHERE r.item_id = ? AND o.customer_id = ? AND r.order_id != ? AND l.kind = 'pick') "
+    "AS total FROM stock_move m JOIN location loc ON loc.id = m.location_id "
+    "WHERE m.item_id = ? AND m.owner_id = ? AND loc.kind = 'pick'"
 )
 
 
@@ -72,10 +73,16 @@ class PickableOrder:
 def check(tx: Transaction, *, number: str) -> PickableOrder:
     """Check one order's lines against the stock on pick faces."""
     found = orders.require_by_number(tx, number)
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     lines: list[PickCheck] = []
+    claimed: dict[str, int] = {}
     for line in orders.lines_of(tx, found.id):
-        pickable = sum(int(row["total"]) for row in tx.query_all(PICKABLE, (line.item_id,)))
+        total = tx.count(
+            PICKABLE, (line.item_id, found.customer_id, found.id, line.item_id, found.customer_id)
+        )
+        used = claimed.get(line.item_id, 0)
+        pickable = max(0, total - used)
+        claimed[line.item_id] = used + min(pickable, line.quantity.milli)
         lines.append(
             PickCheck(
                 line_no=line.line_no,

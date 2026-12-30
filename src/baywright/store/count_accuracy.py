@@ -14,14 +14,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timezone
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import CountStatus
 from baywright.store import counting, locations
-
-MAX_COUNTS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +52,7 @@ def report(tx: Transaction, *, period_start: date, period_end: date) -> list[Loc
     """Every location counted in the window, the least accurate first."""
     start, end = _window(period_start, period_end)
     found: dict[str, dict[str, int]] = {}
-    for count in counting.list_counts(tx, status=CountStatus.POSTED, limit=MAX_COUNTS):
+    for count in counting.list_counts(tx, status=CountStatus.POSTED):
         if count.posted_at is None:
             continue
         if not (start <= count.posted_at < end):

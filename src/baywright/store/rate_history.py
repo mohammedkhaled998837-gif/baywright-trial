@@ -16,13 +16,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import billing, handling, tariff
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +40,7 @@ class RateRow:
 
 def _storage_rates(tx: Transaction) -> list[tuple[str, int, date]]:
     """Every storage rate, as (kind of location, cents per unit-day, from when)."""
-    rows = tariff.rates(tx, tariff=billing.TARIFF, kind=None, limit=MAX_ROWS)
+    rows = tariff.rates(tx, tariff=billing.TARIFF, kind=None)
     return [
         (
             str(row["location_kind"]),
@@ -56,7 +53,7 @@ def _storage_rates(tx: Transaction) -> list[tuple[str, int, date]]:
 
 def _handling_rates(tx: Transaction) -> list[tuple[str, int, date]]:
     """Every handling rate, as (kind of document, cents per unit, from when)."""
-    rows = tariff.rates(tx, tariff=handling.TARIFF, kind=None, limit=MAX_ROWS)
+    rows = tariff.rates(tx, tariff=handling.TARIFF, kind=None)
     return [
         (
             str(row["document_kind"]),
@@ -70,10 +67,10 @@ def _handling_rates(tx: Transaction) -> list[tuple[str, int, date]]:
 def rates(tx: Transaction) -> list[RateRow]:
     """Every rate set, the newest first, with the charges priced at its value."""
     storage_used: dict[int, int] = {}
-    for charge in billing.charges(tx, limit=MAX_ROWS):
+    for charge in billing.charges(tx):
         storage_used[charge.cents_per_unit_day] = storage_used.get(charge.cents_per_unit_day, 0) + 1
     handling_used: dict[int, int] = {}
-    for handled in handling.charges(tx, limit=MAX_ROWS):
+    for handled in handling.charges(tx):
         handling_used[handled.cents_per_unit] = handling_used.get(handled.cents_per_unit, 0) + 1
     found: list[RateRow] = []
     for kind, cents, start in _storage_rates(tx):
@@ -109,10 +106,10 @@ def unused(tx: Transaction) -> list[RateRow]:
 def charged(tx: Transaction, *, cents: int) -> Money:
     """What the charges priced at one rate came to, which says what the rate earned."""
     total = 0
-    for charge in billing.charges(tx, limit=MAX_ROWS):
+    for charge in billing.charges(tx):
         if charge.cents_per_unit_day == cents:
             total += charge.amount.cents
-    for handled in handling.charges(tx, limit=MAX_ROWS):
+    for handled in handling.charges(tx):
         if handled.cents_per_unit == cents:
             total += handled.amount.cents
     return Money(total)

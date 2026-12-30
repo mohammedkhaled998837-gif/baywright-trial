@@ -12,13 +12,10 @@ difference.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import receipt_gaps
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +48,7 @@ class ItemGapReport:
         return total
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> ItemGapReport:
+def report(tx: Transaction, *, limit: int | None = None) -> ItemGapReport:
     """Add the receipt gaps up per item."""
     found = receipt_gaps.report(tx, limit=limit)
     counted: dict[str, tuple[int, int]] = {}

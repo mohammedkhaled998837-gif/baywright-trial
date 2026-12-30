@@ -17,9 +17,7 @@ from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import OrderStatus, RecordStatus
-from baywright.store import items, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items
 
 LIVE_STATES: Final[tuple[OrderStatus, ...]] = (
     OrderStatus.DRAFT,
@@ -39,10 +37,7 @@ class OrderedBlocked:
 
 def blocked_on_orders(tx: Transaction) -> list[OrderedBlocked]:
     """Every blocked item that a live order names, the most orders first."""
-    support.check_page_size(MAX_ROWS)
-    blocked = {
-        item.id: item for item in items.list_items(tx, status=RecordStatus.BLOCKED, limit=MAX_ROWS)
-    }
+    blocked = {item.id: item for item in items.list_items(tx, status=RecordStatus.BLOCKED)}
     if not blocked:
         return []
     statement = (

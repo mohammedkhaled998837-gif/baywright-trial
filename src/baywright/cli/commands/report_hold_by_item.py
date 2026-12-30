@@ -18,10 +18,9 @@ HEADERS = ("SKU", "LOTS", "QUANTITY")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=hold_by_item.MAX_ROWS,
-    show_default=True,
-    help="How many lots and stock rows to read.",
+    type=click.IntRange(1, 500),
+    default=None,
+    help="How many lots to read.",
 )
 @click.option(
     "--csv",
@@ -30,7 +29,7 @@ HEADERS = ("SKU", "LOTS", "QUANTITY")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def hold_by_item_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def hold_by_item_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """Which items have stock under a hold, the most stock first."""
     found = app.read(hold_by_item.report, limit=limit)
     rows = [[item.sku, str(item.lots), item.quantity.format()] for item in found.items]

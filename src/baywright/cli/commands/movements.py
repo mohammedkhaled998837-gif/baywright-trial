@@ -35,7 +35,7 @@ from baywright.clock import Clock
 from baywright.db.connection import Transaction
 from baywright.ids import IdFactory
 from baywright.quantity import Quantity
-from baywright.store import item_ledger, putaway, stock
+from baywright.store import item_ledger, partners, putaway, stock
 from baywright.store import items as item_store
 from baywright.store import locations as location_store
 from baywright.store import lots as lot_store
@@ -209,6 +209,7 @@ def _place(
     quantity_milli: int,
     lot_code: str | None,
     location_code: str | None,
+    customer: str | None,
 ) -> tuple[stock.StockMove, str, str]:
     """Move unplaced stock into a location and name where it went."""
     item = item_store.require_by_sku(tx, item_sku)
@@ -225,6 +226,7 @@ def _place(
         quantity=Quantity(quantity_milli),
         lot_id=lot_id,
         location_id=target_id,
+        owner_id=None if customer is None else partners.require_by_code(tx, customer).id,
     )
     placed_at = location_store.require(tx, str(move.location_id))
     return move, item.sku, placed_at.code
@@ -237,6 +239,7 @@ def _place(
 @click.option(
     "--location", "location_code", default=None, help="Place here instead of the best fit."
 )
+@click.option("--customer", help="Owner when multiple customers have this stock on the dock.")
 @click.pass_obj
 def putaway_place(
     app: AppContext,
@@ -244,6 +247,7 @@ def putaway_place(
     quantity: str,
     lot_code: str | None,
     location_code: str | None,
+    customer: str | None,
 ) -> None:
     """Move unplaced stock into a location."""
     move, sku, code = app.write(
@@ -252,6 +256,7 @@ def putaway_place(
         quantity_milli=Quantity.parse(quantity).milli,
         lot_code=lot_code,
         location_code=location_code,
+        customer=customer,
     )
     emit_outcome(
         app, move, message=f"put away {move.quantity.format()} {sku} at {code}", as_dict=move_dict

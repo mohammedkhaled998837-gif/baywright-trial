@@ -13,13 +13,10 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import RecordStatus
-from baywright.store import items, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,10 +34,9 @@ def _fold(name: str) -> str:
 
 def names(tx: Transaction) -> list[SharedName]:
     """Every name shared by two or more active items, by name."""
-    support.check_page_size(MAX_ROWS)
     grouped: dict[str, list[str]] = defaultdict(list)
     labels: dict[str, str] = {}
-    for item in items.list_items(tx, status=RecordStatus.ACTIVE, limit=MAX_ROWS):
+    for item in items.list_items(tx, status=RecordStatus.ACTIVE):
         key = _fold(item.name)
         grouped[key].append(item.sku)
         labels.setdefault(key, " ".join(item.name.split()))

@@ -16,13 +16,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import ReceiptStatus
 from baywright.store import receiving
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +61,7 @@ class ReceiptPostLag:
         return 0 if not done else sum(done) // len(done)
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> ReceiptPostLag:
+def report(tx: Transaction, *, limit: int | None = None) -> ReceiptPostLag:
     """Read the live receipts and measure the wait to the posting."""
     rows = [
         ReceiptWait(

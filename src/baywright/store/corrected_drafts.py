@@ -20,8 +20,6 @@ from typing import Final
 from baywright.clock import from_text
 from baywright.db.connection import Transaction
 
-MAX_ROWS: Final[int] = 500
-
 CORRECTIONS: Final[tuple[str, ...]] = (
     "receipt.supplier",
     "receipt.expected",
@@ -77,7 +75,7 @@ class CorrectionReport:
         return self.documents[0].last_at
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> CorrectionReport:
+def report(tx: Transaction, *, limit: int | None = None) -> CorrectionReport:
     """Read the corrections recorded against receipts and orders."""
     placeholders = ", ".join("?" for _ in CORRECTIONS)
     statement = f"""
@@ -94,7 +92,7 @@ def report(tx: Transaction, *, limit: int = MAX_ROWS) -> CorrectionReport:
         ORDER BY a.occurred_at DESC, a.id DESC
         LIMIT ?
     """  # noqa: S608 - the placeholders are generated, the values are bound
-    rows = tx.query_all(statement, (*CORRECTIONS, limit))
+    rows = tx.query_page(statement, (*CORRECTIONS,), limit=limit)
 
     seen: dict[str, CorrectedDocument] = {}
     order: list[str] = []

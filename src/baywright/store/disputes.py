@@ -15,14 +15,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of, from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import balance, invoicing, warehouse
-
-MAX_INVOICES: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,7 +41,7 @@ def disputes(
     """Every bill under dispute that still holds money, the longest argument first."""
     offset = warehouse.offset_hours(tx)
     found: list[DisputedInvoice] = []
-    for invoice in invoicing.list_invoices(tx, limit=MAX_INVOICES):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None or invoice.disputed_at is None:
             continue
         if customer is not None and invoice.customer_code != customer:

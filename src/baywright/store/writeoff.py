@@ -116,15 +116,21 @@ def record_writeoff(
     return _to_writeoff(row)
 
 
-def writeoffs(tx: Transaction, *, number: str | None = None, limit: int = 100) -> list[WriteOff]:
+def writeoffs(
+    tx: Transaction, *, number: str | None = None, limit: int | None = None
+) -> list[WriteOff]:
     """Write-offs newest first, optionally for one invoice."""
     support.check_page_size(limit)
-    rows = tx.query_all(
+    rows = tx.query_page(
         "SELECT writeoff.*, invoice.number AS number FROM invoice_writeoff writeoff "
         "JOIN invoice ON invoice.id = writeoff.invoice_id "
         "WHERE (? IS NULL OR invoice.number = ?) "
         "ORDER BY writeoff.written_off_at DESC, writeoff.id LIMIT ?",
-        (number, number, limit),
+        (
+            number,
+            number,
+        ),
+        limit=limit,
     )
     return [_to_writeoff(row) for row in rows]
 

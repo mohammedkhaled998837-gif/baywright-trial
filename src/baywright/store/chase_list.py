@@ -16,13 +16,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import partners, putaway_worklist, receiving
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,17 +59,15 @@ class ChaseList:
         return total
 
 
-def chase_list(tx: Transaction, *, as_of: date, limit: int = MAX_ROWS) -> ChaseList:
+def chase_list(tx: Transaction, *, as_of: date, limit: int | None = None) -> ChaseList:
     """Build the chase list from the receipts whose lines are still waiting."""
     waiting = putaway_worklist.worklist(tx, as_of=as_of, limit=limit)
-    numbers = {
-        partner.code: partner.phone for partner in partners.list_partners(tx, limit=MAX_ROWS)
-    }
+    numbers = {partner.code: partner.phone for partner in partners.list_partners(tx)}
     by_number: dict[str, Chase] = {}
     suppliers: dict[str, str] = {}
     for receipt in receiving.list_receipts(tx, limit=limit):
         suppliers[receipt.number] = receipt.supplier_id
-    codes = {partner.id: partner.code for partner in partners.list_partners(tx, limit=MAX_ROWS)}
+    codes = {partner.id: partner.code for partner in partners.list_partners(tx)}
     for line in waiting.lines:
         supplier = codes.get(suppliers.get(line.number, ""), "")
         found = by_number.get(line.number)

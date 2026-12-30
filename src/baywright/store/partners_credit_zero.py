@@ -14,13 +14,10 @@ either lifted or written down as deliberate.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import PartnerRole, RecordStatus
-from baywright.store import partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,10 +30,9 @@ class ZeroLimit:
 
 def customers(tx: Transaction) -> list[ZeroLimit]:
     """Every live customer whose credit limit is zero, by code."""
-    support.check_page_size(MAX_ROWS)
     found = [
         ZeroLimit(code=partner.code, name=partner.name)
-        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE, limit=MAX_ROWS)
+        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE)
         if partner.has_role(PartnerRole.CUSTOMER)
         and partner.credit_limit is not None
         and partner.credit_limit.cents == 0

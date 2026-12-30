@@ -20,7 +20,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import orders
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -48,7 +47,7 @@ class OrderMonth:
 def by_month(tx: Transaction) -> list[OrderMonth]:
     """Every month with an order in it, oldest month first."""
     running: dict[str, dict[str, int]] = {}
-    for order in orders.list_orders(tx, limit=MAX_ROWS):
+    for order in orders.list_orders(tx):
         month = f"{order.created_at.year:04d}-{order.created_at.month:02d}"
         counts = running.setdefault(month, {})
         status = order.status.value

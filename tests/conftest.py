@@ -161,7 +161,7 @@ def seed_open_order(
         "--kind",
         "staging",
     )
-    invoke("receipt", "add", "--number", "DN-1", "--supplier", "SUP-1")
+    invoke("receipt", "add", "--number", "DN-1", "--supplier", "SUP-1", "--customer", "CUS-1")
     invoke(
         "receipt",
         "add-line",

@@ -96,7 +96,7 @@ def main_paths(tmp_path: Path) -> list[tuple[str, ...]]:
             "--kind",
             "staging",
         ),
-        ("receipt", "add", "--number", "DN-1001", "--supplier", "SUP-1"),
+        ("receipt", "add", "--number", "DN-1001", "--supplier", "SUP-1", "--customer", "CUS-1"),
         ("receipt", "add-line", "DN-1001", "--item", "BOLT-M8", "--quantity", "240"),
         ("receipt", "post", "DN-1001"),
         ("putaway", "suggest", "--item", "BOLT-M8", "--quantity", "240"),

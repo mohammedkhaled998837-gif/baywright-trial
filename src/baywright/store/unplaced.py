@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
@@ -23,8 +22,6 @@ from baywright.quantity import Quantity
 from baywright.spec.enums import LocationKind
 from baywright.store import items as item_store
 from baywright.store import locations, lots, stock, warehouse
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,10 +40,10 @@ def report(tx: Transaction, *, as_of: date) -> list[UnplacedStock]:
     """Everything on the dock, the longest wait first."""
     offset = warehouse.offset_hours(tx)
     arrivals: dict[str, date] = {}
-    for known in lots.list_lots(tx, limit=MAX_ROWS):
+    for known in lots.list_lots(tx):
         arrivals[known.id] = day_of(known.received_at, offset_hours=offset)
     found: list[UnplacedStock] = []
-    for entry in stock.on_hand(tx, limit=MAX_ROWS):
+    for entry in stock.on_hand(tx):
         if entry.location_id is not None:
             place = locations.get(tx, entry.location_id)
             if place is None or place.kind is not LocationKind.STAGING:

@@ -13,13 +13,10 @@ would look at.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import LotStatus
-from baywright.store import items, lots, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items, lots
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,15 +30,14 @@ class AnonymousLot:
 
 def lots_without_supplier(tx: Transaction) -> list[AnonymousLot]:
     """Every live lot with no supplier recorded, by lot code."""
-    support.check_page_size(MAX_ROWS)
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     found = [
         AnonymousLot(
             code=lot.code,
             sku=skus.get(lot.item_id, lot.item_id),
             received_at=lot.received_at.isoformat(),
         )
-        for lot in lots.list_lots(tx, status=LotStatus.AVAILABLE, limit=MAX_ROWS)
+        for lot in lots.list_lots(tx, status=LotStatus.AVAILABLE)
         if lot.supplier_id is None
     ]
     return sorted(found, key=lambda row: (row.code, row.sku))

@@ -22,7 +22,6 @@ from baywright.db.connection import Transaction
 from baywright.store import balance, invoicing, warehouse
 
 # One page of invoices is what this reads; a warehouse with more bills wants a window.
-MAX_INVOICES: int = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,7 +74,7 @@ def by_customer(tx: Transaction) -> list[CustomerDso]:
     """
     offset = warehouse.offset_hours(tx)
     per_customer: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_INVOICES):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         if balance.outstanding_of(tx, invoice.id).cents > 0:
@@ -113,7 +112,7 @@ def report(tx: Transaction, *, customer: str | None = None) -> DsoReport:
     paid_in_full = 0
     written_off = 0
     credited = 0
-    for invoice in invoicing.list_invoices(tx, limit=MAX_INVOICES):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         if customer is not None and invoice.customer_code != customer:

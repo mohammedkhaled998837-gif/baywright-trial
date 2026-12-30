@@ -15,12 +15,9 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import locations, stock, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import locations, stock
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,10 +31,9 @@ class MixedLocation:
 
 def mixed_locations(tx: Transaction) -> list[MixedLocation]:
     """Every location holding two or more items, the most items first."""
-    support.check_page_size(MAX_ROWS)
-    places = {place.id: place for place in locations.list_locations(tx, limit=MAX_ROWS)}
+    places = {place.id: place for place in locations.list_locations(tx)}
     items_per_place: dict[str, set[str]] = defaultdict(set)
-    for row in stock.on_hand(tx, limit=MAX_ROWS):
+    for row in stock.on_hand(tx):
         if row.location_id is not None and row.quantity.milli > 0:
             items_per_place[row.location_id].add(row.item_id)
     found = [

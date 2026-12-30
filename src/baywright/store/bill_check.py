@@ -22,7 +22,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import invoicing
 
-MAX_BILLS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -89,7 +88,7 @@ def bills(tx: Transaction) -> list[BillCheck]:
     """Every live bill checked against its own lines, newest period first."""
     totals = _line_totals(tx)
     found: list[BillCheck] = []
-    for invoice in invoicing.list_invoices(tx, limit=MAX_BILLS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         cents, lines = totals.get(invoice.id, [0, 0])

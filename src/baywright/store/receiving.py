@@ -43,6 +43,7 @@ class Receipt:
     id: str
     number: str
     supplier_id: str
+    customer_id: str | None
     status: ReceiptStatus
     expected_at: datetime | None
     posted_at: datetime | None
@@ -74,6 +75,7 @@ def _to_receipt(row: sqlite3.Row) -> Receipt:
         id=str(row["id"]),
         number=str(row["number"]),
         supplier_id=str(row["supplier_id"]),
+        customer_id=support.text_or_none(row["customer_id"]),
         status=ReceiptStatus(str(row["status"])),
         expected_at=support.stamp_or_none(row["expected_at"]),
         posted_at=support.stamp_or_none(row["posted_at"]),
@@ -113,6 +115,10 @@ def create(
     partners.require_role(
         tx, partner_id=spec.supplier_id, role=PartnerRole.SUPPLIER, purpose="a receipt"
     )
+    if spec.customer_id is not None:
+        partners.require_role(
+            tx, partner_id=spec.customer_id, role=PartnerRole.CUSTOMER, purpose="stock ownership"
+        )
     return _RECORDS.create_unique(
         tx,
         ids=ids,
@@ -123,12 +129,17 @@ def create(
         values={
             "number": spec.number,
             "supplier_id": spec.supplier_id,
+            "customer_id": spec.customer_id,
             "status": ReceiptStatus.DRAFT.value,
             "expected_at": optional_text(spec.expected_at),
             "posted_at": None,
             "note": spec.note,
         },
-        detail={"number": spec.number, "supplier_id": spec.supplier_id},
+        detail={
+            "number": spec.number,
+            "supplier_id": spec.supplier_id,
+            "customer_id": spec.customer_id,
+        },
     )
 
 
@@ -160,7 +171,7 @@ def list_receipts(
     *,
     status: ReceiptStatus | None = None,
     supplier_id: str | None = None,
-    limit: int = 100,
+    limit: int | None = None,
 ) -> list[Receipt]:
     """Receipts newest first, optionally narrowed to a status or a supplier."""
     return _RECORDS.page(
@@ -307,6 +318,7 @@ def post(tx: Transaction, *, ids: IdFactory, clock: Clock, actor: str, receipt_i
                 quantity=line.quantity,
                 reference_type=REFERENCE,
                 reference_id=receipt.id,
+                owner_id=receipt.customer_id,
                 lot_id=None if lot is None else lot.id,
                 note=f"receipt {receipt.number} line {line.line_no}",
             ),

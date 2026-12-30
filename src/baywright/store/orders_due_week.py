@@ -19,9 +19,8 @@ from typing import Final
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.spec.enums import OrderStatus
-from baywright.store import orders, partners, support, warehouse
+from baywright.store import orders, partners, warehouse
 
-MAX_ROWS: Final[int] = 500
 HORIZON_DAYS: Final[int] = 7
 
 
@@ -41,13 +40,12 @@ def orders_due(
     now: datetime | None = None,
 ) -> list[DueOrder]:
     """Every open order due within the next week, the soonest first."""
-    support.check_page_size(MAX_ROWS)
     offset = warehouse.offset_hours(tx)
     today = day_of(now or datetime.now(tz=timezone.utc), offset_hours=offset)
     horizon = today + timedelta(days=HORIZON_DAYS)
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     found = []
-    for order in orders.list_orders(tx, status=OrderStatus.OPEN, limit=MAX_ROWS):
+    for order in orders.list_orders(tx, status=OrderStatus.OPEN):
         if order.requested_at is None:
             continue
         due = day_of(order.requested_at, offset_hours=offset)

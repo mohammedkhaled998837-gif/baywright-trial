@@ -16,14 +16,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.spec.enums import HandlingKind
 from baywright.store import handling, partners, receiving, warehouse
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,10 +37,10 @@ class UnpricedReceipt:
 def receipts(tx: Transaction, *, as_of: date) -> list[UnpricedReceipt]:
     """Every posted receipt no charge covers, the one that has waited longest first."""
     offset = warehouse.offset_hours(tx)
-    codes = partners.codes_by_id(tx, limit=MAX_ROWS)
+    codes = partners.codes_by_id(tx)
     priced = handling.priced_documents(tx, kind=HandlingKind.RECEIPT)
     found: list[UnpricedReceipt] = []
-    for receipt in receiving.list_receipts(tx, limit=MAX_ROWS):
+    for receipt in receiving.list_receipts(tx):
         if receipt.posted_at is None or receipt.id in priced:
             continue
         posted_on = day_of(receipt.posted_at, offset_hours=offset)

@@ -18,7 +18,6 @@ from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import handling
 
-MAX_ROWS: Final[int] = 500
 MILLI: Final[int] = 1000
 
 
@@ -41,7 +40,7 @@ class KindMonth:
 def by_month(tx: Transaction) -> list[KindMonth]:
     """Every month and kind with a charge in it, oldest month first, the biggest kind first."""
     running: dict[tuple[str, str], list[int]] = {}
-    for charge in handling.charges(tx, limit=MAX_ROWS):
+    for charge in handling.charges(tx):
         month = f"{charge.period_end.year:04d}-{charge.period_end.month:02d}"
         row = running.setdefault((month, charge.document_kind.value), [0, 0, 0])
         row[0] += 1

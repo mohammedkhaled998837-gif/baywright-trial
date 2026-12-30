@@ -13,7 +13,7 @@ from baywright.cli.context import AppContext
 from baywright.cli.render import emit_json, emit_line
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
-from baywright.store import items, lots, stock_write_off
+from baywright.store import items, lots, partners, stock_write_off
 
 
 @stock_group.command("write-off")
@@ -24,10 +24,12 @@ from baywright.store import items, lots, stock_write_off
 @click.option("--location", "location_code", required=True, help="Location the stock leaves.")
 @click.option("--lot", "lot_code", default=None, help="Lot code, when the stock carries one.")
 @click.option("--reason", "reason", required=True, help="Why the stock is gone, in words.")
+@click.option("--customer", help="Owner of the stock when several customers share a lot.")
 @click.pass_obj
 def stock_write_off_command(
     app: AppContext,
     sku: str,
+    customer: str | None,
     quantity_text: str,
     location_code: str,
     lot_code: str | None,
@@ -45,6 +47,7 @@ def stock_write_off_command(
     gone = app.write(
         stock_write_off.write_off,
         item_id=item_id,
+        owner_id=None if customer is None else app.read(partners.require_by_code, code=customer).id,
         sku=sku,
         quantity=quantity,
         location_code=location_code,

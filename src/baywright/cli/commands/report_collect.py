@@ -71,7 +71,7 @@ def collections_command(
     if by_customer:
         return _by_customer(app, customer, start, csv_target)
     found = app.read(collections.report, customer=customer, since=start)
-    shown = found.chased[:limit]
+    shown = app.page(found.chased, limit=limit)
     if csv_target is not None:
         return emit_csv(
             headers=COLLECTION_HEADERS,

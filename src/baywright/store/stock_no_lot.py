@@ -14,12 +14,9 @@ it is not a problem.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import items, stock, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items, stock
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,10 +30,9 @@ class LotlessStock:
 
 def rows(tx: Transaction) -> list[LotlessStock]:
     """Every item holding lot-less stock, the most units first."""
-    support.check_page_size(MAX_ROWS)
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     running: dict[str, list[int]] = {}
-    for on_hand in stock.by_location(tx, limit=MAX_ROWS).values():
+    for on_hand in stock.by_location(tx).values():
         for entry in on_hand:
             units = entry.quantity.milli // 1000
             if units <= 0 or entry.lot_id is not None:

@@ -20,7 +20,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import invoicing
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 NO_REASON: Final[str] = "no reason given"
 
@@ -38,7 +37,7 @@ def by_reason(tx: Transaction) -> list[tuple[VoidReason, int]]:
     """Each reason with its part of the bills issued, the one that voided most first."""
     running: dict[str, list[int]] = {}
     issued = 0
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         issued += 1
         if invoice.voided_at is None:
             continue

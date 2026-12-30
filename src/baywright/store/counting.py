@@ -122,6 +122,15 @@ require_by_number = _RECORDS.require_by_code
 lines_of = _LINES.lines_of
 
 
+def _balances(tx: Transaction, location_id: str) -> dict[tuple[str, str | None], int]:
+    """A physical count has one line per item and lot, including shared lots."""
+    totals: dict[tuple[str, str | None], int] = {}
+    for row in stock.on_hand(tx, location_id=location_id):
+        key = (row.item_id, row.lot_id)
+        totals[key] = totals.get(key, 0) + row.quantity.milli
+    return totals
+
+
 def open_count(
     tx: Transaction, *, ids: IdFactory, clock: Clock, actor: str, spec: CountSpec
 ) -> CycleCount:
@@ -143,8 +152,8 @@ def open_count(
         },
         detail={"number": spec.number, "location_code": location.code},
     )
-    for entry in stock.on_hand(tx, location_id=location.id):
-        if not entry.quantity.is_positive():
+    for (item_id, lot_id), expected in _balances(tx, location.id).items():
+        if expected <= 0:
             continue
         _LINES.add_line(
             tx,
@@ -155,12 +164,12 @@ def open_count(
             prefix=LINE_PREFIX,
             values={
                 "count_id": count.id,
-                "item_id": entry.item_id,
-                "lot_id": entry.lot_id,
-                "expected_milli": entry.quantity.milli,
+                "item_id": item_id,
+                "lot_id": lot_id,
+                "expected_milli": expected,
                 "counted_milli": None,
             },
-            detail={"count": count.number, "item_id": entry.item_id},
+            detail={"count": count.number, "item_id": item_id},
         )
     return require(tx, count.id)
 
@@ -274,10 +283,7 @@ def post(tx: Transaction, *, ids: IdFactory, clock: Clock, actor: str, count_id:
             count_id=count.id,
             uncounted=missing,
         )
-    current = {
-        (entry.item_id, entry.lot_id): entry.quantity.milli
-        for entry in stock.on_hand(tx, location_id=count.location_id)
-    }
+    current = _balances(tx, count.location_id)
     corrections = 0
     drifted = 0
     for line in lines:
@@ -298,6 +304,9 @@ def post(tx: Transaction, *, ids: IdFactory, clock: Clock, actor: str, count_id:
                 quantity=Quantity(variance),
                 reference_type=REFERENCE,
                 reference_id=count.id,
+                owner_id=stock.source_owner(
+                    tx, item_id=line.item_id, lot_id=line.lot_id, location_id=count.location_id
+                ),
                 lot_id=line.lot_id,
                 location_id=count.location_id,
                 note=f"count {count.number} line {line.line_no}",
@@ -344,7 +353,7 @@ def cancel(
 
 
 def list_counts(
-    tx: Transaction, *, status: CountStatus | None = None, limit: int = 100
+    tx: Transaction, *, status: CountStatus | None = None, limit: int | None = None
 ) -> list[CycleCount]:
     """Counts newest first, optionally narrowed to one status."""
     return _RECORDS.page(

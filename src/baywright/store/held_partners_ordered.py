@@ -17,9 +17,7 @@ from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import OrderStatus
-from baywright.store import partners, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import partners
 
 LIVE_STATES: Final[tuple[OrderStatus, ...]] = (
     OrderStatus.DRAFT,
@@ -39,10 +37,9 @@ class HeldWithOrders:
 
 def held_with_orders(tx: Transaction) -> list[HeldWithOrders]:
     """Every customer on hold with an unshipped order, the most orders first."""
-    support.check_page_size(MAX_ROWS)
     held = {
         partner.id: partner
-        for partner in partners.list_partners(tx, limit=MAX_ROWS)
+        for partner in partners.list_partners(tx)
         if partner.credit_hold_at is not None
     }
     if not held:

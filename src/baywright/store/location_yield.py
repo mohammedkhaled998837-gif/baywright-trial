@@ -20,7 +20,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import billing, locations
 
-MAX_ROWS: Final[int] = 500
 MILLI: Final[int] = 1000
 PER_YIELD: Final[int] = 1000
 
@@ -55,9 +54,9 @@ class LocationYield:
 
 def by_location(tx: Transaction) -> list[LocationYield]:
     """Every location with a storage charge, the one that earned most first."""
-    codes = {place.id: place for place in locations.list_locations(tx, limit=MAX_ROWS)}
+    codes = {place.id: place for place in locations.list_locations(tx)}
     running: dict[str, list[int]] = {}
-    for charge in billing.charges(tx, limit=MAX_ROWS):
+    for charge in billing.charges(tx):
         row = running.setdefault(charge.location_id, [0, 0, 0])
         row[0] += 1
         row[1] += charge.quantity_days_milli

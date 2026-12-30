@@ -9,6 +9,7 @@ check whether this process can take the write lock at all.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from pathlib import Path
 
@@ -120,11 +121,13 @@ def test_a_new_database_is_readable_only_by_its_owner(tmp_path: Path, clock: Fix
     try:
         assert path.exists()
         mode = path.stat().st_mode & 0o777
-        assert mode == 0o600, oct(mode)
+        if os.name != "nt":  # Windows has no owner-only mode bits
+            assert mode == 0o600, oct(mode)
     finally:
         database.close()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no owner-only mode bits")
 def test_an_existing_database_keeps_the_mode_its_owner_gave_it(
     tmp_path: Path, clock: FixedClock
 ) -> None:

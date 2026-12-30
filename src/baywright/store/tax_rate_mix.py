@@ -19,7 +19,6 @@ from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
 from baywright.store import invoicing
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -41,7 +40,7 @@ class RateMix:
 def by_rate(tx: Transaction) -> list[tuple[RateMix, int]]:
     """Each rate used, the one that produced most tax first, with its part of the tax."""
     running: dict[int, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         row = running.setdefault(invoice.tax_basis_points, [0, 0, 0])

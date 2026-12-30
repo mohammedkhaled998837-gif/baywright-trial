@@ -21,8 +21,6 @@ from baywright.clock import from_text
 from baywright.db.connection import Transaction
 from baywright.store import support
 
-MAX_ROWS: Final[int] = 500
-
 _STAMPS: Final[str] = (
     "SELECT o.number AS number,"
     " (SELECT MIN(a.occurred_at) FROM audit_log a"
@@ -72,11 +70,11 @@ class PickLag:
         return 0 if not done else sum(done) // len(done)
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> PickLag:
+def report(tx: Transaction, *, limit: int | None = None) -> PickLag:
     """Read the opened orders and measure the wait to the pick."""
     support.check_page_size(limit)
     rows: list[PickWait] = []
-    for row in tx.query_all(_STAMPS, (limit,)):
+    for row in tx.query_page(_STAMPS, (), limit=limit):
         if row["opened_at"] is None:
             continue
         picked = row["picked_at"]

@@ -16,7 +16,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
@@ -24,7 +23,6 @@ from baywright.money import Money
 from baywright.store import balance, invoicing, partners
 
 # One page of invoices is what this reads; a bigger book wants a window.
-MAX_INVOICES: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,7 +51,7 @@ class ExposureReport:
 def _open_by_customer(tx: Transaction) -> dict[str, Money]:
     """The open money per customer code, added up from the open invoices."""
     totals: dict[str, Money] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_INVOICES):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         owed = balance.outstanding_of(tx, invoice.id)
@@ -131,7 +129,7 @@ def suggest_limit(
         raise ConflictError("the advice needs at least one month of history", months=months)
     since = as_of.toordinal() - months * 30
     billed = Money(0)
-    for invoice in invoicing.list_invoices(tx, limit=MAX_INVOICES):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         if invoice.customer_code != customer:

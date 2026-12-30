@@ -15,13 +15,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Final
 
 from baywright.clock import from_text
 from baywright.db.connection import Transaction
 from baywright.store import audit
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +106,6 @@ def summarise(entries: Iterable[dict[str, object]]) -> AuditSummary:
     )
 
 
-def report(tx: Transaction, *, actor: str | None = None, limit: int = MAX_ROWS) -> AuditSummary:
+def report(tx: Transaction, *, actor: str | None = None, limit: int | None = None) -> AuditSummary:
     """Read the newest audit rows and add them up."""
     return summarise(audit.recent(tx, limit=limit, actor=actor))

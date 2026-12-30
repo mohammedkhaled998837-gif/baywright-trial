@@ -22,8 +22,6 @@ from baywright.clock import from_text
 from baywright.db.connection import Transaction
 from baywright.store import support
 
-MAX_ROWS: Final[int] = 500
-
 _STAMPS: Final[str] = (
     "SELECT o.number AS number, o.status AS status,"
     " (SELECT MIN(a.occurred_at) FROM audit_log a"
@@ -73,11 +71,11 @@ class PackLag:
         return 0 if not done else sum(done) // len(done)
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> PackLag:
+def report(tx: Transaction, *, limit: int | None = None) -> PackLag:
     """Read the picked orders and measure the wait to the pack."""
     support.check_page_size(limit)
     rows: list[PackWait] = []
-    for row in tx.query_all(_STAMPS, (limit,)):
+    for row in tx.query_page(_STAMPS, (), limit=limit):
         if row["picked_at"] is None:
             continue
         packed = row["packed_at"]

@@ -62,10 +62,10 @@ def record(
 
 
 def for_entity(
-    tx: Transaction, *, entity: str, entity_id: str, limit: int = 100
+    tx: Transaction, *, entity: str, entity_id: str, limit: int | None = None
 ) -> list[dict[str, object]]:
     """The audit history of one record, newest first."""
-    rows = tx.query_all(
+    rows = tx.query_page(
         """
         SELECT id, occurred_at, actor, action, entity, entity_id, detail, request_id
         FROM audit_log
@@ -73,7 +73,11 @@ def for_entity(
         ORDER BY occurred_at DESC, id DESC
         LIMIT ?
         """,
-        (entity, entity_id, limit),
+        (
+            entity,
+            entity_id,
+        ),
+        limit=limit,
     )
     return [
         {
@@ -91,18 +95,20 @@ def for_entity(
 
 
 def recent(
-    tx: Transaction, *, limit: int = 50, actor: str | None = None
+    tx: Transaction, *, limit: int | None = None, actor: str | None = None
 ) -> list[dict[str, object]]:
     """The newest audit entries across the warehouse."""
     if actor is None:
-        rows = tx.query_all(
+        rows = tx.query_page(
             "SELECT * FROM audit_log ORDER BY occurred_at DESC, id DESC LIMIT ?",
-            (limit,),
+            (),
+            limit=limit,
         )
     else:
-        rows = tx.query_all(
+        rows = tx.query_page(
             "SELECT * FROM audit_log WHERE actor = ? ORDER BY occurred_at DESC, id DESC LIMIT ?",
-            (actor, limit),
+            (actor,),
+            limit=limit,
         )
     return [
         {

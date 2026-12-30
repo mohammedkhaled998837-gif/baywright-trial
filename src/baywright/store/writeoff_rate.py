@@ -20,7 +20,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import invoicing, writeoff
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -50,14 +49,14 @@ def by_month(tx: Transaction) -> list[WriteOffMonth]:
     """Every month with a live bill or a write-off in it, oldest month first."""
     running: dict[str, list[int]] = {}
     months: dict[str, str] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
         months[invoice.number] = month
         row = running.setdefault(month, [0, 0])
         row[0] += invoice.subtotal.cents
-    for given_up in writeoff.writeoffs(tx, limit=MAX_ROWS):
+    for given_up in writeoff.writeoffs(tx):
         known = months.get(given_up.invoice_number)
         if known is None:
             continue

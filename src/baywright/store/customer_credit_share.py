@@ -22,7 +22,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import credit_notes, invoicing
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -52,14 +51,14 @@ def by_customer(tx: Transaction) -> list[CustomerCredits]:
     """Each customer with a live bill, the one whose billing was given back most first."""
     owners: dict[str, str] = {}
     billed: dict[str, int] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         customer = invoice.customer_code or invoice.customer_id or "unknown"
         owners[invoice.id] = customer
         billed[customer] = billed.get(customer, 0) + invoice.subtotal.cents
     credited: dict[str, int] = {}
-    for credit in credit_notes.credit_notes(tx, limit=MAX_ROWS):
+    for credit in credit_notes.credit_notes(tx):
         if credit.invoice_id not in owners:
             continue
         customer = owners[credit.invoice_id]

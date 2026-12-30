@@ -28,9 +28,8 @@ def _wait(row: putaway_lag.LagRow) -> str:
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=putaway_lag.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many posted receipts to check.",
 )
 @click.option(
@@ -47,7 +46,7 @@ def _wait(row: putaway_lag.LagRow) -> str:
 )
 @click.pass_obj
 def putaway_lag_command(
-    app: AppContext, limit: int, unplaced_only: bool, csv_target: str | None
+    app: AppContext, limit: int | None, unplaced_only: bool, csv_target: str | None
 ) -> int:
     """How long each posted receipt's stock waited before it reached a shelf."""
     found = app.read(putaway_lag.report, limit=limit, unplaced_only=unplaced_only)

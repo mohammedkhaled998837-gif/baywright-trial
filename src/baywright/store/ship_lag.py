@@ -22,8 +22,6 @@ from baywright.clock import from_text
 from baywright.db.connection import Transaction
 from baywright.store import support
 
-MAX_ROWS: Final[int] = 500
-
 _STAMPS: Final[str] = (
     "SELECT o.number AS number,"
     " (SELECT MIN(a.occurred_at) FROM audit_log a"
@@ -73,11 +71,11 @@ class ShipLag:
         return 0 if not done else sum(done) // len(done)
 
 
-def report(tx: Transaction, *, limit: int = MAX_ROWS) -> ShipLag:
+def report(tx: Transaction, *, limit: int | None = None) -> ShipLag:
     """Read the packed orders and measure the wait to the departure."""
     support.check_page_size(limit)
     rows: list[ShipWait] = []
-    for row in tx.query_all(_STAMPS, (limit,)):
+    for row in tx.query_page(_STAMPS, (), limit=limit):
         if row["packed_at"] is None:
             continue
         shipped = row["shipped_at"]

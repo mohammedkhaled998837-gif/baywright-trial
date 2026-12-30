@@ -14,15 +14,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Final
 
 from baywright.clock import Clock
 from baywright.db.connection import Transaction
 from baywright.ids import IdFactory
 from baywright.spec.receipt import ReceiptSpec
-from baywright.store import items, receiving, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items, receiving
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,13 +42,16 @@ def copy(
     expected_at: datetime | None = None,
 ) -> CopiedReceipt:
     """Copy one receipt's supplier and lines into a new draft."""
-    support.check_page_size(MAX_ROWS)
     source = receiving.require_by_number(tx, source_number)
     spec = ReceiptSpec(
-        number=number, supplier_id=source.supplier_id, expected_at=expected_at, note=source.note
+        number=number,
+        supplier_id=source.supplier_id,
+        customer_id=source.customer_id,
+        expected_at=expected_at,
+        note=source.note,
     )
     created = receiving.create(tx, ids=ids, clock=clock, actor=actor, spec=spec)
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     copied = 0
     for line in receiving.lines_of(tx, header_id=source.id):
         receiving.add_line(

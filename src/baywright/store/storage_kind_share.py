@@ -20,7 +20,6 @@ from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
 from baywright.store import billing, locations
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -35,9 +34,9 @@ class KindMoney:
 
 def by_kind(tx: Transaction) -> list[tuple[KindMoney, int]]:
     """Each kind of location with its part of the storage money, the largest first."""
-    kinds = {place.id: place.kind.value for place in locations.list_locations(tx, limit=MAX_ROWS)}
+    kinds = {place.id: place.kind.value for place in locations.list_locations(tx)}
     running: dict[str, list[int]] = {}
-    for charge in billing.charges(tx, limit=MAX_ROWS):
+    for charge in billing.charges(tx):
         kind = kinds.get(charge.location_id, "unknown")
         row = running.setdefault(kind, [0, 0])
         row[0] += 1

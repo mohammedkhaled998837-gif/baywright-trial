@@ -23,7 +23,6 @@ from baywright.scaled import Rounding
 from baywright.spec.enums import PartnerRole
 from baywright.store import balance, invoicing, partners
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -46,7 +45,7 @@ class CustomerTerms:
 def open_by_customer(tx: Transaction) -> dict[str, list[int]]:
     """Each customer's open bills and the money still owed on them, by partner code."""
     running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         code = invoice.customer_code or ""
@@ -69,7 +68,7 @@ def by_customer(tx: Transaction) -> list[CustomerTerms]:
     """Every customer with an open bill, the longest terms first."""
     owed = open_by_customer(tx)
     found: list[CustomerTerms] = []
-    for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER, limit=MAX_ROWS):
+    for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER):
         counts = owed.get(partner.code)
         if counts is None or counts[1] <= 0:
             continue

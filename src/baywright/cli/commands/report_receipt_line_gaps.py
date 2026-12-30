@@ -18,9 +18,8 @@ HEADERS = ("NUMBER", "LINE", "SKU", "LOT", "CLAIMED", "MOVED", "GAP")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=receipt_line_gaps.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many receipts to check.",
 )
 @click.option(
@@ -30,7 +29,7 @@ HEADERS = ("NUMBER", "LINE", "SKU", "LOT", "CLAIMED", "MOVED", "GAP")
     help="Write the lines as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def receipt_line_gaps_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def receipt_line_gaps_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """Posted receipt lines whose own stock movement is not what the line claims."""
     found = app.read(receipt_line_gaps.report, limit=limit)
     rows = [

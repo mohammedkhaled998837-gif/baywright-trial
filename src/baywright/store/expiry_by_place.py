@@ -19,7 +19,6 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import expiry_soon
 
-MAX_ROWS: Final[int] = 500
 UNPLACED: Final[str] = "unplaced"
 
 
@@ -60,7 +59,7 @@ def report(
     *,
     as_of: date,
     within_days: int = expiry_soon.DEFAULT_DAYS,
-    limit: int = MAX_ROWS,
+    limit: int | None = None,
 ) -> ExpiryByPlace:
     """Read the expiring stock and add it up per place."""
     found = expiry_soon.report(tx, as_of=as_of, within_days=within_days, limit=limit)

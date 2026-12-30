@@ -21,7 +21,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import invoicing, payments
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -38,10 +37,10 @@ def by_customer(tx: Transaction) -> list[tuple[CustomerCash, int]]:
     """Each customer with a payment, the one who brought most money first."""
     owners = {
         invoice.id: invoice.customer_code or invoice.customer_id or "unknown"
-        for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
+        for invoice in invoicing.list_invoices(tx)
     }
     running: dict[str, list[int]] = {}
-    for payment in payments.payments(tx, limit=MAX_ROWS):
+    for payment in payments.payments(tx):
         if payment.invoice_id not in owners:
             continue
         customer = owners[payment.invoice_id]

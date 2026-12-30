@@ -31,7 +31,6 @@ CHARGED: Final[str] = "charge"
 VOIDED: Final[str] = "void"
 # A statement reads the whole account, so the invoice list it starts from is the
 # longest page the store allows rather than the default one.
-MAX_INVOICES: Final[int] = 500
 
 # The three tables that take money off an invoice, each with its own day and its own
 # word for why. They are listed once, here, so a fourth one cannot be forgotten.
@@ -177,7 +176,7 @@ def customer_statement(
         raise ConflictError("no partner has that code", customer=customer)
     invoices = [
         invoice
-        for invoice in invoicing.list_invoices(tx, limit=MAX_INVOICES)
+        for invoice in invoicing.list_invoices(tx)
         if invoice.customer_code == found.code and invoice.voided_at is None
     ]
     movements: list[tuple[datetime, int, str, str, int]] = []

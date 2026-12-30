@@ -18,9 +18,8 @@ HEADERS = ("ORDER", "PACKED", "SHIPPED", "MINUTES")
 @click.option(
     "--limit",
     "limit",
-    type=int,
-    default=ship_lag.MAX_ROWS,
-    show_default=True,
+    type=click.IntRange(1, 500),
+    default=None,
     help="How many orders to read.",
 )
 @click.option(
@@ -30,7 +29,7 @@ HEADERS = ("ORDER", "PACKED", "SHIPPED", "MINUTES")
     help="Write the rows as CSV to this file, or to stdout with -.",
 )
 @click.pass_obj
-def ship_lag_command(app: AppContext, limit: int, csv_target: str | None) -> int:
+def ship_lag_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """How long each packed order waited to leave, the longest first."""
     found = app.read(ship_lag.report, limit=limit)
     rows = [

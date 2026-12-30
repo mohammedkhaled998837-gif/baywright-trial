@@ -14,12 +14,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.store import invoicing
-
-MAX_ROWS: Final[int] = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +40,7 @@ class CustomerTerms:
 def by_customer(tx: Transaction) -> list[CustomerTerms]:
     """Each customer with a bill that falls due, the shortest gap first."""
     running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS):
+    for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None or invoice.due_on is None:
             continue
         customer = invoice.customer_code or invoice.customer_id or "unknown"
@@ -64,6 +61,6 @@ def without_due_day(tx: Transaction) -> int:
     """How many live bills carry no due day at all."""
     return sum(
         1
-        for invoice in invoicing.list_invoices(tx, limit=MAX_ROWS)
+        for invoice in invoicing.list_invoices(tx)
         if invoice.voided_at is None and invoice.due_on is None
     )

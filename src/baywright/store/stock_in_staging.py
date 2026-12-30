@@ -12,14 +12,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import LocationKind
-from baywright.store import items, locations, stock, support
-
-MAX_ROWS: Final[int] = 500
+from baywright.store import items, locations, stock
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,17 +30,13 @@ class StagedStock:
 
 def stock_waiting(tx: Transaction) -> list[StagedStock]:
     """Every item with units in staging, the most units first."""
-    support.check_page_size(MAX_ROWS)
-    staged = {
-        place.id
-        for place in locations.list_locations(tx, kind=LocationKind.STAGING, limit=MAX_ROWS)
-    }
+    staged = {place.id for place in locations.list_locations(tx, kind=LocationKind.STAGING)}
     if not staged:
         return []
-    skus = items.skus_by_id(tx, limit=MAX_ROWS)
+    skus = items.skus_by_id(tx)
     totals: dict[str, int] = defaultdict(int)
     places: dict[str, set[str]] = defaultdict(set)
-    for row in stock.on_hand(tx, limit=MAX_ROWS):
+    for row in stock.on_hand(tx):
         if row.location_id is not None and row.location_id in staged:
             totals[row.item_id] += row.quantity.milli
             places[row.item_id].add(row.location_id)

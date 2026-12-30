@@ -21,7 +21,6 @@ from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.store import locations, stock
 
-MAX_ROWS: Final[int] = 500
 BASIS_POINTS: Final[int] = 10_000
 
 
@@ -46,9 +45,9 @@ class Occupancy:
 
 def summary(tx: Transaction) -> Occupancy:
     """How many places the warehouse has, and how many of them hold stock."""
-    places = len(locations.list_locations(tx, limit=MAX_ROWS))
+    places = len(locations.list_locations(tx))
     in_use = 0
-    for on_hand in stock.by_location(tx, limit=MAX_ROWS).values():
+    for on_hand in stock.by_location(tx).values():
         if any(entry.quantity.milli // 1000 > 0 for entry in on_hand):
             in_use += 1
     return Occupancy(places=places, in_use=in_use)
