@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from baywright.cli import context
 from baywright.clock import FixedClock, SystemClock
 from baywright.config import Config
 from baywright.db.connection import Database
@@ -241,7 +242,7 @@ def test_upgrade_keeps_unknown_stock_and_existing_invoice_lines(
                 "INSERT INTO invoice_line VALUES ('line','v','storage','old',100,'now','now')"
             )
     with Database.open(path) as db:
-        assert apply_migrations(db, clock=clock, migrations=MIGRATIONS) == [29, 30]
+        assert apply_migrations(db, clock=clock, migrations=MIGRATIONS) == [29, 30, 31]
         assert apply_migrations(db, clock=clock, migrations=MIGRATIONS) == []
         tx = db.read()
         assert tx.count("PRAGMA foreign_keys") == 1
@@ -295,11 +296,13 @@ def test_handling_follows_receipt_and_shipping_customers(
 
 
 def test_cli_upgrade_recognises_only_stock_still_staged_for_a_known_order(
-    invoke: Invoke, config: Config, clock: FixedClock
+    invoke: Invoke, config: Config, clock: FixedClock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     config.ensure_directories()
     with Database.open(config.database_path, create=True) as db:
         apply_migrations(db, clock=clock, migrations=MIGRATIONS[:28])
+    # The desk below still runs the older program. Today's refuses this book until migrate.
+    monkeypatch.setattr(context, "REQUIRED_VERSION", 28)
     _ok(invoke, "item", "add", "--sku", "BOLT", "--name", "Bolt")
     _ok(invoke, "partner", "add", "--code", "C1", "--name", "C1", "--role", "customer")
     _ok(
@@ -341,8 +344,9 @@ def test_cli_upgrade_recognises_only_stock_still_staged_for_a_known_order(
             "SELECT 'fee','2026-03-01','2026-03-02',1,l.id,i.id,NULL,3000,5,'USD',15,"
             "i.created_at,i.updated_at FROM item i, location l"
         )
+    monkeypatch.setattr(context, "REQUIRED_VERSION", 31)
     upgrade = json.loads(_ok(invoke, "--json", "migrate"))
-    assert (upgrade["before"], upgrade["after"], upgrade["applied"]) == (28, 30, [29, 30])
+    assert (upgrade["before"], upgrade["after"], upgrade["applied"]) == (28, 31, [29, 30, 31])
     assert json.loads(_ok(invoke, "--json", "migrate"))["applied"] == []
     rows = json.loads(_ok(invoke, "--json", "stock", "on-hand"))["stock"]
     assert {row["owner"]: row["quantity"] for row in rows} == {"C1": "3", "unassigned": "7"}

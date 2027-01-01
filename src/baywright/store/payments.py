@@ -22,7 +22,7 @@ from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.ids import IdFactory
 from baywright.money import Money
-from baywright.store import balance, invoicing, support, warehouse
+from baywright.store import balance, invoicing, support, warehouse, writeoff
 
 PAYMENT_PREFIX: Final[str] = "ivp"
 
@@ -92,6 +92,7 @@ def pay(
     reference: str | None = None,
     on: date | None = None,
     separate: bool = False,
+    recover: bool = False,
 ) -> Payment:
     """Record one payment against an invoice, refusing more than is still open.
 
@@ -116,13 +117,16 @@ def pay(
             issued_on=day_of(from_text(invoice.issued_at), offset_hours=offset).isoformat(),
         )
     outstanding = balance.outstanding_of(tx, invoice.id)
-    if amount.cents > outstanding.cents:
+    stamp = support.stamp_on(clock, on, offset_hours=offset, field="paid-on")
+    if not recover and amount.cents > outstanding.cents:
         raise ConflictError(
             f"that is more than this invoice still owes: {outstanding.format()} is open",
             number=number,
             amount=amount.format(),
             outstanding=outstanding.format(),
-            hint="pay the open balance, or correct the invoice with a credit note",
+            hint="use invoice pay --recover for money previously written off"
+            if balance.written_off_of(tx, invoice.id).cents
+            else "pay the open balance, or correct the invoice with a credit note",
         )
     payment_id = support.audited_insert(
         tx,
@@ -136,14 +140,27 @@ def pay(
             "amount_cents": amount.cents,
             "currency": invoice.currency,
             "reference": reference,
-            "paid_at": support.stamp_on(clock, on, offset_hours=offset, field="paid-on"),
+            "paid_at": stamp,
         },
         detail={
             "number": number,
             "amount": amount.format(),
-            "outstanding_after": Money(outstanding.cents - amount.cents).format(),
+            "outstanding_after": (outstanding if recover else outstanding - amount).format(),
+            "recovery": recover,
         },
     )
+    if recover:
+        writeoff.restore(
+            tx,
+            ids=ids,
+            clock=clock,
+            actor=actor,
+            invoice=invoice,
+            amount=amount,
+            reason=f"debt recovered by payment {payment_id}",
+            stamp=stamp,
+            payment_id=payment_id,
+        )
     row = tx.query_one(
         "SELECT payment.*, invoice.number AS number FROM invoice_payment payment "
         "JOIN invoice ON invoice.id = payment.invoice_id WHERE payment.id = ?",

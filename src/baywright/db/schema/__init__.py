@@ -33,6 +33,7 @@ from baywright.db.schema.packing import PACKING_SCHEMA
 from baywright.db.schema.partner_phone import PARTNER_PHONE_SCHEMA
 from baywright.db.schema.payment_terms import PAYMENT_TERMS_SCHEMA
 from baywright.db.schema.promise import PROMISE_SCHEMA
+from baywright.db.schema.reversals import REVERSALS_SCHEMA
 from baywright.db.schema.stock import STOCK_SCHEMA
 from baywright.db.schema.tiers import TIERS_SCHEMA
 
@@ -67,6 +68,7 @@ MIGRATIONS: Final[tuple[Migration, ...]] = (
     PARTNER_PHONE_SCHEMA,
     OWNERSHIP_SCHEMA,
     CORRECTIONS_SCHEMA,
+    REVERSALS_SCHEMA,
 )
 
 __all__ = ["MIGRATIONS"]

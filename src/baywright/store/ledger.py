@@ -38,7 +38,7 @@ VOIDED: Final[str] = "void"
 REDUCTIONS: Final[tuple[tuple[str, str, str], ...]] = (
     (PAID, "invoice_payment", "paid_at"),
     (CREDITED, "invoice_credit", "credited_at"),
-    (WRITTEN_OFF, "invoice_writeoff", "written_off_at"),
+    (WRITTEN_OFF, "writeoff_entry", "written_off_at"),
 )
 
 
@@ -66,8 +66,8 @@ def _reductions(tx: Transaction, invoice_id: str) -> list[tuple[datetime, int, s
         found += [
             (
                 from_text(str(row["at"])),
-                order,
-                kind,
+                0 if row["amount_cents"] < 0 else order,
+                "reverse-write-off" if row["amount_cents"] < 0 else kind,
                 str(row["detail"] or ""),
                 int(row["amount_cents"]),
             )

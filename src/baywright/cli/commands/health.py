@@ -9,15 +9,12 @@ from __future__ import annotations
 
 import click
 
-from baywright.cli.context import AppContext
+from baywright.cli.context import REQUIRED_VERSION, AppContext
 from baywright.cli.render import emit_json, emit_line
 from baywright.db.migrations import applied_versions
-from baywright.db.schema import MIGRATIONS
 from baywright.errors import EXIT_NEGATIVE, EXIT_OK, EXIT_UNUSABLE, BaywrightError
 from baywright.store import warehouse as warehouse_store
 from baywright.telemetry import error_log_path, recorded_failures
-
-REQUIRED_VERSION = max(migration.version for migration in MIGRATIONS)
 
 
 @click.command("health")
@@ -38,7 +35,7 @@ def health_command(app: AppContext) -> int:
         status = EXIT_UNUSABLE
     else:
         try:
-            database = app.require_database()
+            database = app.require_database(any_version=True)
             version = max(applied_versions(database) or [0])
             schema_ok = version >= REQUIRED_VERSION
             checks.append(

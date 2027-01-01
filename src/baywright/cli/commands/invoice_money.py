@@ -82,6 +82,7 @@ def payment_row(payment: payments.Payment) -> list[str]:
     "--separate", is_flag=True, help="Confirm a separate payment with the same reference."
 )
 @click.option("--paid-on", "paid_on", default=None, help="Day the money arrived, YYYY-MM-DD.")
+@click.option("--recover", is_flag=True, help="Recover this amount from a previous write-off.")
 @click.pass_obj
 def pay_command(
     app: AppContext,
@@ -90,10 +91,12 @@ def pay_command(
     reference: str | None,
     paid_on: str | None,
     separate: bool,
+    recover: bool,
 ) -> int:
     """Record money received against an invoice, on the day it arrived."""
     payment = app.write(
         payments.pay,
+        recover=recover,
         number=number,
         amount=Money.parse(amount_text, field="amount"),
         reference=reference,
@@ -105,6 +108,7 @@ def pay_command(
         emit_json(
             {
                 "invoice": payment.invoice_number,
+                "recovered": payment.amount.format() if recover else "0.00",
                 "amount": payment.amount.format(),
                 "currency": payment.currency,
                 "reference": payment.reference,
@@ -117,7 +121,8 @@ def pay_command(
         )
         return 0
     emit_line(
-        f"payment of {payment.amount.format()} {payment.currency} against "
+        ("debt recovered, " if recover else "")
+        + f"payment of {payment.amount.format()} {payment.currency} against "
         f"{payment.invoice_number}, {outstanding.format()} still open, ID {payment.id}"
     )
     return 0
@@ -355,10 +360,13 @@ def writeoff_row(entry: writeoff.WriteOff) -> list[str]:
 @invoice_group.command("void")
 @click.argument("number")
 @click.option("--reason", required=True, help="Why the bill is wrong.")
+@click.option(
+    "--replace", is_flag=True, help="Supersede service corrections when reissuing the bill."
+)
 @click.pass_obj
-def void_command(app: AppContext, number: str, reason: str) -> int:
+def void_command(app: AppContext, number: str, reason: str, replace: bool) -> int:
     """Mark an invoice void, keeping the number and recording why."""
-    invoice = app.write(invoicing.void, number=number, reason=reason)
+    invoice = app.write(invoicing.void, number=number, reason=reason, replace=replace)
     if app.json_output:
         emit_json(
             {
@@ -462,10 +470,50 @@ def resolve_command(app: AppContext, number: str) -> int:
 @invoice_group.command("write-off")
 @click.argument("number")
 @click.option("--reason", required=True, help="Why the money will not be collected.")
-@click.option("--written-off-on", "written_off_on", default=None, help="Day of the write-off.")
+@click.option(
+    "--written-off-on",
+    "--on",
+    "written_off_on",
+    default=None,
+    help="Day of the write-off or reversal.",
+)
+@click.option("--reverse", is_flag=True, help="Restore a loss without recording a payment.")
+@click.option("--amount", default=None, help="Amount to reverse. Default: all remaining loss.")
 @click.pass_obj
-def write_off_command(app: AppContext, number: str, reason: str, written_off_on: str | None) -> int:
+def write_off_command(
+    app: AppContext,
+    number: str,
+    reason: str,
+    written_off_on: str | None,
+    reverse: bool,
+    amount: str | None,
+) -> int:
     """Give up on what an invoice still owes, recording why and on which day."""
+    if reverse:
+        restored = app.write(
+            writeoff.reverse,
+            number=number,
+            reason=reason,
+            on=None if written_off_on is None else day_from_text(written_off_on, field="on"),
+            amount=None if amount is None else Money.parse(amount, field="amount"),
+        )
+        invoice = app.read(lambda tx: invoicing.require_by_number(tx, number))
+        totals = app.read(balance.amounts, invoice=invoice)
+        if app.json_output:
+            emit_json(
+                {
+                    "invoice": number,
+                    "restored": restored.format(),
+                    "reason": reason,
+                    "written_off": totals.written_off.format(),
+                    "outstanding": totals.open.format(),
+                }
+            )
+        else:
+            emit_line(f"restored {restored.format()} on {number}, {totals.open.format()} now open")
+        return 0
+    if amount is not None:
+        raise click.UsageError("--amount is only for --reverse")
     entry = app.write(
         writeoff.record_writeoff,
         number=number,
@@ -492,7 +540,7 @@ def write_off_command(app: AppContext, number: str, reason: str, written_off_on:
 def write_offs_command(app: AppContext, number: str | None, limit: int) -> int:
     """List the write-offs, newest first, optionally for one invoice."""
     database = app.require_database()
-    found = writeoff.writeoffs(database.read(), number=number, limit=limit)
+    found = writeoff.writeoffs(database.read(), number=number, limit=limit, history=True)
     emit_records(
         app,
         found,
@@ -576,7 +624,7 @@ def _action(app: AppContext, entry: actions.Action) -> int:
 @click.option("--on", "--cancelled-on", "on", default=None)
 @click.pass_obj
 def cancel_command(app: AppContext, entry: str, reason: str, on: str | None) -> int:
-    """Cancel a payment or refund by ID, preserving the original entry."""
+    """Cancel a payment, refund or application by ID, preserving the original entry."""
     return _action(
         app,
         app.write(

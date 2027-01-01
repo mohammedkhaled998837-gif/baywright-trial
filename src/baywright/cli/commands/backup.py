@@ -33,7 +33,9 @@ NEWEST_SCHEMA = MIGRATIONS[-1].version
 def backup_command(app: AppContext, out_dir: Path | None) -> int:
     """Write a copy of the database and the manifest that describes it."""
     directory = app.config.backup_dir if out_dir is None else out_dir
-    target, manifest = backup.create(app.require_database(), clock=app.clock, directory=directory)
+    target, manifest = backup.create(
+        app.require_database(any_version=True), clock=app.clock, directory=directory
+    )
     if app.json_output:
         emit_json({"path": str(target), "manifest": manifest.to_dict()})
         return 0

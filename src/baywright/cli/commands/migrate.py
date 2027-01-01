@@ -14,7 +14,7 @@ from baywright.db.schema import MIGRATIONS
 @click.pass_obj
 def migrate_command(app: AppContext) -> int:
     """Apply every migration the database has not seen yet."""
-    database = app.require_database()
+    database = app.require_database(any_version=True)
     before = applied_versions(database)
     applied = apply_migrations(database, clock=app.clock, migrations=MIGRATIONS)
     payload = {

@@ -161,6 +161,53 @@ def list_invoices(tx: Transaction, *, limit: int | None = None) -> list[Invoice]
     return [_to_invoice(row) for row in rows]
 
 
+def _void_blockers(tx: Transaction, bill: Invoice, *, replace: bool) -> list[str]:
+    """Give the clerk each live entry and the exact action that releases it."""
+    blockers = []
+    for row in tx.query_all(
+        """SELECT a.id,a.kind,i.number AS source,t.number AS destination
+        FROM invoice_action a JOIN invoice i ON i.id=a.invoice_id
+        LEFT JOIN invoice t ON t.id=a.target_id
+        WHERE (a.invoice_id=? OR a.target_id=?) AND a.kind IN ('apply','refund')
+        AND NOT EXISTS (SELECT 1 FROM application_cancel c WHERE c.application_id=a.id)
+        AND NOT EXISTS (SELECT 1 FROM invoice_action r WHERE r.refund_id=a.id)
+        ORDER BY a.occurred_at DESC,a.rowid DESC""",
+        (bill.id, bill.id),
+    ):
+        label = (
+            "refund"
+            if row["kind"] == "refund"
+            else f"application {row['source']} to {row['destination']}"
+        )
+        blockers.append(f"{label}: invoice cancel {row['id']} --reason REASON")
+    blockers.extend(
+        f"payment: invoice cancel {row['id']} --reason REASON"
+        for row in tx.query_all("SELECT id FROM active_payment WHERE invoice_id=?", (bill.id,))
+    )
+    for row in tx.query_all(
+        """SELECT taxable,SUM(amount_cents-tax_cents) AS net FROM invoice_fee
+        WHERE invoice_id=? GROUP BY taxable HAVING SUM(amount_cents)>0""",
+        (bill.id,),
+    ):
+        flag = "--taxed" if row["taxable"] else "--untaxed"
+        blockers.append(
+            f"fees: invoice uncharge {bill.number} --amount {Money(row['net']).format()} "
+            f"{flag} --reason REASON"
+        )
+    if balance.written_off_of(tx, bill.id).cents:
+        blockers.append(f"write-off: invoice write-off {bill.number} --reverse --reason REASON")
+    if not replace and (
+        balance.credited_of(tx, bill.id).cents
+        or tx.query_one(
+            "SELECT 1 FROM invoice_action WHERE kind='debit' AND invoice_id=?", (bill.id,)
+        )
+    ):
+        blockers.append(
+            f"service corrections: invoice void {bill.number} --replace --reason REASON"
+        )
+    return blockers
+
+
 def void(
     tx: Transaction,
     *,
@@ -169,6 +216,7 @@ def void(
     actor: str,
     number: str,
     reason: str,
+    replace: bool = False,
 ) -> Invoice:
     """Mark an invoice void, keeping it readable and taking it out of the numbers.
 
@@ -186,20 +234,13 @@ def void(
             "a void invoice needs a reason: it is the record of why the bill was wrong",
             number=number,
         )
-    taken = (
-        balance.paid_of(tx, invoice.id).cents
-        + balance.credited_of(tx, invoice.id).cents
-        + balance.written_off_of(tx, invoice.id).cents
-    )
-    if taken or tx.query_one(
-        "SELECT 1 FROM invoice_action WHERE (invoice_id=? OR target_id=?) "
-        "AND kind IN ('apply','debit')",
-        (invoice.id, invoice.id),
-    ):
+    blockers = _void_blockers(tx, invoice, replace=replace)
+    if blockers:
         raise ConflictError(
-            "this invoice has money against it: credit or write it off instead",
+            "this invoice has money against it. Clear these entries before reissuing:\n"
+            + "\n".join(blockers),
             number=number,
-            recorded=Money(taken).format(),
+            blockers=blockers,
         )
     moment = to_text(clock.now())
     support.set_column(

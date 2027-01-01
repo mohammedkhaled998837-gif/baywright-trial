@@ -127,7 +127,7 @@ passes `--force`, so a report never silently overwrites yesterday's.
 - `bay billing rate list` — List the storage rates, their first days and which are in force today.
 - `bay billing rate tier` — Price one block of usage and update unbilled charges under that tariff. Already issued bills keep their figures.
 - `bay billing run` — Price the storage from `--from` up to but excluding `--to`. Each tariff has its own line. Service months use the first day of the whole run.
-- `bay billing correct` — Give a charge ID and `--reason`. Set the new count with `--quantity` or the first day with `--start YYYY-MM-DD`. For storage, any line selects all rate spans for that owner, place, item and lot in the period. A specified quantity applies from the start through the end. Set `--free-days`, `--discount` (percent) or `--minimum` (money) to change the terms. Free days start on the first day on the shelf within the period. The discount comes next, then the minimum. Omitted terms stay in force. The unbilled price changes immediately. A live bill gets a dated credit or debit for the difference, including its tax.
+- `bay billing correct` — Give a charge ID and `--reason`. Set the new count with `--quantity` or the first day with `--start YYYY-MM-DD`. For storage, any line selects all rate spans for that owner, place, item and lot in the period. A specified quantity applies from the start through the end. Set `--free-days`, `--discount` (percent) or `--minimum` (money) to change the terms. Free days start on the first day on the shelf within the period. The discount comes next, then the minimum. Omitted terms stay in force. The unbilled price changes immediately. A live bill gets a dated credit or debit for the difference, including its tax. When a correction lowers a bill that has been written off, it reduces the outstanding loss first. Any excess reduces the balance or becomes money held.
 - `bay billing show` — List the charges already issued.
 
 ## Reports
@@ -218,16 +218,16 @@ passes `--force`, so a report never silently overwrites yesterday's.
 - `bay invoice credit` — Give a bill number, `--amount` and `--reason`. The default is `--includes-tax`. Use `--excludes-tax` for a net amount. On a paid bill the excess becomes money held for the customer.
 - `bay invoice refund` — Return money held on a bill with `bay invoice refund I1 --amount 12`. Optional `--on YYYY-MM-DD` and `--reason` record when and why. Keep the refund ID.
 - `bay invoice apply` — Use held money on another bill in the same currency for the same customer, as in `bay invoice apply I1 --to I2 --amount 12`.
-- `bay invoice cancel` — Cancel a payment or refund by ID with `--reason` and optional `--on YYYY-MM-DD`. The date defaults to today and cannot precede the entry. The original stays in the statement. A cancelled payment releases its reference.
+- `bay invoice cancel` — Cancel a payment, refund or application by ID with `--reason` and optional `--on YYYY-MM-DD`. The date defaults to today and cannot precede the entry. The original stays in the statement. Cancelling an application restores the source credit and reopens the destination in one step. Undo any later use on the destination first. Cancelling a payment releases its reference and restores any debt it recovered.
 - `bay invoice credit-batch` — Take one credit off a customer's open bills, oldest first.
 - `bay invoice credits` — List the credit notes, newest first.
-- `bay invoice pay` — Record money received against an invoice. A repeated customer reference names the earlier payment day and bill. Only use `--separate` on pay, settle or import when the repeated reference belongs to a separate transfer.
+- `bay invoice pay` — Record money received against an invoice. A repeated customer reference names the earlier payment day and bill. Only use `--separate` on pay, settle or import when the repeated reference belongs to a separate transfer. Use `bay invoice pay J1 --recover --amount 11.70 --paid-on 2026-12-10` for money previously written off. This restores exactly 11.70 of loss and records the receipt on the same day. Use a separate ordinary payment for any open balance.
 - `bay invoice dispute` — Record that the customer is arguing about a bill.
 - `bay invoice import` — Match a statement of receipts to the bills it pays, or settle a line with no invoice against one `--customer`, and record it.
 - `bay invoice history` — Show what was changed on one invoice, newest first, with who did it.
 - `bay invoice late-fees` — Quote the late fee every overdue bill has earned, or write them to the books.
-- `bay invoice fee` — Add a charge to a bill after it was issued, and say what it is for.
-- `bay invoice uncharge` — Take a charge back off a bill, keeping both lines and the reason.
+- `bay invoice fee` — Add a manual charge with `--amount` and `--reason`. The default is `--untaxed`. Use `--taxed` for a net amount subject to the invoice tax rate. For example, `bay invoice fee I2 --amount 20 --taxed --reason "pallet wrap"` adds 22.00 at 10%. Late fees remain untaxed.
+- `bay invoice uncharge` — Reverse the pre-tax amount with a reason. `bay invoice uncharge I2 --amount 20 --taxed --reason "wrap returned"` also reverses the tax. Specify `--taxed` or `--untaxed` when both types remain. With one type the command selects it automatically. Partial reversals share the remaining tax, including the last cent.
 - `bay invoice fees` — List the charges added after issue, newest first, with `--csv` for a file.
 - `bay invoice chase` — Draft the letters for every bill that needs chasing today, or one `--customer`, log them with `--record` and write them with `--save-dir`, each at the tone its customer has earned.
 - `bay invoice plan` — Split a bill into dated instalments, or record them as promises.
@@ -239,10 +239,10 @@ passes `--force`, so a report never silently overwrites yesterday's.
 - `bay invoice resolve` — Close a dispute once it has been settled.
 - `bay invoice settle` — Apply one payment across a customer's open invoices, oldest first, or show the split; a bill under dispute is named and left alone.
 - `bay invoice statement` — Show one invoice as a ledger, every movement of its balance.
-- `bay invoice void` — Mark an invoice void, keeping its number and releasing the period for issue under a fresh number.
-- `bay invoice write-off` — Give up on what an invoice still owes, recording why.
+- `bay invoice void` — To replace a bill, run `bay invoice void I2 --reason "wrong tax"`. The refusal lists commands to clear active entries. Cancel cash and transfers, reverse fees and restore any write-off first. If the bill has service credits or debits, add `--replace` to retire them with the old bill. This keeps the original number and history. Reissue the same period under a new number with the correct tax rate. A credit alone keeps the period invoiced.
+- `bay invoice write-off` — Give up on what an invoice still owes, recording why. To reopen the debt without recording money, run `bay invoice write-off J1 --reverse --reason "posted in error"`. Optionally specify `--amount` for a partial reversal and `--on YYYY-MM-DD` (alias `--written-off-on`) for the effective day. The defaults are the remaining loss and today.
 - `bay invoice write-off-candidates` — Give up on every late bill nothing has been paid against, in one pass.
-- `bay invoice write-offs` — List the write-offs, newest first.
+- `bay invoice write-offs` — List dated losses and their reversals, newest first. A reversal has a negative amount.
 - `bay invoice payments` — List the payments received, newest first.
 - `bay invoice show` — Show one invoice with the charges it includes.
 - `bay invoice list` — List the invoices issued, newest period first.

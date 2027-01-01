@@ -87,6 +87,7 @@ def _refuse_an_impossible_issue(
     if existing is not None:
         raise ConflictError(
             "this period is already invoiced",
+            hint=f"To replace it, run invoice void {existing['number']} --reason REASON first",
             number=str(existing["number"]),
             period_start=period_start.isoformat(),
             period_end=period_end.isoformat(),

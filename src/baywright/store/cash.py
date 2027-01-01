@@ -39,7 +39,7 @@ FROM (
     WHERE invoice_id IN (SELECT id FROM invoice WHERE voided_at IS NULL)
     UNION ALL
     SELECT written_off_at AS stamp, 'written_off' AS kind, amount_cents, invoice_id
-      FROM invoice_writeoff
+      FROM writeoff_entry
 )
 {where}
 GROUP BY month, kind
@@ -111,7 +111,7 @@ FROM (
     WHERE invoice_id IN (SELECT id FROM invoice WHERE voided_at IS NULL)
     UNION ALL
     SELECT written_off_at AS stamp, 'written_off' AS kind, amount_cents, invoice_id
-      FROM invoice_writeoff
+      FROM writeoff_entry
 )
 JOIN invoice ON invoice.id = invoice_id
 JOIN partner ON partner.id = invoice.customer_id

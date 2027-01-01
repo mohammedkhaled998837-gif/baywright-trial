@@ -1008,10 +1008,11 @@ def test_an_invoice_with_money_against_it_cannot_be_voided(invoke: Invoke) -> No
         "--to",
         TOMORROW,
     )
-    invoke("invoice", "pay", "INV-1", "--amount", "1.00")
+    payment = json.loads(invoke("--json", "invoice", "pay", "INV-1", "--amount", "1.00").stdout)
     result = invoke("invoice", "void", "INV-1", "--reason", "billed twice")
     assert result.exit_code == 1
-    assert "credit or write it off instead" in result.stderr
+    assert f"invoice cancel {payment['id']} --reason" in result.stderr
+    assert "credit or write it off instead" not in result.stderr
 
 
 def test_voiding_twice_is_refused_and_a_void_needs_a_reason(invoke: Invoke) -> None:

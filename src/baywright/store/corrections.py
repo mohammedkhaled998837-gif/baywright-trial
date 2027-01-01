@@ -229,7 +229,7 @@ def _post(
             includes_tax=False,
         )
     elif delta.cents > 0:
-        current = balance.taxable(tx, invoice)
+        current = balance.service(tx, invoice)
         tax = (current.net + delta).scaled(
             invoice.tax_basis_points, 10000, rounding=Rounding.HALF_UP
         ) - current.tax

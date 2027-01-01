@@ -60,7 +60,13 @@ def test_the_share_is_the_fees_against_what_was_billed(invoke: Invoke) -> None:
 def test_a_fee_on_a_voided_bill_is_left_out(invoke: Invoke) -> None:
     a_bill(invoke)
     invoke("invoice", "fee", "INV-1", "--amount", "2.00", "--reason", "waiting time")
-    invoke("invoice", "void", "INV-1", "--reason", "wrong customer")
+    void = ("invoice", "void", "INV-1", "--reason", "wrong customer")
+    blocked = invoke(*void)
+    assert blocked.exit_code == 1
+    assert "invoice uncharge INV-1 --amount 2.00" in blocked.stderr
+    reversal = invoke("invoice", "uncharge", "INV-1", "--amount", "2.00", "--reason", "rebill")
+    assert reversal.exit_code == 0
+    assert invoke(*void).exit_code == 0
     result = invoke("report", "fee-mix")
     assert result.exit_code == 0
     assert "no fee has been added after issue" in result.stdout

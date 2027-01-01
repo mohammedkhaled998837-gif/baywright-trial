@@ -22,7 +22,7 @@ from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.ids import IdFactory
 from baywright.money import Money, Rounding
-from baywright.store import balance, invoicing, payments, support, warehouse
+from baywright.store import balance, invoicing, payments, support, warehouse, writeoff
 
 CREDIT_PREFIX: Final[str] = "ivc"
 # One page of invoices is what a credit walks; a bigger book wants a window.
@@ -73,7 +73,11 @@ def record_credit(
     on: date | None = None,
     includes_tax: bool = True,
 ) -> Credit:
-    """Take an amount off an invoice, retaining the tax split."""
+    """Take an amount off an invoice, retaining the tax split.
+
+    Money already given up on is reduced first: a customer who never paid in full is not
+    owed cash because the bill became smaller.
+    """
     invoice = invoicing.require_live(tx, number, purpose="nothing can be credited against it")
     if amount.cents <= 0:
         raise ConflictError(
@@ -94,7 +98,7 @@ def record_credit(
             issued_on=day_of(from_text(invoice.issued_at), offset_hours=offset).isoformat(),
         )
     outstanding = balance.outstanding_of(tx, invoice.id)
-    covered = balance.taxable(tx, invoice)
+    covered = balance.service(tx, invoice)
     base = covered.gross if includes_tax else covered.net
     tax = Money(0)
     if base.cents > 0:
@@ -106,15 +110,34 @@ def record_credit(
             tax = Money(max(0, covered.tax.cents - new_tax.cents))
     if not includes_tax:
         amount = amount + tax
-    available = covered.gross.cents - balance.written_off_of(tx, invoice.id).cents
-    if amount.cents > available:
+    stamp = support.stamp_on(clock, on, offset_hours=offset, field="credited-on")
+    loss = balance.written_off_of(tx, invoice.id)
+    restored = min(amount.cents, loss.cents)
+    if amount.cents > covered.gross.cents:
         raise ConflictError(
             f"that is more than this invoice still owes: {outstanding.format()} is open",
             number=number,
             amount=amount.format(),
             outstanding=outstanding.format(),
-            hint=f"only {Money(max(0, available)).format()} of service remains creditable",
+            hint=f"only {covered.gross.format()} of service remains creditable",
         )
+    if restored:
+        # A credit dated before the loss reduces it from the day the loss was taken.
+        latest = tx.query_one(
+            "SELECT MAX(written_off_at) AS stamp FROM invoice_writeoff WHERE invoice_id = ?",
+            (invoice.id,),
+        )
+        writeoff.restore(
+            tx,
+            ids=ids,
+            clock=clock,
+            actor=actor,
+            invoice=invoice,
+            amount=Money(restored),
+            reason=reason,
+            stamp=max(stamp, str(latest["stamp"])) if latest else stamp,
+        )
+        outstanding += Money(restored)
     credit_id = support.audited_insert(
         tx,
         ids=ids,
@@ -129,7 +152,7 @@ def record_credit(
             "reason": reason.strip(),
             "tax_cents": tax.cents,
             "includes_tax": int(includes_tax),
-            "credited_at": support.stamp_on(clock, on, offset_hours=offset, field="credited-on"),
+            "credited_at": stamp,
         },
         detail={
             "number": number,

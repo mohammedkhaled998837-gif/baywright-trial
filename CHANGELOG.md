@@ -6,8 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.104.0] - 2027-01-01
+
 ### Added
 
+- Applications can be cancelled on both bills together. A later refund or
+  application identifies which entry to undo first.
+- Manual invoice fees can include tax at the bill's rate. Reversals return
+  the corresponding tax. Late fees remain untaxed.
+- `invoice pay --recover` records recovered debt. `invoice write-off --reverse`
+  reopens a mistaken loss without recording a receipt.
+- Schema 31 preserves existing charges as untaxed and keeps dated reversals.
 - `billing correct` revises the quantity, start day or storage terms and posts
   the difference to a live bill. Paid credits can be refunded or applied to
   another invoice. Payments and refunds can be cancelled with a dated reason.
@@ -16,6 +25,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Voiding a bill lists the entries that need clearing. `invoice void --replace`
+  permits reissue after service corrections once those entries are clear.
+- A downward quantity correction or a credit reduces a write-off before
+  turning any excess into customer credit.
+- Every command on a warehouse from an older version names `bay backup` and
+  `bay migrate` instead of failing with a database error.
 - Voiding a bill frees its period. Dated reports read the warehouse at the
   close of the requested day. Rates follow service dates across tariff changes.
 - Repeated customer references need explicit confirmation. Event dates reject

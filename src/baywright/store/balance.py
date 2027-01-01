@@ -36,7 +36,7 @@ def credited_of(tx: Transaction, invoice_id: str) -> Money:
 def written_off_of(tx: Transaction, invoice_id: str) -> Money:
     """What has been given up on for one invoice, which is zero when nothing has."""
     row: sqlite3.Row | None = tx.query_one(
-        "SELECT COALESCE(SUM(amount_cents), 0) AS total FROM invoice_writeoff WHERE invoice_id = ?",
+        "SELECT COALESCE(SUM(amount_cents), 0) AS total FROM writeoff_entry WHERE invoice_id = ?",
         (invoice_id,),
     )
     return Money(0 if row is None else int(row["total"]))
@@ -148,7 +148,7 @@ def billed_gross(tx: Transaction, invoice: invoicing.Invoice) -> Money:
     )
 
 
-def taxable(tx: Transaction, invoice: invoicing.Invoice) -> Taxable:
+def service(tx: Transaction, invoice: invoicing.Invoice) -> Taxable:
     """Remaining taxable service. Cash, write-offs and late fees do not change tax."""
     row = tx.query_one(
         """
@@ -164,3 +164,16 @@ def taxable(tx: Transaction, invoice: invoicing.Invoice) -> Taxable:
     return Taxable(
         Money(invoice.subtotal.cents + int(row["net"])), Money(invoice.tax.cents + int(row["tax"]))
     )
+
+
+def taxable(tx: Transaction, invoice: invoicing.Invoice) -> Taxable:
+    """Taxed extras carry their own tax, independent of service corrections."""
+    base = service(tx, invoice)
+    row = tx.query_one(
+        """SELECT COALESCE(SUM(amount_cents-tax_cents),0) AS net,COALESCE(SUM(tax_cents),0) AS tax
+        FROM invoice_fee WHERE taxable=1 AND invoice_id=?""",
+        (invoice.id,),
+    )
+    if row is None:
+        return base
+    return Taxable(base.net + Money(row["net"]), base.tax + Money(row["tax"]))

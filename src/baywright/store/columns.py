@@ -143,6 +143,21 @@ TABLE_COLUMNS: Final[dict[str, frozenset[str]]] = {
             "updated_at",
         }
     ),
+    "application_cancel": frozenset(
+        {"id", "application_id", "occurred_at", "reason", "created_at", "updated_at"}
+    ),
+    "debt_restoration": frozenset(
+        {
+            "id",
+            "writeoff_id",
+            "payment_id",
+            "amount_cents",
+            "occurred_at",
+            "reason",
+            "created_at",
+            "updated_at",
+        }
+    ),
     "invoice_action": frozenset(
         {
             "id",
@@ -193,6 +208,8 @@ TABLE_COLUMNS: Final[dict[str, frozenset[str]]] = {
             "currency",
             "reason",
             "charged_on",
+            "taxable",
+            "tax_cents",
             "created_at",
             "updated_at",
         }

@@ -21,8 +21,8 @@ from baywright.clock import Clock, day_of, from_text
 from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.ids import IdFactory
-from baywright.money import Money
-from baywright.store import balance, invoicing, support, warehouse
+from baywright.money import Money, Rounding
+from baywright.store import invoicing, support, warehouse
 
 FEE_PREFIX: Final[str] = "ivf"
 
@@ -38,6 +38,12 @@ class Fee:
     currency: str
     reason: str
     charged_on: date
+    taxable: bool = False
+    tax: Money = Money(0)
+
+    @property
+    def net(self) -> Money:
+        return self.amount - self.tax
 
 
 def _to_fee(row: sqlite3.Row) -> Fee:
@@ -49,6 +55,8 @@ def _to_fee(row: sqlite3.Row) -> Fee:
         currency=str(row["currency"]),
         reason=str(row["reason"]),
         charged_on=date.fromisoformat(str(row["charged_on"])),
+        taxable=bool(row["taxable"]),
+        tax=Money(row["tax_cents"]),
     )
 
 
@@ -62,6 +70,7 @@ def charge(
     amount: Money,
     reason: str,
     charged_on: date | None = None,
+    taxable: bool = False,
 ) -> Fee:
     """Add a charge to an invoice, dated and with its reason kept."""
     if amount.cents <= 0:
@@ -84,6 +93,11 @@ def charge(
             charged_on=day.isoformat(),
             issued_on=issued_on.isoformat(),
         )
+    tax = (
+        amount.scaled(invoice.tax_basis_points, 10000, rounding=Rounding.HALF_UP)
+        if taxable
+        else Money(0)
+    )
     fee_id = support.audited_insert(
         tx,
         ids=ids,
@@ -93,12 +107,19 @@ def charge(
         prefix=FEE_PREFIX,
         values={
             "invoice_id": invoice.id,
-            "amount_cents": amount.cents,
+            "amount_cents": (amount + tax).cents,
+            "taxable": int(taxable),
+            "tax_cents": tax.cents,
             "currency": invoice.currency,
             "reason": reason.strip(),
             "charged_on": day.isoformat(),
         },
-        detail={"number": number, "cents": amount.cents, "reason": reason.strip()},
+        detail={
+            "number": number,
+            "cents": (amount + tax).cents,
+            "tax_cents": tax.cents,
+            "reason": reason.strip(),
+        },
     )
     row = tx.query_one(
         "SELECT fee.*, invoice.number AS number FROM invoice_fee fee "
@@ -182,6 +203,40 @@ def by_customer(tx: Transaction, *, limit: int | None = None) -> list[CustomerFe
     )
 
 
+def _reversal_tax(
+    tx: Transaction, invoice_id: str, day: date, net: Money, taxable: bool | None
+) -> tuple[bool, Money]:
+    """Do not consume fees already reversed on a later day."""
+    rows = tx.query_all(
+        """WITH fees AS (
+          SELECT taxable,amount_cents,tax_cents,charged_on FROM invoice_fee WHERE invoice_id=?
+          UNION ALL SELECT 0,0,0,? UNION ALL SELECT 1,0,0,?
+        ), running AS (
+          SELECT taxable, SUM(SUM(amount_cents-tax_cents)) OVER w AS net,
+            SUM(SUM(tax_cents)) OVER w AS tax
+          FROM fees
+          GROUP BY taxable, MAX(charged_on,?)
+          WINDOW w AS (PARTITION BY taxable ORDER BY MAX(charged_on,?))
+        )
+        SELECT taxable, MIN(net) AS net, MIN(tax) AS tax FROM running GROUP BY taxable""",
+        (invoice_id,) + (day.isoformat(),) * 4,
+    )
+    pools = {
+        bool(row["taxable"]): (int(row["net"]), int(row["tax"])) for row in rows if row["net"] > 0
+    }
+    if taxable is None:
+        if len(pools) > 1:
+            raise ConflictError("choose --taxed or --untaxed to take back the right fee")
+        taxable = next(iter(pools), False)
+    remaining, tax = pools.get(taxable, (0, 0))
+    if net.cents > remaining:
+        raise ConflictError(
+            f"only {Money(remaining).format()} has been charged to this invoice "
+            "and is still available for this reversal"
+        )
+    return taxable, Money(tax).scaled(net.cents, remaining, rounding=Rounding.HALF_UP)
+
+
 def reverse(
     tx: Transaction,
     *,
@@ -192,6 +247,7 @@ def reverse(
     amount: Money,
     reason: str,
     reversed_on: date | None = None,
+    taxable: bool | None = None,
 ) -> Fee:
     """Take a charge back off a bill, as its own dated row with the reason kept.
 
@@ -209,13 +265,6 @@ def reverse(
         raise ConflictError("a reversal needs a reason somebody can read back", number=number)
     invoice = invoicing.require_live(tx, number, purpose="nothing can be taken off it")
     offset = warehouse.offset_hours(tx)
-    charged = balance.fees_of(tx, invoice.id)
-    if amount.cents > charged.cents:
-        raise ConflictError(
-            f"only {charged.format()} has been charged to this invoice",
-            number=number,
-            charged=charged.format(),
-        )
     issued_on = day_of(from_text(invoice.issued_at), offset_hours=offset)
     day = day_of(
         from_text(support.stamp_on(clock, reversed_on, field="reversed-on", offset_hours=offset)),
@@ -227,6 +276,7 @@ def reverse(
             number=number,
             reversed_on=day.isoformat(),
         )
+    taxable, tax = _reversal_tax(tx, invoice.id, day, amount, taxable)
     fee_id = support.audited_insert(
         tx,
         ids=ids,
@@ -236,12 +286,19 @@ def reverse(
         prefix=FEE_PREFIX,
         values={
             "invoice_id": invoice.id,
-            "amount_cents": -amount.cents,
+            "amount_cents": -(amount + tax).cents,
+            "taxable": int(taxable),
+            "tax_cents": -tax.cents,
             "currency": invoice.currency,
             "reason": f"reversal: {reason.strip()}",
             "charged_on": day.isoformat(),
         },
-        detail={"number": number, "cents": -amount.cents, "reason": reason.strip()},
+        detail={
+            "number": number,
+            "cents": -(amount + tax).cents,
+            "tax_cents": -tax.cents,
+            "reason": reason.strip(),
+        },
     )
     row = tx.query_one(
         "SELECT fee.*, invoice.number AS number FROM invoice_fee fee "

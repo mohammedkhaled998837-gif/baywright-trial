@@ -18,8 +18,9 @@ from typing import Concatenate, ParamSpec, TypeVar
 
 from baywright.clock import day_start, to_text
 from baywright.db.connection import Transaction
-from baywright.db.schema.corrections import ACTION_ENTRIES, ACTIVE_PAYMENTS, VERSIONED
+from baywright.db.schema.corrections import ACTIVE_PAYMENTS, VERSIONED
 from baywright.db.schema.ownership import ON_HAND
+from baywright.db.schema.reversals import LOSS_ENTRIES, REMAINING_LOSSES, REVISED_ACTIONS
 from baywright.store import warehouse
 
 P = ParamSpec("P")
@@ -31,6 +32,8 @@ _EVENTS = {
     "invoice_credit": "credited_at",
     "invoice_writeoff": "written_off_at",
     "invoice_action": "occurred_at",
+    "application_cancel": "occurred_at",
+    "debt_restoration": "occurred_at",
     "invoice_promise": "noted_at",
     "invoice_reminder": "sent_at",
     "invoice_line": "created_at",
@@ -70,7 +73,7 @@ def _views(tx: Transaction) -> None:
         tx.execute(_EVENT.substitute(table=table, stamp=stamp))
     tx.execute("""CREATE TEMP VIEW invoice_fee AS SELECT * FROM main.invoice_fee
         WHERE charged_on <= (SELECT day FROM report_day ORDER BY rowid DESC LIMIT 1)""")
-    for view in (ON_HAND, ACTIVE_PAYMENTS, ACTION_ENTRIES):
+    for view in (ON_HAND, ACTIVE_PAYMENTS, REVISED_ACTIONS, LOSS_ENTRIES, REMAINING_LOSSES):
         tx.execute(view.replace("CREATE VIEW", "CREATE TEMP VIEW"))
 
 
@@ -98,6 +101,8 @@ def at_close(tx: Transaction | None, day: date) -> Iterator[None]:
         tx.execute("DELETE FROM report_day WHERE rowid=(SELECT MAX(rowid) FROM report_day)")
         if previous is None:
             for table in (
+                "remaining_writeoff",
+                "writeoff_entry",
                 "action_entry",
                 "active_payment",
                 "stock_on_hand",

@@ -481,7 +481,7 @@ def test_upgrade_of_an_existing_paid_and_disputed_book(tmp_path: Path, clock: Fi
                   VALUES (?,?, 'desk',?, 'invoice','old')""",
                     (action, f"2026-03-{day}T09:00:00.000000+00:00", action),
                 )
-        assert apply_migrations(db, clock=clock, migrations=MIGRATIONS) == [30]
+        assert apply_migrations(db, clock=clock, migrations=MIGRATIONS) == [30, 31]
         tx = db.read()
         assert tx.query_all("PRAGMA foreign_key_check") == []
         bill = invoicing.require_by_number(tx, "I")

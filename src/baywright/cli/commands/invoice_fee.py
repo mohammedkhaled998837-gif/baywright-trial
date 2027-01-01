@@ -29,9 +29,17 @@ def fee_dict(fee: fees.Fee) -> dict[str, object]:
         "invoice": fee.invoice_number,
         "charged_on": fee.charged_on.isoformat(),
         "amount": fee.amount.format(),
+        "net": fee.net.format(),
+        "tax": fee.tax.format(),
+        "taxed": fee.taxable,
+        "id": fee.id,
         "currency": fee.currency,
         "reason": fee.reason,
     }
+
+
+def _tax_label(fee: fees.Fee) -> str:
+    return f"taxed, net {fee.net.format()}, tax {fee.tax.format()}" if fee.taxable else "untaxed"
 
 
 def fee_row(fee: fees.Fee) -> list[str]:
@@ -50,13 +58,19 @@ def fee_row(fee: fees.Fee) -> list[str]:
 @click.option("--amount", "amount_text", required=True, help="Charge to add, for example 25.00.")
 @click.option("--reason", required=True, help="What the charge is for, kept with it.")
 @click.option("--charged-on", "charged_on", default=None, help="Day of the charge, YYYY-MM-DD.")
+@click.option(
+    "--taxed/--untaxed",
+    default=False,
+    help="Add the invoice tax rate to the amount. Default: untaxed.",
+)
 @click.pass_obj
 def fee_command(
-    app: AppContext, number: str, amount_text: str, reason: str, charged_on: str | None
+    app: AppContext, number: str, amount_text: str, reason: str, charged_on: str | None, taxed: bool
 ) -> int:
     """Add a charge to an invoice after it was issued, and say what it is for."""
     fee = app.write(
         fees.charge,
+        taxable=taxed,
         number=number,
         amount=Money.parse(amount_text, field="amount"),
         reason=reason,
@@ -68,7 +82,7 @@ def fee_command(
         return 0
     emit_line(
         f"charged {fee.amount.format()} {fee.currency} to {fee.invoice_number} for "
-        f"{fee.reason}; {outstanding.format()} now open"
+        f"{fee.reason} ({_tax_label(fee)}), {outstanding.format()} now open"
     )
     return 0
 
@@ -203,13 +217,24 @@ def late_fees_command(
 )
 @click.option("--reason", required=True, help="Why it is being taken back, kept with it.")
 @click.option("--reversed-on", "reversed_on", default=None, help="Day of the reversal, YYYY-MM-DD.")
+@click.option(
+    "--taxed/--untaxed",
+    default=None,
+    help="Choose which fees to reverse. Enter the pre-tax amount.",
+)
 @click.pass_obj
 def uncharge_command(
-    app: AppContext, number: str, amount_text: str, reason: str, reversed_on: str | None
+    app: AppContext,
+    number: str,
+    amount_text: str,
+    reason: str,
+    reversed_on: str | None,
+    taxed: bool | None,
 ) -> int:
     """Take a charge back off an invoice, leaving both the charge and the reason on it."""
     fee = app.write(
         fees.reverse,
+        taxable=taxed,
         number=number,
         amount=Money.parse(amount_text, field="amount"),
         reason=reason,
@@ -223,7 +248,7 @@ def uncharge_command(
         return 0
     emit_line(
         f"took {fee.amount.format()} {fee.currency} back off {fee.invoice_number} for "
-        f"{fee.reason}; {outstanding.format()} now open"
+        f"{fee.reason} ({_tax_label(fee)}), {outstanding.format()} now open"
     )
     return 0
 

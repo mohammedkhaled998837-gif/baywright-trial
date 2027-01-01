@@ -75,6 +75,37 @@ def record(
     return Action(identifier, invoice.number, kind, amount, stamp, reason.strip())
 
 
+def _check_destination(tx: Transaction, application: str, stamp: str) -> None:
+    """Undo downstream payments first, including on a backdated cancellation."""
+    rows = tx.query_all(
+        """SELECT a.id, t.number AS destination, i.number AS bill, a.kind,
+                  COALESCE(c.occurred_at, r.occurred_at) AS undone
+           FROM invoice_action original
+           JOIN invoice i ON i.id=original.target_id
+           JOIN invoice_action a ON a.invoice_id=i.id
+           LEFT JOIN invoice t ON t.id=a.target_id
+           LEFT JOIN application_cancel c ON c.application_id=a.id
+           LEFT JOIN invoice_action r ON r.refund_id=a.id
+           WHERE original.id=? AND a.kind IN ('refund','apply')
+           AND (a.occurred_at,a.rowid)>(original.occurred_at,original.rowid)
+           ORDER BY a.occurred_at DESC,a.rowid DESC""",
+        (application,),
+    )
+    offset = warehouse.offset_hours(tx)
+    for row in rows:
+        if row["undone"] and day_of(from_text(row["undone"]), offset_hours=offset) <= day_of(
+            from_text(stamp), offset_hours=offset
+        ):
+            continue
+        where = "refund" if row["kind"] == "refund" else f"application to {row['destination']}"
+        advice = (
+            f"cancel on or after {day_of(from_text(row['undone']), offset_hours=offset)}"
+            if row["undone"]
+            else f"first run invoice cancel {row['id']} --reason REASON"
+        )
+        raise ConflictError(f"{row['bill']} used this money for {where} {row['id']}. {advice}")
+
+
 def cancel(
     tx: Transaction,
     *,
@@ -90,15 +121,17 @@ def cancel(
         SELECT i.number,p.amount_cents,p.paid_at AS stamp,'payment' AS kind
         FROM invoice_payment p JOIN invoice i ON i.id=p.invoice_id WHERE p.id=?
         UNION ALL
-        SELECT i.number,a.amount_cents,a.occurred_at,'refund'
+        SELECT i.number,a.amount_cents,a.occurred_at,a.kind
         FROM invoice_action a JOIN invoice i ON i.id=a.invoice_id
-        WHERE a.id=? AND a.kind='refund'""",
+        WHERE a.id=? AND a.kind IN ('refund','apply')""",
         (entry, entry),
     )
     if row is None:
-        raise ConflictError("no payment or refund has that ID", entry=entry)
+        raise ConflictError("no payment, refund or application has that ID", entry=entry)
     if tx.query_one(
-        "SELECT id FROM invoice_action WHERE payment_id=? OR refund_id=?", (entry, entry)
+        "SELECT id FROM invoice_action WHERE payment_id=? OR refund_id=? "
+        "UNION ALL SELECT id FROM application_cancel WHERE application_id=?",
+        (entry, entry, entry),
     ):
         raise ConflictError("this entry is already cancelled", entry=entry)
     offset = warehouse.offset_hours(tx)
@@ -108,6 +141,29 @@ def cancel(
     ):
         raise ConflictError("a cancellation cannot come before the entry it cancels")
     invoice = invoicing.require_live(tx, row["number"], purpose="cannot cancel an entry")
+    if row["kind"] == "apply":
+        if not reason.strip():
+            raise ConflictError("a cancellation needs a reason")
+        stamp = max(stamp, str(row["stamp"]))
+        _check_destination(tx, entry, stamp)
+        identifier = support.audited_insert(
+            tx,
+            ids=ids,
+            clock=clock,
+            actor=actor,
+            table="application_cancel",
+            prefix="act",
+            values={"application_id": entry, "occurred_at": stamp, "reason": reason.strip()},
+            detail={"application": entry, "invoice": invoice.number, "reason": reason.strip()},
+        )
+        return Action(
+            identifier,
+            invoice.number,
+            "cancel-apply",
+            Money(row["amount_cents"]),
+            stamp,
+            reason.strip(),
+        )
     payment = row["kind"] == "payment"
     return record(
         tx,

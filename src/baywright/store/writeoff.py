@@ -118,20 +118,124 @@ def record_writeoff(
     return _to_writeoff(row)
 
 
+def _available(tx: Transaction, invoice_id: str, day: date) -> list[tuple[str, int]]:
+    """Find how much can be restored without undoing a later recovery twice."""
+    offset = warehouse.offset_hours(tx)
+    rows = tx.query_all(
+        """SELECT original_id,written_off_at,amount_cents FROM writeoff_entry
+           WHERE invoice_id=? ORDER BY written_off_at, original_id""",
+        (invoice_id,),
+    )
+    running: dict[str, int] = {}
+    ceilings: dict[str, int] = {}
+    for row in rows:
+        loss = str(row["original_id"])
+        previous = running.get(loss, 0)
+        if day_of(from_text(row["written_off_at"]), offset_hours=offset) > day:
+            ceilings[loss] = min(previous, ceilings.get(loss, previous))
+        running[loss] = previous + int(row["amount_cents"])
+    return [(loss, min(current, ceilings.get(loss, current))) for loss, current in running.items()]
+
+
+def restore(
+    tx: Transaction,
+    *,
+    ids: IdFactory,
+    clock: Clock,
+    actor: str,
+    invoice: invoicing.Invoice,
+    amount: Money | None,
+    reason: str,
+    stamp: str,
+    payment_id: str | None = None,
+) -> Money:
+    """Reopen the oldest remaining losses first. Recovery also posts a payment."""
+    if not reason.strip():
+        raise ConflictError("a write-off reversal needs a reason")
+    if amount is not None and amount.cents <= 0:
+        raise ConflictError("a write-off reversal must be more than zero")
+    available = _available(tx, invoice.id, warehouse.calendar_day(tx, from_text(stamp)))
+    ceiling = sum(cents for _, cents in available)
+    if not ceiling:
+        if balance.written_off_of(tx, invoice.id).cents:
+            raise ConflictError("cannot reverse before the write-off is available")
+        raise ConflictError("this bill has nothing left written off")
+    if amount is None:
+        amount = Money(ceiling)
+    if amount.cents > ceiling:
+        raise ConflictError(f"only {Money(ceiling).format()} remains written off for that day")
+    left = amount.cents
+    for loss, capacity in available:
+        take = min(left, capacity)
+        if take > 0:
+            support.audited_insert(
+                tx,
+                ids=ids,
+                clock=clock,
+                actor=actor,
+                table="debt_restoration",
+                prefix="idr",
+                values={
+                    "writeoff_id": loss,
+                    "payment_id": payment_id,
+                    "amount_cents": take,
+                    "occurred_at": stamp,
+                    "reason": reason.strip(),
+                },
+                detail={
+                    "number": invoice.number,
+                    "writeoff": loss,
+                    "payment": payment_id,
+                    "amount": Money(take).format(),
+                    "reason": reason.strip(),
+                },
+            )
+            left -= take
+    return amount
+
+
+def reverse(
+    tx: Transaction,
+    *,
+    ids: IdFactory,
+    clock: Clock,
+    actor: str,
+    number: str,
+    amount: Money | None,
+    reason: str,
+    on: date | None = None,
+) -> Money:
+    invoice = invoicing.require_live(tx, number, purpose="cannot reverse a write-off")
+    stamp = support.stamp_on(clock, on, field="on", offset_hours=warehouse.offset_hours(tx))
+    return restore(
+        tx,
+        ids=ids,
+        clock=clock,
+        actor=actor,
+        invoice=invoice,
+        amount=amount,
+        reason=reason,
+        stamp=stamp,
+    )
+
+
 def writeoffs(
-    tx: Transaction, *, number: str | None = None, limit: int | None = None
+    tx: Transaction, *, number: str | None = None, limit: int | None = None, history: bool = False
 ) -> list[WriteOff]:
     """Write-offs newest first, optionally for one invoice."""
     support.check_page_size(limit)
     rows = tx.query_page(
-        "SELECT writeoff.*, invoice.number AS number FROM invoice_writeoff writeoff "
-        "JOIN invoice ON invoice.id = writeoff.invoice_id "
-        "WHERE (? IS NULL OR invoice.number = ?) "
-        "ORDER BY writeoff.written_off_at DESC, writeoff.id LIMIT ?",
-        (
-            number,
-            number,
-        ),
+        """WITH entries AS (
+             SELECT id,invoice_id,amount_cents,currency,reason,written_off_at
+             FROM remaining_writeoff WHERE NOT ?1
+             UNION ALL
+             SELECT id,invoice_id,amount_cents,currency,reason,written_off_at
+             FROM writeoff_entry WHERE ?1
+           )
+           SELECT e.*, i.number FROM entries e JOIN invoice i ON i.id=e.invoice_id
+           WHERE (?2 IS NULL OR i.number=?2)
+           ORDER BY e.written_off_at DESC,e.id LIMIT ?""",
+        (history, number),
         limit=limit,
     )
     return [_to_writeoff(row) for row in rows]
