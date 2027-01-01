@@ -18,10 +18,9 @@ from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
-from baywright.scaled import Rounding
 from baywright.store import payments
+from baywright.store.report_shares import money_share as _share_of
 
-BASIS_POINTS: Final[int] = 10_000
 DAYS: Final[tuple[str, ...]] = (
     "Monday",
     "Tuesday",
@@ -57,14 +56,3 @@ def by_day(tx: Transaction) -> list[tuple[DayMoney, int]]:
     ]
     ranked = sorted(found, key=lambda row: DAYS.index(row.day))
     return [(row, _share_of(row.amount, whole)) for row in ranked]
-
-
-def _share_of(part: Money, whole: Money) -> int:
-    """A part of a whole in basis points, rounded the way money is rounded here."""
-    if whole.cents == 0:
-        return 0
-    return (
-        Money(part.cents)
-        .scaled(numerator=BASIS_POINTS, denominator=whole.cents, rounding=Rounding.HALF_UP)
-        .cents
-    )

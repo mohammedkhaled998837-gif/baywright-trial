@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
-from baywright.store import invoicing
+from baywright.store import bill_totals
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,17 +41,9 @@ class CustomerYield:
 
 def by_customer(tx: Transaction) -> list[CustomerYield]:
     """Every customer with a live bill, the one worth most per bill first."""
-    running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx):
-        if invoice.voided_at is not None:
-            continue
-        row = running.setdefault(invoice.customer_code or "", [0, 0])
-        row[0] += 1
-        row[1] += invoice.subtotal.cents
-    found = [
-        CustomerYield(customer=customer, bills=counts[0], charged=Money(counts[1]))
-        for customer, counts in running.items()
-    ]
+    found = bill_totals.live_by_customer(
+        tx, bill_totals.customer_code, lambda bill: bill.subtotal, CustomerYield
+    )
     return sorted(found, key=lambda row: (-row.per_bill.cents, row.customer))
 
 

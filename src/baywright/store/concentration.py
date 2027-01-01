@@ -13,14 +13,11 @@ a late payment. Voided bills are left out, and a customer with no live bill is n
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
-from baywright.scaled import Rounding
-from baywright.store import invoicing
-
-BASIS_POINTS: Final[int] = 10_000
+from baywright.store import bill_totals
+from baywright.store.report_shares import money_share as _share_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,30 +29,11 @@ class CustomerShare:
     billed: Money
 
 
-def _share_of(part: Money, whole: Money) -> int:
-    """A part of a whole in basis points, rounded the way money is rounded here."""
-    if whole.cents == 0:
-        return 0
-    return (
-        Money(part.cents)
-        .scaled(numerator=BASIS_POINTS, denominator=whole.cents, rounding=Rounding.HALF_UP)
-        .cents
-    )
-
-
 def book(tx: Transaction) -> list[CustomerShare]:
     """Every customer with a live bill, the largest share of the book first."""
-    running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx):
-        if invoice.voided_at is not None:
-            continue
-        row = running.setdefault(invoice.customer_code or "", [0, 0])
-        row[0] += 1
-        row[1] += invoice.subtotal.cents
-    found = [
-        CustomerShare(customer=customer, invoices=counts[0], billed=Money(counts[1]))
-        for customer, counts in running.items()
-    ]
+    found = bill_totals.live_by_customer(
+        tx, bill_totals.customer_code, lambda bill: bill.subtotal, CustomerShare
+    )
     return sorted(found, key=lambda row: (-row.billed.cents, row.customer))
 
 

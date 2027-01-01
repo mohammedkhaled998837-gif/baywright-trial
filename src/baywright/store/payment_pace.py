@@ -21,7 +21,7 @@ from typing import Final
 from baywright.clock import day_of, from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import warehouse
+from baywright.store import customer_lag, warehouse
 
 PAID: Final[str] = (
     "SELECT bill.number AS number, COALESCE(partner.code, '') AS customer, "
@@ -79,21 +79,5 @@ def payments(tx: Transaction) -> list[PaymentPace]:
 
 def by_customer(tx: Transaction) -> list[CustomerPace]:
     """The same payments per customer, the slowest average first."""
-    running: dict[str, list[int]] = {}
-    for payment in payments(tx):
-        row = running.setdefault(payment.customer, [0, 0, 0, 0])
-        row[0] += 1
-        row[1] += payment.days
-        row[2] = max(row[2], payment.days)
-        row[3] += payment.amount.cents
-    found = [
-        CustomerPace(
-            customer=customer,
-            payments=counts[0],
-            days=counts[1] // counts[0],
-            worst_days=counts[2],
-            amount=Money(counts[3]),
-        )
-        for customer, counts in running.items()
-    ]
-    return sorted(found, key=lambda row: (-row.days, row.customer))
+    events = ((payment.customer, payment.days, payment.amount) for payment in payments(tx))
+    return customer_lag.by_customer(events, CustomerPace)

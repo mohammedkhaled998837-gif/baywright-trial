@@ -11,19 +11,9 @@ Only active items are listed, and only those that have never appeared on an orde
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from baywright.db.connection import Transaction
-from baywright.spec.enums import RecordStatus
-from baywright.store import items
-
-
-@dataclass(frozen=True, slots=True)
-class NeverSold:
-    """One item never ordered: its SKU and what it is called."""
-
-    sku: str
-    name: str
+from baywright.store.catalog_checks import ItemName as NeverSold
+from baywright.store.catalog_checks import active_items
 
 
 def items_never_ordered(tx: Transaction) -> list[NeverSold]:
@@ -31,9 +21,4 @@ def items_never_ordered(tx: Transaction) -> list[NeverSold]:
     ordered = {
         str(row["item_id"]) for row in tx.query_all("SELECT DISTINCT item_id FROM order_line")
     }
-    found = [
-        NeverSold(sku=item.sku, name=item.name)
-        for item in items.list_items(tx, status=RecordStatus.ACTIVE)
-        if item.id not in ordered
-    ]
-    return sorted(found, key=lambda row: row.sku)
+    return active_items(tx, lambda item: item.id not in ordered)

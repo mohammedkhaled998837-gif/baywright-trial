@@ -18,7 +18,7 @@ from datetime import date
 from baywright.clock import day_of, from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import invoicing, warehouse, writeoff
+from baywright.store import customer_lag, invoicing, warehouse, writeoff
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,21 +84,5 @@ def write_offs(tx: Transaction) -> list[WriteOffLag]:
 
 def by_customer(tx: Transaction) -> list[CustomerWriteOff]:
     """The same write-offs per customer, the longest average first."""
-    running: dict[str, list[int]] = {}
-    for entry in write_offs(tx):
-        row = running.setdefault(entry.customer, [0, 0, 0, 0])
-        row[0] += 1
-        row[1] += entry.days
-        row[2] = max(row[2], entry.days)
-        row[3] += entry.amount.cents
-    found = [
-        CustomerWriteOff(
-            customer=customer,
-            write_offs=counts[0],
-            days=counts[1] // counts[0],
-            worst_days=counts[2],
-            amount=Money(counts[3]),
-        )
-        for customer, counts in running.items()
-    ]
-    return sorted(found, key=lambda row: (-row.days, row.customer))
+    events = ((entry.customer, entry.days, entry.amount) for entry in write_offs(tx))
+    return customer_lag.by_customer(events, CustomerWriteOff)

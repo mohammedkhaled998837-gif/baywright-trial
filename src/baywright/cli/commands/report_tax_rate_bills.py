@@ -1,9 +1,4 @@
-"""The bills-at-a-rate page: the live bills charged at one tax rate.
-
-Its own module because the money reports in
-:mod:`baywright.cli.commands.report_finance` already fill a page; the group object is
-imported from there so the command sits under ``bay report`` with the others.
-"""
+"""The bills-at-a-rate page: the live bills charged at one tax rate."""
 
 from __future__ import annotations
 
@@ -11,11 +6,11 @@ import click
 
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report
 from baywright.errors import InputError
 from baywright.store import tax_rate_bills
 
-BILL_HEADERS = ("CUSTOMER", "BILL", "PERIOD", "SUBTOTAL", "TAX")
 BASIS_POINTS: int = 100
 
 
@@ -32,46 +27,41 @@ def _rate(percent: str) -> float:
 
 @report_group.command("tax-rate-bills")
 @click.option("--percent", default="14", help="The tax rate to list, as a percent.")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def tax_rate_bills_command(app: AppContext, percent: str, csv_target: str | None) -> int:
     """The live bills charged at one tax rate, with the money they carried."""
     rate = _rate(percent)
     points = round(rate * BASIS_POINTS)
     found = app.read(lambda tx: tax_rate_bills.at_rate(tx, basis_points=points))
-    rows = [
-        [bill.customer, bill.number, bill.period, bill.subtotal.format(), bill.tax.format()]
-        for bill in found
-    ]
-    if csv_target is not None:
-        return emit_csv(headers=BILL_HEADERS, rows=rows, target=csv_target, label="bills")
-    if app.json_output:
-        emit_json(
-            {
-                "count": len(found),
-                "basis_points": points,
-                "bills": [
-                    {
-                        "customer": bill.customer,
-                        "number": bill.number,
-                        "period": bill.period,
-                        "subtotal": bill.subtotal.format(),
-                        "tax": bill.tax.format(),
-                    }
-                    for bill in found
-                ],
-            }
-        )
-        return 0
-    if not found:
-        emit_line(f"no live bill has been charged at {rate:.2f}%")
-        return 0
-    emit_line(render_table(BILL_HEADERS, rows))
-    tax = app.read(lambda tx: tax_rate_bills.tax_at_rate(tx, basis_points=points))
-    emit_line(f"{len(found)} bills at {rate:.2f}%, {tax.format()} of tax")
-    return 0
+
+    def closing() -> str:
+        tax = app.read(lambda tx: tax_rate_bills.tax_at_rate(tx, basis_points=points))
+        return f"{len(found)} bills at {rate:.2f}%, {tax.format()} of tax"
+
+    return emit_report(
+        app,
+        headers=("CUSTOMER", "BILL", "PERIOD", "SUBTOTAL", "TAX"),
+        rows=[
+            [bill.customer, bill.number, bill.period, bill.subtotal.format(), bill.tax.format()]
+            for bill in found
+        ],
+        target=csv_target,
+        label="bills",
+        document=lambda: {
+            "count": len(found),
+            "basis_points": points,
+            "bills": [
+                {
+                    "customer": bill.customer,
+                    "number": bill.number,
+                    "period": bill.period,
+                    "subtotal": bill.subtotal.format(),
+                    "tax": bill.tax.format(),
+                }
+                for bill in found
+            ],
+        },
+        empty=f"no live bill has been charged at {rate:.2f}%",
+        closing=closing,
+    )

@@ -1,9 +1,4 @@
-"""The promise report: how each customer's word has held up, in counts and money.
-
-Its own module because the money reports in
-:mod:`baywright.cli.commands.report_finance` already fill a page; the group object is
-imported from there so the command sits under ``bay report`` with the others.
-"""
+"""The promise report: how each customer's word has held up, in counts and money."""
 
 from __future__ import annotations
 
@@ -14,7 +9,8 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report
 from baywright.store import promises
 
 PROMISE_HEADERS = ("CUSTOMER", "KEPT", "BROKEN", "STANDING", "BROKEN MONEY", "PROMISED MONEY")
@@ -61,10 +57,18 @@ def _by_month(app: AppContext, day: date, csv_target: str | None) -> int:
         ]
         for entry in found
     ]
-    if csv_target is not None:
-        return emit_csv(headers=MONTH_HEADERS, rows=rows, target=csv_target, label="months")
-    if app.json_output:
-        emit_json(
+
+    def closing() -> str:
+        broken = sum(entry.broken for entry in found)
+        return f"{len(found)} months, {broken} promises broken"
+
+    return emit_report(
+        app,
+        headers=MONTH_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="months",
+        document=lambda: (
             {
                 "as_of": day.isoformat(),
                 "count": len(found),
@@ -80,15 +84,10 @@ def _by_month(app: AppContext, day: date, csv_target: str | None) -> int:
                     for entry in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line(f"no customer has promised a payment day as of {day.isoformat()}")
-        return 0
-    emit_line(render_table(MONTH_HEADERS, rows))
-    broken = sum(entry.broken for entry in found)
-    emit_line(f"{len(found)} months, {broken} promises broken")
-    return 0
+        ),
+        empty=f"no customer has promised a payment day as of {day.isoformat()}",
+        closing=closing,
+    )
 
 
 @report_group.command("promises")
@@ -99,12 +98,7 @@ def _by_month(app: AppContext, day: date, csv_target: str | None) -> int:
     help="Day to judge the promises by, YYYY-MM-DD. Default: today.",
 )
 @click.option("--customer", default=None, help="Only this partner's promises.")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.option(
     "--by-month",
     "by_month",
@@ -124,24 +118,18 @@ def promises_command(
     if by_month:
         return _by_month(app, day, csv_target)
     found = app.read(promises.reliability, as_of=day, customer=customer)
-    if csv_target is not None:
-        return emit_csv(
-            headers=PROMISE_HEADERS,
-            rows=[promise_row(record) for record in found],
-            target=csv_target,
-            label="customers",
-        )
-    if app.json_output:
-        emit_json(
+    return emit_report(
+        app,
+        headers=PROMISE_HEADERS,
+        rows=[promise_row(record) for record in found],
+        target=csv_target,
+        label="customers",
+        document=lambda: (
             {
                 "as_of": day.isoformat(),
                 "customers": [promise_dict(record) for record in found],
                 "count": len(found),
             }
-        )
-        return 0
-    if not found:
-        emit_line(f"no customer has promised a payment day as of {day.isoformat()}")
-        return 0
-    emit_line(render_table(PROMISE_HEADERS, [promise_row(record) for record in found]))
-    return 0
+        ),
+        empty=f"no customer has promised a payment day as of {day.isoformat()}",
+    )

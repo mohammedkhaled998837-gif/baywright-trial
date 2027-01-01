@@ -10,7 +10,7 @@ import click
 
 from baywright.cli.commands.partners import partner_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_json, emit_line
+from baywright.cli.fields import change_requested, emit_field
 from baywright.store import partner_email, partners
 
 
@@ -23,28 +23,20 @@ from baywright.store import partner_email, partners
 @click.pass_obj
 def partner_email_command(app: AppContext, code: str, email: str | None, clear: bool) -> int:
     """Record where a partner is written, or clear it when there is no address."""
-    if email is not None and clear:
-        raise click.UsageError("give --email or --clear, not both")
-    if email is None and not clear:
-        current = app.read(lambda tx: partners.require_by_code(tx, code))
-        if app.json_output:
-            emit_json({"code": current.code, "email": current.email or ""})
-        elif current.email:
-            emit_line(f"{current.code} is written to {current.email}")
-        else:
-            emit_line(f"{current.code} has no email address")
-        return 0
-    partner_id = app.read(lambda tx: partners.require_by_code(tx, code).id)
-    changed = app.write(
-        partner_email.set_email,
-        partner_id=partner_id,
-        email=None if clear else email,
+    changing = change_requested("email", email, clear)
+    partner = app.read(lambda tx: partners.require_by_code(tx, code))
+    if changing:
+        changed = app.write(partner_email.set_email, partner_id=partner.id, email=email)
+        code, address = changed.code, changed.after
+    else:
+        code, address = partner.code, partner.email or ""
+    return emit_field(
+        app,
+        "code",
+        code,
+        "email",
+        address,
+        changed=changing,
+        missing="email address",
+        present=f" is written to {address}",
     )
-    if app.json_output:
-        emit_json({"code": changed.code, "email": changed.after})
-        return 0
-    if not changed.after:
-        emit_line(f"{changed.code} has no email address now")
-        return 0
-    emit_line(f"{changed.code} is written to {changed.after}")
-    return 0

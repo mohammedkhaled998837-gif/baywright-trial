@@ -19,7 +19,7 @@ from datetime import date
 from baywright.clock import from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import fees, invoicing
+from baywright.store import customer_lag, fees, invoicing
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,21 +80,5 @@ def charges(tx: Transaction) -> list[FeeLag]:
 
 def by_customer(tx: Transaction) -> list[CustomerFeeLag]:
     """The same fees per customer, the latest average first."""
-    running: dict[str, list[int]] = {}
-    for fee in charges(tx):
-        row = running.setdefault(fee.customer, [0, 0, 0, 0])
-        row[0] += 1
-        row[1] += fee.days
-        row[2] = max(row[2], fee.days)
-        row[3] += fee.amount.cents
-    found = [
-        CustomerFeeLag(
-            customer=customer,
-            fees=counts[0],
-            days=counts[1] // counts[0],
-            worst_days=counts[2],
-            amount=Money(counts[3]),
-        )
-        for customer, counts in running.items()
-    ]
-    return sorted(found, key=lambda row: (-row.days, row.customer))
+    events = ((fee.customer, fee.days, fee.amount) for fee in charges(tx))
+    return customer_lag.by_customer(events, CustomerFeeLag)

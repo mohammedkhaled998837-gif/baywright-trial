@@ -12,14 +12,11 @@ and hiding it would make the total of the other rates look like the whole return
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
-from baywright.scaled import Rounding
 from baywright.store import invoicing
-
-BASIS_POINTS: Final[int] = 10_000
+from baywright.store.report_shares import money_share as _share_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,14 +56,3 @@ def by_rate(tx: Transaction) -> list[tuple[RateMix, int]]:
     ]
     ranked = sorted(found, key=lambda row: (-row.tax.cents, row.basis_points))
     return [(row, _share_of(row.tax, whole)) for row in ranked]
-
-
-def _share_of(part: Money, whole: Money) -> int:
-    """A part of a whole in basis points, rounded the way money is rounded here."""
-    if whole.cents == 0:
-        return 0
-    return (
-        Money(part.cents)
-        .scaled(numerator=BASIS_POINTS, denominator=whole.cents, rounding=Rounding.HALF_UP)
-        .cents
-    )

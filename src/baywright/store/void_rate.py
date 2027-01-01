@@ -17,7 +17,7 @@ from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import invoicing
+from baywright.store import bill_totals
 
 BASIS_POINTS: Final[int] = 10_000
 
@@ -41,15 +41,8 @@ class VoidMonth:
 
 def by_month(tx: Transaction) -> list[VoidMonth]:
     """Every month with a bill in it, oldest month first."""
-    running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx):
-        month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
-        row = running.setdefault(month, [0, 0, 0])
-        row[0] += 1
-        if invoice.voided_at is not None:
-            row[1] += 1
-            row[2] += invoice.total.cents
+    totals = bill_totals.voids(tx, bill_totals.month)
     return [
-        VoidMonth(month=month, issued=counts[0], voided=counts[1], charged=Money(counts[2]))
-        for month, counts in sorted(running.items())
+        VoidMonth(month, row.issued, row.affected, Money(row.cents))
+        for month, row in sorted(totals.items())
     ]

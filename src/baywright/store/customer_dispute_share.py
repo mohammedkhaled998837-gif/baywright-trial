@@ -13,14 +13,11 @@ billed and unsaid, so it is neither a bill that was argued about nor one that wa
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.scaled import Rounding
-from baywright.store import invoicing
-
-BASIS_POINTS: Final[int] = 10_000
+from baywright.store import bill_totals
+from baywright.store.report_shares import share_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,31 +32,14 @@ class CustomerDisputes:
     @property
     def share_basis_points(self) -> int:
         """The disputed bills as a part of the live bills that customer has."""
-        if self.issued == 0:
-            return 0
-        return (
-            Money(self.disputed)
-            .scaled(numerator=BASIS_POINTS, denominator=self.issued, rounding=Rounding.HALF_UP)
-            .cents
-        )
+        return share_of(self.disputed, self.issued)
 
 
 def by_customer(tx: Transaction) -> list[CustomerDisputes]:
     """Each customer with a live bill, the one who disputes most first."""
-    running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx):
-        if invoice.voided_at is not None:
-            continue
-        customer = invoice.customer_code or invoice.customer_id or "unknown"
-        row = running.setdefault(customer, [0, 0, 0])
-        row[0] += 1
-        if invoice.disputed_at is not None:
-            row[1] += 1
-            row[2] += invoice.total.cents
+    totals = bill_totals.disputes(tx, bill_totals.customer)
     found = [
-        CustomerDisputes(
-            customer=customer, issued=counts[0], disputed=counts[1], held=Money(counts[2])
-        )
-        for customer, counts in running.items()
+        CustomerDisputes(code, row.issued, row.affected, Money(row.cents))
+        for code, row in totals.items()
     ]
     return sorted(found, key=lambda row: (-row.share_basis_points, -row.held.cents, row.customer))

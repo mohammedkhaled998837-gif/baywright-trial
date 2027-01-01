@@ -1,9 +1,4 @@
-"""The lateness page: how late the money arrives against the day it was due.
-
-Its own module because the money reports in
-:mod:`baywright.cli.commands.report_finance` already fill a page; the group object is
-imported from there so the command sits under ``bay report`` with the others.
-"""
+"""The lateness page: how late the money arrives against the day it was due."""
 
 from __future__ import annotations
 
@@ -11,7 +6,8 @@ import click
 
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report
 from baywright.store import payment_late
 
 PAYMENT_HEADERS = ("INVOICE", "CUSTOMER", "DUE", "PAID", "DAYS LATE", "AMOUNT")
@@ -25,12 +21,7 @@ CUSTOMER_HEADERS = ("CUSTOMER", "PAYMENTS", "AVERAGE DAYS LATE", "WORST DAYS LAT
     is_flag=True,
     help="One line per customer instead of one line per payment.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def payment_late_command(app: AppContext, by_customer: bool, csv_target: str | None) -> int:
     """How many days after its due day each payment arrived."""
@@ -48,10 +39,18 @@ def payment_late_command(app: AppContext, by_customer: bool, csv_target: str | N
         ]
         for entry in found
     ]
-    if csv_target is not None:
-        return emit_csv(headers=PAYMENT_HEADERS, rows=rows, target=csv_target, label="payments")
-    if app.json_output:
-        emit_json(
+
+    def closing() -> str:
+        latest = found[0]
+        return f"{len(found)} payments, the latest was {latest.invoice} at {latest.days_late} days"
+
+    return emit_report(
+        app,
+        headers=PAYMENT_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="payments",
+        document=lambda: (
             {
                 "count": len(found),
                 "payments": [
@@ -66,15 +65,10 @@ def payment_late_command(app: AppContext, by_customer: bool, csv_target: str | N
                     for entry in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line("no payment has been received against a dated bill")
-        return 0
-    emit_line(render_table(PAYMENT_HEADERS, rows))
-    latest = found[0]
-    emit_line(f"{len(found)} payments, the latest was {latest.invoice} at {latest.days_late} days")
-    return 0
+        ),
+        empty="no payment has been received against a dated bill",
+        closing=closing,
+    )
 
 
 def _by_customer(app: AppContext, csv_target: str | None) -> int:
@@ -84,10 +78,18 @@ def _by_customer(app: AppContext, csv_target: str | None) -> int:
         [entry.customer, str(entry.payments), str(entry.days), str(entry.worst_days)]
         for entry in found
     ]
-    if csv_target is not None:
-        return emit_csv(headers=CUSTOMER_HEADERS, rows=rows, target=csv_target, label="customers")
-    if app.json_output:
-        emit_json(
+
+    def closing() -> str:
+        latest = found[0]
+        return f"{len(found)} customers, the latest average is {latest.customer} at {latest.days}"
+
+    return emit_report(
+        app,
+        headers=CUSTOMER_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="customers",
+        document=lambda: (
             {
                 "count": len(found),
                 "customers": [
@@ -100,12 +102,7 @@ def _by_customer(app: AppContext, csv_target: str | None) -> int:
                     for entry in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line("no payment has been received against a dated bill")
-        return 0
-    emit_line(render_table(CUSTOMER_HEADERS, rows))
-    latest = found[0]
-    emit_line(f"{len(found)} customers, the latest average is {latest.customer} at {latest.days}")
-    return 0
+        ),
+        empty="no payment has been received against a dated bill",
+        closing=closing,
+    )

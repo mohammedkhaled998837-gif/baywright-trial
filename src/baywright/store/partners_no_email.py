@@ -12,26 +12,12 @@ bill.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from baywright.db.connection import Transaction
-from baywright.spec.enums import PartnerRole, RecordStatus
-from baywright.store import partners
-
-
-@dataclass(frozen=True, slots=True)
-class NoEmail:
-    """One customer with no email address: its code and what it is called."""
-
-    code: str
-    name: str
+from baywright.spec.enums import PartnerRole
+from baywright.store.catalog_checks import PartnerName as NoEmail
+from baywright.store.catalog_checks import active_partners
 
 
 def customers(tx: Transaction) -> list[NoEmail]:
     """Every live customer with no email address, by code."""
-    found = [
-        NoEmail(code=partner.code, name=partner.name)
-        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE)
-        if partner.has_role(PartnerRole.CUSTOMER) and not partner.email
-    ]
-    return sorted(found, key=lambda row: row.code)
+    return active_partners(tx, PartnerRole.CUSTOMER, lambda partner: not partner.email)

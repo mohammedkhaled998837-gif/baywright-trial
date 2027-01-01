@@ -14,8 +14,9 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.options import LIMIT_OPTION
+from baywright.cli.options import CSV_OPTION, LIMIT_OPTION
 from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.render.report import emit_report
 from baywright.store import collections
 
 COLLECTION_HEADERS = ("INVOICE", "CUSTOMER", "REMINDERS", "DAYS TO PAY")
@@ -45,12 +46,7 @@ def collection_dict(entry: collections.ChasedInvoice) -> dict[str, object]:
     help="Only bills issued on or after this day, YYYY-MM-DD.",
 )
 @LIMIT_OPTION
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.option(
     "--by-customer",
     "by_customer",
@@ -125,12 +121,13 @@ def _by_customer(
         ]
         for entry in found
     ]
-    if csv_target is not None:
-        return emit_csv(
-            headers=CHASE_CUSTOMER_HEADERS, rows=rows, target=csv_target, label="customers"
-        )
-    if app.json_output:
-        emit_json(
+    return emit_report(
+        app,
+        headers=CHASE_CUSTOMER_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="customers",
+        document=lambda: (
             {
                 "customers": [
                     {
@@ -144,10 +141,6 @@ def _by_customer(
                 ],
                 "count": len(found),
             }
-        )
-        return 0
-    if not found:
-        emit_line("no chased bill has been paid yet, so there is nothing to average")
-        return 0
-    emit_line(render_table(CHASE_CUSTOMER_HEADERS, rows))
-    return 0
+        ),
+        empty="no chased bill has been paid yet, so there is nothing to average",
+    )

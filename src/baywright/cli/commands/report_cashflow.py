@@ -14,7 +14,9 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
+from baywright.cli.options import CSV_OPTION
 from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.render.report import emit_report
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import cash, dso, forecast
@@ -30,12 +32,7 @@ FORECAST_CSV_HEADERS = ("WEEK", "STARTS ON", "INVOICES", "DUE")
 @click.option("--since", "since", default=None, help="First month to report, as YYYY-MM.")
 @click.option("--customer", default=None, help="Only this partner's money.")
 @click.option("--by-customer", "by_customer", is_flag=True, help="One line per customer.")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def cash_command(
     app: AppContext,
@@ -50,24 +47,22 @@ def cash_command(
     if by_customer:
         return _cash_by_customer(app, database.read(), start, csv_target)
     months = cash.monthly(database.read(), since=start, customer=customer)
-    if csv_target is not None:
-        return emit_csv(
-            headers=CASH_HEADERS,
-            rows=[
-                [
-                    month.month,
-                    month.received.format(),
-                    month.credited.format(),
-                    month.written_off.format(),
-                    str(month.movements),
-                ]
-                for month in months
-            ],
-            target=csv_target,
-            label="months",
-        )
-    if app.json_output:
-        emit_json(
+    return emit_report(
+        app,
+        headers=CASH_HEADERS,
+        rows=[
+            [
+                month.month,
+                month.received.format(),
+                month.credited.format(),
+                month.written_off.format(),
+                str(month.movements),
+            ]
+            for month in months
+        ],
+        target=csv_target,
+        label="months",
+        document=lambda: (
             {
                 "months": [
                     {
@@ -83,27 +78,13 @@ def cash_command(
                 "customer": customer,
                 "received": Money(sum(month.received.cents for month in months)).format(),
             }
-        )
-        return 0
-    if not months:
-        emit_line("no money has moved")
-        return 0
-    rows = [
-        [
-            month.month,
-            month.received.format(),
-            month.credited.format(),
-            month.written_off.format(),
-            str(month.movements),
-        ]
-        for month in months
-    ]
-    emit_line(render_table(CASH_HEADERS, rows))
-    emit_line(
-        f"{Money(sum(month.received.cents for month in months)).format()} received "
-        f"across {len(months)} months"
+        ),
+        empty="no money has moved",
+        closing=lambda: (
+            f"{Money(sum(month.received.cents for month in months)).format()} received "
+            f"across {len(months)} months"
+        ),
     )
-    return 0
 
 
 def _cash_by_customer(
@@ -111,24 +92,22 @@ def _cash_by_customer(
 ) -> int:
     """Print the money that moved, one line per customer, the biggest receipt first."""
     found = cash.by_customer(tx, since=start)
-    if csv_target is not None:
-        return emit_csv(
-            headers=CASH_CUSTOMER_HEADERS,
-            rows=[
-                [
-                    entry.customer,
-                    entry.received.format(),
-                    entry.credited.format(),
-                    entry.written_off.format(),
-                    str(entry.movements),
-                ]
-                for entry in found
-            ],
-            target=csv_target,
-            label="customers",
-        )
-    if app.json_output:
-        emit_json(
+    return emit_report(
+        app,
+        headers=CASH_CUSTOMER_HEADERS,
+        rows=[
+            [
+                entry.customer,
+                entry.received.format(),
+                entry.credited.format(),
+                entry.written_off.format(),
+                str(entry.movements),
+            ]
+            for entry in found
+        ],
+        target=csv_target,
+        label="customers",
+        document=lambda: (
             {
                 "customers": [
                     {
@@ -143,38 +122,19 @@ def _cash_by_customer(
                 "count": len(found),
                 "received": Money(sum(entry.received.cents for entry in found)).format(),
             }
-        )
-        return 0
-    if not found:
-        emit_line("no money has moved")
-        return 0
-    rows = [
-        [
-            entry.customer,
-            entry.received.format(),
-            entry.credited.format(),
-            entry.written_off.format(),
-            str(entry.movements),
-        ]
-        for entry in found
-    ]
-    emit_line(render_table(CASH_CUSTOMER_HEADERS, rows))
-    emit_line(
-        f"{Money(sum(entry.received.cents for entry in found)).format()} received "
-        f"from {len(found)} customers"
+        ),
+        empty="no money has moved",
+        closing=lambda: (
+            f"{Money(sum(entry.received.cents for entry in found)).format()} received "
+            f"from {len(found)} customers"
+        ),
     )
-    return 0
 
 
 @report_group.command("dso")
 @click.option("--customer", default=None, help="Only this partner's bills.")
 @click.option("--by-customer", "by_customer", is_flag=True, help="One line per customer.")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def dso_command(
     app: AppContext, customer: str | None, by_customer: bool, csv_target: str | None
@@ -184,18 +144,16 @@ def dso_command(
     if by_customer:
         return _dso_by_customer(app, database.read(), csv_target)
     found = dso.report(database.read(), customer=customer)
-    if csv_target is not None:
-        return emit_csv(
-            headers=DSO_HEADERS,
-            rows=[
-                [month.month, str(month.paid_in_full), str(month.days), str(month.worst_days)]
-                for month in found.months
-            ],
-            target=csv_target,
-            label="months",
-        )
-    if app.json_output:
-        emit_json(
+    return emit_report(
+        app,
+        headers=DSO_HEADERS,
+        rows=[
+            [month.month, str(month.paid_in_full), str(month.days), str(month.worst_days)]
+            for month in found.months
+        ],
+        target=csv_target,
+        label="months",
+        document=lambda: (
             {
                 "customer": customer,
                 "paid_in_full": found.paid_in_full,
@@ -212,21 +170,13 @@ def dso_command(
                     for month in found.months
                 ],
             }
-        )
-        return 0
-    if not found.months:
-        emit_line("no invoice has been paid in full yet")
-        return 0
-    rows = [
-        [month.month, str(month.paid_in_full), str(month.days), str(month.worst_days)]
-        for month in found.months
-    ]
-    emit_line(render_table(DSO_HEADERS, rows))
-    emit_line(
-        f"{found.paid_in_full} invoices paid in full, {found.average_days} days on average; "
-        f"{found.credited} closed by credit, {found.written_off} written off"
+        ),
+        empty="no invoice has been paid in full yet",
+        closing=lambda: (
+            f"{found.paid_in_full} invoices paid in full, {found.average_days} days on average; "
+            f"{found.credited} closed by credit, {found.written_off} written off"
+        ),
     )
-    return 0
 
 
 @report_group.command("forecast")
@@ -238,12 +188,7 @@ def dso_command(
     help="Day the forecast starts from, YYYY-MM-DD. Default: today.",
 )
 @click.option("--by-customer", "by_customer", is_flag=True, help="One line per customer.")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def forecast_command(
     app: AppContext,
@@ -312,12 +257,13 @@ def _dso_by_customer(app: AppContext, tx: Transaction, csv_target: str | None) -
         [entry.customer, str(entry.paid_in_full), str(entry.days), str(entry.worst_days)]
         for entry in found
     ]
-    if csv_target is not None:
-        return emit_csv(
-            headers=DSO_CUSTOMER_HEADERS, rows=rows, target=csv_target, label="customers"
-        )
-    if app.json_output:
-        emit_json(
+    return emit_report(
+        app,
+        headers=DSO_CUSTOMER_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="customers",
+        document=lambda: (
             {
                 "customers": [
                     {
@@ -330,13 +276,9 @@ def _dso_by_customer(app: AppContext, tx: Transaction, csv_target: str | None) -
                 ],
                 "count": len(found),
             }
-        )
-        return 0
-    if not found:
-        emit_line("no bill has been paid in full yet, so there is nothing to average")
-        return 0
-    emit_line(render_table(DSO_CUSTOMER_HEADERS, rows))
-    return 0
+        ),
+        empty="no bill has been paid in full yet, so there is nothing to average",
+    )
 
 
 FORECAST_CUSTOMER_HEADERS = ("CUSTOMER", "INVOICES", "DUE")
@@ -348,12 +290,13 @@ def _forecast_by_customer(
     """What each customer is expected to pay inside the window, the biggest first."""
     found = forecast.by_customer(tx, as_of=day, weeks=weeks)
     rows = [[entry.customer, str(entry.invoices), entry.due.format()] for entry in found]
-    if csv_target is not None:
-        return emit_csv(
-            headers=FORECAST_CUSTOMER_HEADERS, rows=rows, target=csv_target, label="customers"
-        )
-    if app.json_output:
-        emit_json(
+    return emit_report(
+        app,
+        headers=FORECAST_CUSTOMER_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="customers",
+        document=lambda: (
             {
                 "as_of": day.isoformat(),
                 "weeks": weeks,
@@ -367,10 +310,6 @@ def _forecast_by_customer(
                 ],
                 "count": len(found),
             }
-        )
-        return 0
-    if not found:
-        emit_line("nothing falls due from a customer inside this window")
-        return 0
-    emit_line(render_table(FORECAST_CUSTOMER_HEADERS, rows))
-    return 0
+        ),
+        empty="nothing falls due from a customer inside this window",
+    )

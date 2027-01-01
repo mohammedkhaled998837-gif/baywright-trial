@@ -10,7 +10,7 @@ import click
 
 from baywright.cli.commands.orders import order_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_json, emit_line
+from baywright.cli.fields import change_requested, emit_note
 from baywright.store import order_note, orders
 
 
@@ -21,28 +21,9 @@ from baywright.store import order_note, orders
 @click.pass_obj
 def order_note_command(app: AppContext, number: str, note: str | None, clear: bool) -> int:
     """Record what the next person needs to know about an order, or clear it."""
-    if note is not None and clear:
-        raise click.UsageError("give --note or --clear, not both")
-    if note is None and not clear:
-        current = app.read(lambda tx: orders.require_by_number(tx, number))
-        if app.json_output:
-            emit_json({"number": current.number, "note": current.note or ""})
-        elif current.note:
-            emit_line(f"{current.number}: {current.note}")
-        else:
-            emit_line(f"{current.number} has no note")
-        return 0
-    order_id = app.read(lambda tx: orders.require_by_number(tx, number).id)
-    changed = app.write(
-        order_note.set_note,
-        order_id=order_id,
-        note=None if clear else note,
-    )
-    if app.json_output:
-        emit_json({"number": changed.number, "note": changed.after})
-        return 0
-    if not changed.after:
-        emit_line(f"{changed.number} has no note now")
-        return 0
-    emit_line(f"{changed.number}: {changed.after}")
-    return 0
+    changing = change_requested("note", note, clear)
+    order = app.read(lambda tx: orders.require_by_number(tx, number))
+    if not changing:
+        return emit_note(app, order.number, order.note or "", changed=False)
+    changed = app.write(order_note.set_note, order_id=order.id, note=note)
+    return emit_note(app, changed.number, changed.after, changed=True)

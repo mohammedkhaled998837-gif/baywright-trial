@@ -1,9 +1,4 @@
-"""The tax-share page: what part of the tax charged each customer produced.
-
-Its own module because the money reports in
-:mod:`baywright.cli.commands.report_finance` already fill a page; the group object is
-imported from there so the command sits under ``bay report`` with the others.
-"""
+"""The tax-share page: what part of the tax charged each customer produced."""
 
 from __future__ import annotations
 
@@ -11,53 +6,42 @@ import click
 
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report, percent
 from baywright.store import customer_tax_share
-
-TAX_HEADERS = ("CUSTOMER", "BILLS", "TAX", "SHARE %")
-
-
-def _percent(basis_points: int) -> str:
-    """A basis-point share as a percentage with one decimal, so the column lines up."""
-    return f"{basis_points / 100:.1f}"
 
 
 @report_group.command("customer-tax-share")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def customer_tax_share_command(app: AppContext, csv_target: str | None) -> int:
     """What part of the tax charged each customer's bills produced."""
     found = app.read(customer_tax_share.by_customer)
-    rows = [
-        [row.customer, str(row.bills), row.tax.format(), _percent(share)] for row, share in found
-    ]
-    if csv_target is not None:
-        return emit_csv(headers=TAX_HEADERS, rows=rows, target=csv_target, label="customers")
-    if app.json_output:
-        emit_json(
-            {
-                "count": len(found),
-                "customers": [
-                    {
-                        "customer": row.customer,
-                        "bills": row.bills,
-                        "tax": row.tax.format(),
-                        "share_basis_points": share,
-                    }
-                    for row, share in found
-                ],
-            }
-        )
-        return 0
-    if not found:
-        emit_line("no bill has been issued yet")
-        return 0
-    emit_line(render_table(TAX_HEADERS, rows))
-    top, top_share = found[0]
-    emit_line(f"{len(found)} customers, {top.customer} is {_percent(top_share)}% of the tax")
-    return 0
+
+    def closing() -> str:
+        top, top_share = found[0]
+        return f"{len(found)} customers, {top.customer} is {percent(top_share)}% of the tax"
+
+    return emit_report(
+        app,
+        headers=("CUSTOMER", "BILLS", "TAX", "SHARE %"),
+        rows=[
+            [row.customer, str(row.bills), row.tax.format(), percent(share)] for row, share in found
+        ],
+        target=csv_target,
+        label="customers",
+        document=lambda: {
+            "count": len(found),
+            "customers": [
+                {
+                    "customer": row.customer,
+                    "bills": row.bills,
+                    "tax": row.tax.format(),
+                    "share_basis_points": share,
+                }
+                for row, share in found
+            ],
+        },
+        empty="no bill has been issued yet",
+        closing=closing,
+    )

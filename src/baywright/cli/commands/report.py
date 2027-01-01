@@ -14,7 +14,9 @@ import click
 
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render import emit_json, emit_line, render_table
+from baywright.cli.render.report import emit_report
 from baywright.store import reports
 
 FILL_HEADERS = ("ORDER", "ORDERED", "SHIPPED", "FILL")
@@ -42,12 +44,7 @@ def report_group() -> None:
     is_flag=True,
     help="One line per customer, the worst served first.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def fill_rate_command(
     app: AppContext,
@@ -121,12 +118,21 @@ def _fill_by_customer(app: AppContext, start: date, end: date, csv_target: str |
         ]
         for entry in found
     ]
-    if csv_target is not None:
-        return emit_csv(
-            headers=CUSTOMER_FILL_HEADERS, rows=rows, target=csv_target, label="customers"
+
+    def closing() -> str:
+        worst = found[0]
+        return (
+            f"{len(found)} customers, "
+            f"the worst served is {worst.customer} at {worst.rate * 100:.1f}%"
         )
-    if app.json_output:
-        emit_json(
+
+    return emit_report(
+        app,
+        headers=CUSTOMER_FILL_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="customers",
+        document=lambda: (
             {
                 "period_start": start.isoformat(),
                 "period_end": end.isoformat(),
@@ -142,17 +148,10 @@ def _fill_by_customer(app: AppContext, start: date, end: date, csv_target: str |
                     for entry in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line("no orders shipped in this period")
-        return 0
-    emit_line(render_table(CUSTOMER_FILL_HEADERS, rows))
-    worst = found[0]
-    emit_line(
-        f"{len(found)} customers, the worst served is {worst.customer} at {worst.rate * 100:.1f}%"
+        ),
+        empty="no orders shipped in this period",
+        closing=closing,
     )
-    return 0
 
 
 @report_group.command("occupancy")

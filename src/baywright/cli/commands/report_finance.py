@@ -15,7 +15,8 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report
 from baywright.money import Money
 from baywright.store import balances, revenue
 
@@ -31,12 +32,7 @@ BALANCE_HEADERS = ("CUSTOMER", "INVOICES", "INVOICED", "PAID", "CREDITED", "WRIT
     help="First month to report, as YYYY-MM. Default: every month with an invoice.",
 )
 @click.option("--customer", default=None, help="Only this partner's invoices.")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def revenue_command(
     app: AppContext, since: str | None, customer: str | None, csv_target: str | None
@@ -45,26 +41,24 @@ def revenue_command(
     start = None if since is None else day_from_text(f"{since}-01", field="since")
     database = app.require_database()
     months = revenue.monthly(database.read(), since=start, customer=customer)
-    if csv_target is not None:
-        return emit_csv(
-            headers=REVENUE_HEADERS,
-            rows=[
-                [
-                    month.month,
-                    str(month.invoices),
-                    month.invoiced.format(),
-                    month.paid.format(),
-                    month.credited.format(),
-                    month.written_off.format(),
-                    month.open.format(),
-                ]
-                for month in months
-            ],
-            target=csv_target,
-            label="months",
-        )
-    if app.json_output:
-        emit_json(
+    return emit_report(
+        app,
+        headers=REVENUE_HEADERS,
+        rows=[
+            [
+                month.month,
+                str(month.invoices),
+                month.invoiced.format(),
+                month.paid.format(),
+                month.credited.format(),
+                month.written_off.format(),
+                month.open.format(),
+            ]
+            for month in months
+        ],
+        target=csv_target,
+        label="months",
+        document=lambda: (
             {
                 "months": [
                     {
@@ -82,59 +76,36 @@ def revenue_command(
                 "count": len(months),
                 "customer": customer,
             }
-        )
-        return 0
-    if not months:
-        emit_line("no invoices have been issued")
-        return 0
-    rows = [
-        [
-            month.month,
-            str(month.invoices),
-            month.invoiced.format(),
-            month.paid.format(),
-            month.credited.format(),
-            month.written_off.format(),
-            month.open.format(),
-        ]
-        for month in months
-    ]
-    emit_line(render_table(REVENUE_HEADERS, rows))
-    return 0
+        ),
+        empty="no invoices have been issued",
+    )
 
 
 @report_group.command("balances")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def balances_command(app: AppContext, csv_target: str | None) -> int:
     """Report what each customer owes, the ones who owe the most first."""
     database = app.require_database()
     found = balances.by_customer(database.read())
-    if csv_target is not None:
-        return emit_csv(
-            headers=BALANCE_HEADERS,
-            rows=[
-                [
-                    entry.customer,
-                    str(entry.invoices),
-                    entry.invoiced.format(),
-                    entry.paid.format(),
-                    entry.credited.format(),
-                    entry.written_off.format(),
-                    entry.open.format(),
-                ]
-                for entry in found
-            ],
-            target=csv_target,
-            label="customers",
-        )
-    if app.json_output:
-        emit_json(
+    return emit_report(
+        app,
+        headers=BALANCE_HEADERS,
+        rows=[
+            [
+                entry.customer,
+                str(entry.invoices),
+                entry.invoiced.format(),
+                entry.paid.format(),
+                entry.credited.format(),
+                entry.written_off.format(),
+                entry.open.format(),
+            ]
+            for entry in found
+        ],
+        target=csv_target,
+        label="customers",
+        document=lambda: (
             {
                 "customers": [
                     {
@@ -152,23 +123,9 @@ def balances_command(app: AppContext, csv_target: str | None) -> int:
                 "count": len(found),
                 "open": Money(sum(entry.open.cents for entry in found)).format(),
             }
-        )
-        return 0
-    if not found:
-        emit_line("no customer has been invoiced")
-        return 0
-    rows = [
-        [
-            entry.customer,
-            str(entry.invoices),
-            entry.invoiced.format(),
-            entry.paid.format(),
-            entry.credited.format(),
-            entry.written_off.format(),
-            entry.open.format(),
-        ]
-        for entry in found
-    ]
-    emit_line(render_table(BALANCE_HEADERS, rows))
-    emit_line(f"{len(found)} customers, {Money(sum(e.open.cents for e in found)).format()} open")
-    return 0
+        ),
+        empty="no customer has been invoiced",
+        closing=lambda: (
+            f"{len(found)} customers, {Money(sum(e.open.cents for e in found)).format()} open"
+        ),
+    )

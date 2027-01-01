@@ -16,7 +16,9 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render import emit_csv, emit_json, emit_line
+from baywright.cli.render.report import emit_report
 from baywright.money import sum_money
 from baywright.store import ar
 
@@ -59,12 +61,7 @@ CUSTOMER_HEADERS = ("CUSTOMER", "NAME", "OPEN", "OVERDUE", "PROMISED", "BROKEN",
     is_flag=True,
     help="One row per open bill instead of the measures: the export a bookkeeper asks for.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def ar_command(
     app: AppContext,
@@ -171,15 +168,18 @@ def _bill_row(row: ar.OpenBill) -> list[str]:
 def _open_bills(app: AppContext, day: date, csv_target: str | None) -> int:
     """One row per open bill: what it is, what is left, and how late it is."""
     rows = app.read(ar.open_bills, as_of=day)
-    if csv_target is not None:
-        return emit_csv(
-            headers=BILL_HEADERS,
-            rows=[_bill_row(row) for row in rows],
-            target=csv_target,
-            label="open bills",
-        )
-    if app.json_output:
-        emit_json(
+
+    def closing() -> str:
+        outstanding = sum_money([row.outstanding for row in rows])
+        return f"{len(rows)} open bills, {outstanding.format()} outstanding"
+
+    return emit_report(
+        app,
+        headers=BILL_HEADERS,
+        rows=[_bill_row(row) for row in rows],
+        target=csv_target,
+        label="open bills",
+        document=lambda: (
             {
                 "as_of": day.isoformat(),
                 "count": len(rows),
@@ -204,15 +204,10 @@ def _open_bills(app: AppContext, day: date, csv_target: str | None) -> int:
                     for row in rows
                 ],
             }
-        )
-        return 0
-    if not rows:
-        emit_line(f"no bill is holding money as of {day.isoformat()}")
-        return 0
-    emit_line(render_table(BILL_HEADERS, [_bill_row(row) for row in rows]))
-    outstanding = sum_money([row.outstanding for row in rows])
-    emit_line(f"{len(rows)} open bills, {outstanding.format()} outstanding")
-    return 0
+        ),
+        empty=f"no bill is holding money as of {day.isoformat()}",
+        closing=closing,
+    )
 
 
 def _by_customer(app: AppContext, day: date, weeks: int, csv_target: str | None) -> int:
@@ -230,10 +225,13 @@ def _by_customer(app: AppContext, day: date, weeks: int, csv_target: str | None)
         ]
         for book in books
     ]
-    if csv_target is not None:
-        return emit_csv(headers=CUSTOMER_HEADERS, rows=rows, target=csv_target, label="customers")
-    if app.json_output:
-        emit_json(
+    return emit_report(
+        app,
+        headers=CUSTOMER_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="customers",
+        document=lambda: (
             {
                 "as_of": day.isoformat(),
                 "customers": [
@@ -249,13 +247,9 @@ def _by_customer(app: AppContext, day: date, weeks: int, csv_target: str | None)
                     for book in books
                 ],
             }
-        )
-        return 0
-    if not books:
-        emit_line(f"no customer holds open money as of {day.isoformat()}")
-        return 0
-    emit_line(render_table(CUSTOMER_HEADERS, rows))
-    return 0
+        ),
+        empty=f"no customer holds open money as of {day.isoformat()}",
+    )
 
 
 PAGE_HEADERS = ("MEASURE", "BILLS", "AMOUNT")

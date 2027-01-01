@@ -10,7 +10,8 @@ import click
 
 from baywright.cli.commands.lots import lot_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report
 from baywright.store import lot_trace
 
 TRACE_HEADERS = ("AT", "KIND", "QUANTITY", "REFERENCE")
@@ -18,21 +19,19 @@ TRACE_HEADERS = ("AT", "KIND", "QUANTITY", "REFERENCE")
 
 @lot_group.command("trace")
 @click.argument("reference")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def lot_trace_command(app: AppContext, reference: str, csv_target: str | None) -> int:
     """Every move of one lot, newest first, with the document behind it."""
     found = app.read(lot_trace.trace, reference=reference)
     rows = [[move.at, move.kind, move.quantity.format(), move.reference] for move in found]
-    if csv_target is not None:
-        return emit_csv(headers=TRACE_HEADERS, rows=rows, target=csv_target, label="moves")
-    if app.json_output:
-        emit_json(
+    return emit_report(
+        app,
+        headers=TRACE_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="moves",
+        document=lambda: (
             {
                 "count": len(found),
                 "moves": [
@@ -45,11 +44,7 @@ def lot_trace_command(app: AppContext, reference: str, csv_target: str | None) -
                     for move in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line("this lot has not moved")
-        return 0
-    emit_line(render_table(TRACE_HEADERS, rows))
-    emit_line(f"{len(found)} moves")
-    return 0
+        ),
+        empty="this lot has not moved",
+        closing=lambda: f"{len(found)} moves",
+    )

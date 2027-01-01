@@ -1,9 +1,4 @@
-"""The stock-age page: what has been sitting longest, and when it expires.
-
-Its own module because the stock reports in
-:mod:`baywright.cli.commands.report_work` already fill a page; the group object is imported
-from there so the command sits under ``bay report`` with the others.
-"""
+"""The stock-age page: what has been sitting longest, and when it expires."""
 
 from __future__ import annotations
 
@@ -12,7 +7,8 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report
 from baywright.quantity import Quantity
 from baywright.store import stock_age
 
@@ -52,12 +48,7 @@ def _row(entry: stock_age.AgedLot) -> list[str]:
     default=None,
     help="Only the lots whose shelf life ends inside this many days, expired ones included.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def stock_age_command(
     app: AppContext,
@@ -71,15 +62,17 @@ def stock_age_command(
     found = app.read(
         stock_age.report, as_of=day, older_than=older_than, expiring_within=expiring_within
     )
-    if csv_target is not None:
-        return emit_csv(
-            headers=AGE_HEADERS,
-            rows=[_row(entry) for entry in found],
-            target=csv_target,
-            label="lots",
-        )
-    if app.json_output:
-        emit_json(
+
+    def closing() -> str:
+        return f"{len(found)} lots holding {_total(found)}"
+
+    return emit_report(
+        app,
+        headers=AGE_HEADERS,
+        rows=[_row(entry) for entry in found],
+        target=csv_target,
+        label="lots",
+        document=lambda: (
             {
                 "as_of": day.isoformat(),
                 "count": len(found),
@@ -98,14 +91,10 @@ def stock_age_command(
                     for entry in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line(f"no lot is holding stock as of {day.isoformat()}")
-        return 0
-    emit_line(render_table(AGE_HEADERS, [_row(entry) for entry in found]))
-    emit_line(f"{len(found)} lots holding {_total(found)}")
-    return 0
+        ),
+        empty=f"no lot is holding stock as of {day.isoformat()}",
+        closing=closing,
+    )
 
 
 def _total(found: list[stock_age.AgedLot]) -> str:

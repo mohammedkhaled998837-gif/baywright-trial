@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import LotStatus
-from baywright.store import lots, partners
+from baywright.store import supplier_lots
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,20 +53,5 @@ class RejectShare:
 
 def report(tx: Transaction, *, limit: int | None = None) -> RejectShare:
     """Add the rejected lots up by the supplier that sent them."""
-    codes = {partner.id: partner.code for partner in partners.list_partners(tx)}
-    counted: dict[str, list[int]] = {}
-    for lot in lots.list_lots(tx, limit=limit):
-        if lot.supplier_id is None:
-            continue
-        supplier = codes.get(lot.supplier_id, lot.supplier_id)
-        bucket = counted.setdefault(supplier, [0, 0])
-        bucket[0] += 1
-        if lot.status is LotStatus.REJECTED:
-            bucket[1] += 1
-    rows = [
-        SupplierRejects(supplier=supplier, lots=total, rejected=rejected)
-        for supplier, (total, rejected) in counted.items()
-        if rejected > 0
-    ]
-    rows.sort(key=lambda row: (-row.share, -row.rejected, row.supplier))
-    return RejectShare(rows=rows)
+    counts = supplier_lots.counts(tx, LotStatus.REJECTED, limit=limit)
+    return RejectShare(rows=[SupplierRejects(*row) for row in counts])

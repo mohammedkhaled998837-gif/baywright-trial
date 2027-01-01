@@ -1,9 +1,4 @@
-"""The draft-receipt page: deliveries opened and never posted.
-
-Its own module because the stock reports in
-:mod:`baywright.cli.commands.report_work` already fill a page; the group object is imported
-from there so the command sits under ``bay report`` with the others.
-"""
+"""The draft-receipt page: deliveries opened and never posted."""
 
 from __future__ import annotations
 
@@ -12,10 +7,9 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report
 from baywright.store import draft_receipts
-
-DRAFT_HEADERS = ("RECEIPT", "SUPPLIER", "OPENED", "DAYS OPEN", "LINES")
 
 
 def _row(entry: draft_receipts.DraftReceipt) -> list[str]:
@@ -43,12 +37,7 @@ def _row(entry: draft_receipts.DraftReceipt) -> list[str]:
     default=None,
     help="Only the receipts open at least this many days.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def draft_receipts_command(
     app: AppContext, as_of: str | None, older_than: int | None, csv_target: str | None
@@ -58,30 +47,26 @@ def draft_receipts_command(
     found = app.read(draft_receipts.report, as_of=day)
     if older_than is not None:
         found = [row for row in found if row.days_open >= older_than]
-    rows = [_row(entry) for entry in found]
-    if csv_target is not None:
-        return emit_csv(headers=DRAFT_HEADERS, rows=rows, target=csv_target, label="receipts")
-    if app.json_output:
-        emit_json(
-            {
-                "as_of": day.isoformat(),
-                "count": len(found),
-                "receipts": [
-                    {
-                        "receipt": entry.number,
-                        "supplier": entry.supplier,
-                        "opened": entry.opened_on.isoformat(),
-                        "days_open": entry.days_open,
-                        "lines": entry.lines,
-                    }
-                    for entry in found
-                ],
-            }
-        )
-        return 0
-    if not found:
-        emit_line(f"no receipt is still in draft as of {day.isoformat()}")
-        return 0
-    emit_line(render_table(DRAFT_HEADERS, rows))
-    emit_line(f"{len(found)} drafts waiting to be posted")
-    return 0
+    return emit_report(
+        app,
+        headers=("RECEIPT", "SUPPLIER", "OPENED", "DAYS OPEN", "LINES"),
+        rows=[_row(entry) for entry in found],
+        target=csv_target,
+        label="receipts",
+        document=lambda: {
+            "as_of": day.isoformat(),
+            "count": len(found),
+            "receipts": [
+                {
+                    "receipt": entry.number,
+                    "supplier": entry.supplier,
+                    "opened": entry.opened_on.isoformat(),
+                    "days_open": entry.days_open,
+                    "lines": entry.lines,
+                }
+                for entry in found
+            ],
+        },
+        empty=f"no receipt is still in draft as of {day.isoformat()}",
+        closing=lambda: f"{len(found)} drafts waiting to be posted",
+    )

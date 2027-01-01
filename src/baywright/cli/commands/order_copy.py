@@ -6,14 +6,12 @@ from there so the command sits under ``bay order`` with the others.
 
 from __future__ import annotations
 
-from datetime import datetime
-
 import click
 
 from baywright.cli.commands.lots import expiry_from_date
 from baywright.cli.commands.orders import order_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_json, emit_line
+from baywright.cli.fields import emit_copy
 from baywright.store import order_copy
 
 
@@ -26,20 +24,12 @@ def order_copy_command(
     app: AppContext, source_number: str, number: str, requested_text: str | None
 ) -> int:
     """Copy one order's customer and lines into a new draft, without its allocation or dates."""
-    requested = None if requested_text is None else _day(requested_text)
     copied = app.write(
         order_copy.copy,
         source_number=source_number,
         number=number,
-        requested_at=requested,
+        requested_at=None
+        if requested_text is None
+        else expiry_from_date(requested_text, field="requested"),
     )
-    if app.json_output:
-        emit_json({"number": copied.number, "source": copied.source, "lines": copied.lines})
-        return 0
-    emit_line(f"copied {copied.lines} lines from {copied.source} into {copied.number}")
-    return 0
-
-
-def _day(text: str) -> datetime:
-    """Turn a calendar date into the last instant of that day, as the other documents do."""
-    return expiry_from_date(text, field="requested")
+    return emit_copy(app, copied)

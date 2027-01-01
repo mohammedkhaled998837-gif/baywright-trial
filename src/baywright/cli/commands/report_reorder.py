@@ -11,6 +11,7 @@ import click
 
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
+from baywright.cli.options import CSV_OPTION
 from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
 from baywright.store import reorder
 
@@ -29,12 +30,7 @@ def _row(entry: reorder.ReorderRow) -> list[str]:
 
 
 @report_group.command("reorder")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def reorder_command(app: AppContext, csv_target: str | None) -> int:
     """The items at or below their reorder level, the shortest first."""

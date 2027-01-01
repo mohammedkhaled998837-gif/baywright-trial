@@ -10,7 +10,8 @@ import click
 
 from baywright.cli.commands.master_data import item_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report
 from baywright.store import item_trace
 
 TRACE_HEADERS = ("KIND", "NUMBER", "AT")
@@ -18,21 +19,19 @@ TRACE_HEADERS = ("KIND", "NUMBER", "AT")
 
 @item_group.command("trace")
 @click.argument("sku")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def item_trace_command(app: AppContext, sku: str, csv_target: str | None) -> int:
     """Every document naming one item: deliveries, orders and lots, newest first."""
     found = app.read(item_trace.trace, sku=sku)
     rows = [[document.kind, document.number, document.at] for document in found]
-    if csv_target is not None:
-        return emit_csv(headers=TRACE_HEADERS, rows=rows, target=csv_target, label="documents")
-    if app.json_output:
-        emit_json(
+    return emit_report(
+        app,
+        headers=TRACE_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="documents",
+        document=lambda: (
             {
                 "count": len(found),
                 "documents": [
@@ -40,11 +39,7 @@ def item_trace_command(app: AppContext, sku: str, csv_target: str | None) -> int
                     for document in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line("no document names this item")
-        return 0
-    emit_line(render_table(TRACE_HEADERS, rows))
-    emit_line(f"{len(found)} documents name this item")
-    return 0
+        ),
+        empty="no document names this item",
+        closing=lambda: f"{len(found)} documents name this item",
+    )

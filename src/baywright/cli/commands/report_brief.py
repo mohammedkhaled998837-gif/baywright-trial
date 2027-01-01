@@ -19,6 +19,7 @@ from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.invoice_letter import save_letter
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
+from baywright.cli.options import CSV_OPTION
 from baywright.cli.render import emit_csv, emit_json, emit_line
 from baywright.money import sum_money
 from baywright.store import brief
@@ -92,12 +93,7 @@ def _brief_dict(found: brief.Brief) -> dict[str, object]:
     type=click.Path(file_okay=False, path_type=Path),
     help="Write every drafted letter into this directory, one file per bill.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def brief_command(
     app: AppContext,

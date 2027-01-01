@@ -1,9 +1,4 @@
-"""The dock page: what came in and has not been put away.
-
-Its own module because the stock reports in
-:mod:`baywright.cli.commands.report_work` already fill a page; the group object is imported
-from there so the command sits under ``bay report`` with the others.
-"""
+"""The dock page: what came in and has not been put away."""
 
 from __future__ import annotations
 
@@ -12,11 +7,10 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report
 from baywright.quantity import Quantity
 from baywright.store import unplaced
-
-DOCK_HEADERS = ("SKU", "NAME", "LOT", "QUANTITY", "ARRIVED", "DAYS WAITING")
 
 
 def _row(entry: unplaced.UnplacedStock) -> list[str]:
@@ -45,12 +39,7 @@ def _row(entry: unplaced.UnplacedStock) -> list[str]:
     default=None,
     help="Only the stock that has waited at least this many days.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def unplaced_command(
     app: AppContext, as_of: str | None, older_than: int | None, csv_target: str | None
@@ -60,35 +49,33 @@ def unplaced_command(
     found = app.read(unplaced.report, as_of=day)
     if older_than is not None:
         found = [row for row in found if (row.days_waiting or 0) >= older_than]
-    rows = [_row(entry) for entry in found]
-    if csv_target is not None:
-        return emit_csv(headers=DOCK_HEADERS, rows=rows, target=csv_target, label="dock lines")
-    if app.json_output:
-        emit_json(
-            {
-                "as_of": day.isoformat(),
-                "count": len(found),
-                "quantity": Quantity(sum(entry.quantity.milli for entry in found)).format(),
-                "lines": [
-                    {
-                        "sku": entry.sku,
-                        "name": entry.name,
-                        "lot": entry.lot,
-                        "quantity": entry.quantity.format(),
-                        "arrived": (
-                            None if entry.arrived_on is None else entry.arrived_on.isoformat()
-                        ),
-                        "days_waiting": entry.days_waiting,
-                    }
-                    for entry in found
-                ],
-            }
-        )
-        return 0
-    if not found:
-        emit_line(f"nothing is waiting on the dock as of {day.isoformat()}")
-        return 0
-    emit_line(render_table(DOCK_HEADERS, rows))
-    total = Quantity(sum(entry.quantity.milli for entry in found))
-    emit_line(f"{len(found)} lines waiting, {total.format()} in all")
-    return 0
+
+    def closing() -> str:
+        total = Quantity(sum(entry.quantity.milli for entry in found))
+        return f"{len(found)} lines waiting, {total.format()} in all"
+
+    return emit_report(
+        app,
+        headers=("SKU", "NAME", "LOT", "QUANTITY", "ARRIVED", "DAYS WAITING"),
+        rows=[_row(entry) for entry in found],
+        target=csv_target,
+        label="dock lines",
+        document=lambda: {
+            "as_of": day.isoformat(),
+            "count": len(found),
+            "quantity": Quantity(sum(entry.quantity.milli for entry in found)).format(),
+            "lines": [
+                {
+                    "sku": entry.sku,
+                    "name": entry.name,
+                    "lot": entry.lot,
+                    "quantity": entry.quantity.format(),
+                    "arrived": (None if entry.arrived_on is None else entry.arrived_on.isoformat()),
+                    "days_waiting": entry.days_waiting,
+                }
+                for entry in found
+            ],
+        },
+        empty=f"nothing is waiting on the dock as of {day.isoformat()}",
+        closing=closing,
+    )

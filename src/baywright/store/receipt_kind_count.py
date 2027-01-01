@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.store import support
+from baywright.store import document_counts, support
 
 MAX_ROWS: Final[int] = 500
 
@@ -32,10 +32,7 @@ class ReceiptKinds:
     @property
     def average_kinds(self) -> int:
         """How many kinds one receipt of that month carried on average, to the nearest kind."""
-        if self.receipts == 0:
-            return 0
-        whole, remainder = divmod(self.kinds, self.receipts)
-        return whole + 1 if remainder * 2 >= self.receipts else whole
+        return document_counts.average(self.kinds, self.receipts)
 
 
 def by_month(tx: Transaction) -> list[ReceiptKinds]:
@@ -47,13 +44,4 @@ def by_month(tx: Transaction) -> list[ReceiptKinds]:
         "WHERE line.receipt_id = r.id) AS kinds "
         "FROM receipt r",
     )
-    running: dict[str, list[int]] = {}
-    for row in rows:
-        month = str(row["created_at"])[:7]
-        entry = running.setdefault(month, [0, 0])
-        entry[0] += 1
-        entry[1] += int(row["kinds"])
-    return [
-        ReceiptKinds(month=month, receipts=counts[0], kinds=counts[1])
-        for month, counts in sorted(running.items())
-    ]
+    return document_counts.monthly(rows, "kinds", ReceiptKinds)

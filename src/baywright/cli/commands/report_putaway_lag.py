@@ -8,7 +8,8 @@ import click
 
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import csv_option
+from baywright.cli.render.report import emit_report
 from baywright.store import putaway_lag
 
 HEADERS = ("NUMBER", "POSTED", "PLACED", "WAIT")
@@ -38,64 +39,43 @@ def _wait(row: putaway_lag.LagRow) -> str:
     is_flag=True,
     help="Only the receipts whose stock was never put away.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the waits as CSV to this file, or to stdout with -.",
-)
+@csv_option("waits")
 @click.pass_obj
 def putaway_lag_command(
     app: AppContext, limit: int | None, unplaced_only: bool, csv_target: str | None
 ) -> int:
     """How long each posted receipt's stock waited before it reached a shelf."""
     found = app.read(putaway_lag.report, limit=limit, unplaced_only=unplaced_only)
-    if csv_target is not None:
-        return emit_csv(
-            headers=HEADERS,
-            rows=[
-                [
-                    row.number,
-                    row.posted_at.isoformat(),
-                    "" if row.placed_at is None else row.placed_at.isoformat(),
-                    _wait(row),
-                ]
+    missing = "" if csv_target is not None else "-"
+    tail = "" if found.longest is None else f", longest {found.longest} minutes"
+    return emit_report(
+        app,
+        headers=HEADERS,
+        rows=[
+            [
+                row.number,
+                row.posted_at.isoformat(),
+                missing if row.placed_at is None else row.placed_at.isoformat(),
+                _wait(row),
+            ]
+            for row in found.rows
+        ],
+        target=csv_target,
+        label="waits",
+        document=lambda: {
+            "checked": found.checked,
+            "unplaced": found.unplaced,
+            "longest": found.longest,
+            "rows": [
+                {
+                    "number": row.number,
+                    "posted_at": row.posted_at.isoformat(),
+                    "placed_at": None if row.placed_at is None else row.placed_at.isoformat(),
+                    "minutes": row.minutes,
+                }
                 for row in found.rows
             ],
-            target=csv_target,
-            label="waits",
-        )
-    if app.json_output:
-        emit_json(
-            {
-                "checked": found.checked,
-                "unplaced": found.unplaced,
-                "longest": found.longest,
-                "rows": [
-                    {
-                        "number": row.number,
-                        "posted_at": row.posted_at.isoformat(),
-                        "placed_at": None if row.placed_at is None else row.placed_at.isoformat(),
-                        "minutes": row.minutes,
-                    }
-                    for row in found.rows
-                ],
-            }
-        )
-        return 0
-    if not found.rows:
-        emit_line("no receipt has been posted yet")
-        return 0
-    rows = [
-        [
-            row.number,
-            row.posted_at.isoformat(),
-            "-" if row.placed_at is None else row.placed_at.isoformat(),
-            _wait(row),
-        ]
-        for row in found.rows
-    ]
-    emit_line(render_table(HEADERS, rows))
-    tail = "" if found.longest is None else f", longest {found.longest} minutes"
-    emit_line(f"{found.checked} posted receipts, {found.unplaced} never placed{tail}")
-    return 0
+        },
+        empty="no receipt has been posted yet",
+        closing=f"{found.checked} posted receipts, {found.unplaced} never placed{tail}",
+    )

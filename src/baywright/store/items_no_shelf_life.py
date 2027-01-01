@@ -11,26 +11,11 @@ Only active items are listed, because an archived item's shelf life no longer st
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from baywright.db.connection import Transaction
-from baywright.spec.enums import RecordStatus
-from baywright.store import items
-
-
-@dataclass(frozen=True, slots=True)
-class NoShelfLife:
-    """One item with no shelf life: its SKU and what it is called."""
-
-    sku: str
-    name: str
+from baywright.store.catalog_checks import ItemName as NoShelfLife
+from baywright.store.catalog_checks import active_items
 
 
 def items_without_shelf_life(tx: Transaction) -> list[NoShelfLife]:
     """Every active item with no shelf life, by SKU."""
-    found = [
-        NoShelfLife(sku=item.sku, name=item.name)
-        for item in items.list_items(tx, status=RecordStatus.ACTIVE)
-        if item.shelf_life_days is None
-    ]
-    return sorted(found, key=lambda row: row.sku)
+    return active_items(tx, lambda item: item.shelf_life_days is None)

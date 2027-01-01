@@ -19,7 +19,7 @@ from datetime import date
 from baywright.clock import day_of, from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import credit_notes, invoicing, warehouse
+from baywright.store import credit_notes, customer_lag, invoicing, warehouse
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,21 +85,5 @@ def corrections(tx: Transaction) -> list[CreditLag]:
 
 def by_customer(tx: Transaction) -> list[CustomerLag]:
     """The same corrections per customer, the slowest average first."""
-    running: dict[str, list[int]] = {}
-    for credit in corrections(tx):
-        row = running.setdefault(credit.customer, [0, 0, 0, 0])
-        row[0] += 1
-        row[1] += credit.days
-        row[2] = max(row[2], credit.days)
-        row[3] += credit.amount.cents
-    found = [
-        CustomerLag(
-            customer=customer,
-            credits=counts[0],
-            days=counts[1] // counts[0],
-            worst_days=counts[2],
-            amount=Money(counts[3]),
-        )
-        for customer, counts in running.items()
-    ]
-    return sorted(found, key=lambda row: (-row.days, row.customer))
+    events = ((credit.customer, credit.days, credit.amount) for credit in corrections(tx))
+    return customer_lag.by_customer(events, CustomerLag)

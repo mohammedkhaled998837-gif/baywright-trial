@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from baywright.db.connection import Transaction
+from baywright.store import document_counts
 
 MAX_ROWS: Final[int] = 500
 
@@ -29,10 +30,7 @@ class OrderLines:
     @property
     def average_lines(self) -> int:
         """How many lines one order of that month carried on average, to the nearest line."""
-        if self.orders == 0:
-            return 0
-        whole, remainder = divmod(self.lines, self.orders)
-        return whole + 1 if remainder * 2 >= self.orders else whole
+        return document_counts.average(self.lines, self.orders)
 
 
 def by_month(tx: Transaction) -> list[OrderLines]:
@@ -42,13 +40,4 @@ def by_month(tx: Transaction) -> list[OrderLines]:
         "(SELECT COUNT(*) FROM order_line line WHERE line.order_id = o.id) AS lines "
         "FROM outbound_order o",
     )
-    running: dict[str, list[int]] = {}
-    for row in rows:
-        month = str(row["created_at"])[:7]
-        entry = running.setdefault(month, [0, 0])
-        entry[0] += 1
-        entry[1] += int(row["lines"])
-    return [
-        OrderLines(month=month, orders=counts[0], lines=counts[1])
-        for month, counts in sorted(running.items())
-    ]
+    return document_counts.monthly(rows, "lines", OrderLines)

@@ -13,28 +13,16 @@ either lifted or written down as deliberate.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from baywright.db.connection import Transaction
-from baywright.spec.enums import PartnerRole, RecordStatus
-from baywright.store import partners
-
-
-@dataclass(frozen=True, slots=True)
-class ZeroLimit:
-    """One customer who may owe nothing: its code and what it is called."""
-
-    code: str
-    name: str
+from baywright.spec.enums import PartnerRole
+from baywright.store.catalog_checks import PartnerName as ZeroLimit
+from baywright.store.catalog_checks import active_partners
 
 
 def customers(tx: Transaction) -> list[ZeroLimit]:
     """Every live customer whose credit limit is zero, by code."""
-    found = [
-        ZeroLimit(code=partner.code, name=partner.name)
-        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE)
-        if partner.has_role(PartnerRole.CUSTOMER)
-        and partner.credit_limit is not None
-        and partner.credit_limit.cents == 0
-    ]
-    return sorted(found, key=lambda row: row.code)
+    return active_partners(
+        tx,
+        PartnerRole.CUSTOMER,
+        lambda partner: partner.credit_limit is not None and partner.credit_limit.cents == 0,
+    )

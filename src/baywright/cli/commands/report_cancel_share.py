@@ -8,57 +8,42 @@ import click
 
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION, ORDER_LIMIT
+from baywright.cli.render.report import emit_report
 from baywright.store import cancel_share
-
-HEADERS = ("CUSTOMER", "ORDERS", "CANCELLED", "SHARE")
 
 
 @report_group.command("cancel-share")
-@click.option(
-    "--limit",
-    "limit",
-    type=click.IntRange(1, 500),
-    default=None,
-    help="How many orders to read.",
-)
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@ORDER_LIMIT
+@CSV_OPTION
 @click.pass_obj
 def cancel_share_command(app: AppContext, limit: int | None, csv_target: str | None) -> int:
     """Which customers cancelled orders, the worst share first."""
     found = app.read(cancel_share.report, limit=limit)
-    rows = [
-        [row.customer, str(row.orders), str(row.cancelled), f"{row.share}%"] for row in found.rows
-    ]
-    if csv_target is not None:
-        return emit_csv(headers=HEADERS, rows=rows, target=csv_target, label="customers")
-    if app.json_output:
-        emit_json(
-            {
-                "orders": found.orders,
-                "cancelled": found.cancelled,
-                "customers": [
-                    {
-                        "customer": row.customer,
-                        "orders": row.orders,
-                        "cancelled": row.cancelled,
-                        "share": row.share,
-                    }
-                    for row in found.rows
-                ],
-            }
-        )
-        return 0
-    if not found.rows:
-        emit_line("no customer cancelled an order")
-        return 0
-    emit_line(render_table(HEADERS, rows))
-    emit_line(
-        f"{found.cancelled} of {found.orders} orders cancelled by {len(found.rows)} customers"
+    return emit_report(
+        app,
+        headers=("CUSTOMER", "ORDERS", "CANCELLED", "SHARE"),
+        rows=[
+            [row.customer, str(row.orders), str(row.cancelled), f"{row.share}%"]
+            for row in found.rows
+        ],
+        target=csv_target,
+        label="customers",
+        document=lambda: {
+            "orders": found.orders,
+            "cancelled": found.cancelled,
+            "customers": [
+                {
+                    "customer": row.customer,
+                    "orders": row.orders,
+                    "cancelled": row.cancelled,
+                    "share": row.share,
+                }
+                for row in found.rows
+            ],
+        },
+        empty="no customer cancelled an order",
+        closing=lambda: (
+            f"{found.cancelled} of {found.orders} orders cancelled by {len(found.rows)} customers"
+        ),
     )
-    return 0

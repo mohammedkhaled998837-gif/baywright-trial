@@ -1,9 +1,4 @@
-"""The dormant customers page: who stopped buying, and what they were worth.
-
-Its own module because the money reports in
-:mod:`baywright.cli.commands.report_finance` already fill a page; the group object is
-imported from there so the command sits under ``bay report`` with the others.
-"""
+"""The dormant customers page: who stopped buying, and what they were worth."""
 
 from __future__ import annotations
 
@@ -12,7 +7,8 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report
 from baywright.money import sum_money
 from baywright.store import dormant
 
@@ -47,12 +43,7 @@ def _row(entry: dormant.DormantCustomer) -> list[str]:
     show_default=True,
     help="How long a customer must have neither ordered nor paid to count as quiet.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def dormant_command(
     app: AppContext, as_of: str | None, quiet_days: int, csv_target: str | None
@@ -60,15 +51,18 @@ def dormant_command(
     """The customers who have stopped ordering, the ones worth the most first."""
     day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(dormant.report, as_of=day, quiet_days=quiet_days)
-    if csv_target is not None:
-        return emit_csv(
-            headers=DORMANT_HEADERS,
-            rows=[_row(entry) for entry in found],
-            target=csv_target,
-            label="dormant customers",
-        )
-    if app.json_output:
-        emit_json(
+
+    def closing() -> str:
+        billed = sum_money([entry.billed_last_year for entry in found])
+        return f"{len(found)} quiet customers, {billed.format()} billed to them in the last year"
+
+    return emit_report(
+        app,
+        headers=DORMANT_HEADERS,
+        rows=[_row(entry) for entry in found],
+        target=csv_target,
+        label="dormant customers",
+        document=lambda: (
             {
                 "as_of": day.isoformat(),
                 "quiet_days": quiet_days,
@@ -91,12 +85,7 @@ def dormant_command(
                     for entry in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line(f"every customer has ordered or paid inside {quiet_days} days")
-        return 0
-    emit_line(render_table(DORMANT_HEADERS, [_row(entry) for entry in found]))
-    billed = sum_money([entry.billed_last_year for entry in found])
-    emit_line(f"{len(found)} quiet customers, {billed.format()} billed to them in the last year")
-    return 0
+        ),
+        empty=f"every customer has ordered or paid inside {quiet_days} days",
+        closing=closing,
+    )

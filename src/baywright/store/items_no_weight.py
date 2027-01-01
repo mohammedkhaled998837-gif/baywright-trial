@@ -10,26 +10,11 @@ price.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from baywright.db.connection import Transaction
-from baywright.spec.enums import RecordStatus
-from baywright.store import items
-
-
-@dataclass(frozen=True, slots=True)
-class NoWeight:
-    """One item nobody weighed: its SKU and what it is called."""
-
-    sku: str
-    name: str
+from baywright.store.catalog_checks import ItemName as NoWeight
+from baywright.store.catalog_checks import active_items
 
 
 def items_without_weight(tx: Transaction) -> list[NoWeight]:
     """Every active item with no weight recorded, by SKU."""
-    found = [
-        NoWeight(sku=item.sku, name=item.name)
-        for item in items.list_items(tx, status=RecordStatus.ACTIVE)
-        if item.weight_grams is None
-    ]
-    return sorted(found, key=lambda row: row.sku)
+    return active_items(tx, lambda item: item.weight_grams is None)

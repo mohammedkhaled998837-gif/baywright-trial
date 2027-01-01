@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import LotStatus
-from baywright.store import lots, partners
+from baywright.store import supplier_lots
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,20 +52,5 @@ class HoldShare:
 
 def report(tx: Transaction, *, limit: int | None = None) -> HoldShare:
     """Add the held lots up by the supplier that sent them."""
-    codes = {partner.id: partner.code for partner in partners.list_partners(tx)}
-    counted: dict[str, list[int]] = {}
-    for lot in lots.list_lots(tx, limit=limit):
-        if lot.supplier_id is None:
-            continue
-        supplier = codes.get(lot.supplier_id, lot.supplier_id)
-        bucket = counted.setdefault(supplier, [0, 0])
-        bucket[0] += 1
-        if lot.status is LotStatus.HOLD:
-            bucket[1] += 1
-    rows = [
-        SupplierHolds(supplier=supplier, lots=total, held=held)
-        for supplier, (total, held) in counted.items()
-        if held > 0
-    ]
-    rows.sort(key=lambda row: (-row.share, -row.held, row.supplier))
-    return HoldShare(rows=rows)
+    counts = supplier_lots.counts(tx, LotStatus.HOLD, limit=limit)
+    return HoldShare(rows=[SupplierHolds(*row) for row in counts])

@@ -1,9 +1,4 @@
-"""The charge-mix page: how much of each bill is rent and how much is the work.
-
-Its own module because the money reports in
-:mod:`baywright.cli.commands.report_finance` already fill a page; the group object is
-imported from there so the command sits under ``bay report`` with the others.
-"""
+"""The charge-mix page: how much of each bill is rent and how much is the work."""
 
 from __future__ import annotations
 
@@ -14,17 +9,13 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report, percent
 from baywright.money import Money
 from baywright.store import charge_mix
 
 CUSTOMER_HEADERS = ("CUSTOMER", "RENT", "WORK", "OTHER", "TOTAL", "WORK %")
 MONTH_HEADERS = ("MONTH", "RENT", "WORK", "OTHER", "TOTAL", "WORK %")
-
-
-def _percent(basis_points: int) -> str:
-    """A basis-point share as a percentage with one decimal, so the column lines up."""
-    return f"{basis_points / 100:.1f}"
 
 
 def _cells(row: charge_mix.ChargeMix, key: str) -> list[str]:
@@ -35,7 +26,7 @@ def _cells(row: charge_mix.ChargeMix, key: str) -> list[str]:
         row.handling.format(),
         row.other.format(),
         row.total.format(),
-        _percent(row.work_share),
+        percent(row.work_share),
     ]
 
 
@@ -52,12 +43,7 @@ def _cells(row: charge_mix.ChargeMix, key: str) -> list[str]:
     default=None,
     help="Only bills whose period ended on or after this day, YYYY-MM-DD.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def charge_mix_command(
     app: AppContext, by_month: bool, since: str | None, csv_target: str | None
@@ -68,10 +54,23 @@ def charge_mix_command(
         return _by_month(app, start, csv_target)
     found = app.read(charge_mix.by_customer, since=start)
     rows = [_cells(row, row.key) for row in found]
-    if csv_target is not None:
-        return emit_csv(headers=CUSTOMER_HEADERS, rows=rows, target=csv_target, label="customers")
-    if app.json_output:
-        emit_json(
+
+    def closing() -> str:
+        billed = sum(row.total.cents for row in found)
+        worked = sum(row.handling.cents for row in found)
+        share = 0 if billed == 0 else round(worked * 100 / billed, 1)
+        return (
+            f"{len(found)} customers, {Money(worked).format()} of "
+            f"{Money(billed).format()} is handling work ({share}%)"
+        )
+
+    return emit_report(
+        app,
+        headers=CUSTOMER_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="customers",
+        document=lambda: (
             {
                 "count": len(found),
                 "customers": [
@@ -88,30 +87,27 @@ def charge_mix_command(
                     for row in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line("no bill has been issued yet")
-        return 0
-    emit_line(render_table(CUSTOMER_HEADERS, rows))
-    billed = sum(row.total.cents for row in found)
-    worked = sum(row.handling.cents for row in found)
-    share = 0 if billed == 0 else round(worked * 100 / billed, 1)
-    emit_line(
-        f"{len(found)} customers, {Money(worked).format()} of "
-        f"{Money(billed).format()} is handling work ({share}%)"
+        ),
+        empty="no bill has been issued yet",
+        closing=closing,
     )
-    return 0
 
 
 def _by_month(app: AppContext, since: date | None, csv_target: str | None) -> int:
     """The same split, one line per month the billed period ended in."""
     found = app.read(charge_mix.by_month, since=since)
     rows = [_cells(row, row.key) for row in found]
-    if csv_target is not None:
-        return emit_csv(headers=MONTH_HEADERS, rows=rows, target=csv_target, label="months")
-    if app.json_output:
-        emit_json(
+
+    def closing() -> str:
+        return f"{len(found)} months billed"
+
+    return emit_report(
+        app,
+        headers=MONTH_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="months",
+        document=lambda: (
             {
                 "count": len(found),
                 "months": [
@@ -126,11 +122,7 @@ def _by_month(app: AppContext, since: date | None, csv_target: str | None) -> in
                     for row in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line("no bill has been issued yet")
-        return 0
-    emit_line(render_table(MONTH_HEADERS, rows))
-    emit_line(f"{len(found)} months billed")
-    return 0
+        ),
+        empty="no bill has been issued yet",
+        closing=closing,
+    )

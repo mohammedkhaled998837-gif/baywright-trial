@@ -12,14 +12,12 @@ of the movements, so the busiest item is visible against the whole month's handl
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.money import Money
-from baywright.scaled import Rounding
 from baywright.store import items
+from baywright.store.report_shares import share_of
 
-BASIS_POINTS: Final[int] = 10_000
+_share_of = share_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,14 +41,3 @@ def by_item(tx: Transaction) -> list[tuple[ItemMoves, int]]:
         for row in rows
     ]
     return [(row, _share_of(row.moves, whole)) for row in found]
-
-
-def _share_of(part: int, whole: int) -> int:
-    """A count's part of a whole in basis points, rounded the way money is rounded here."""
-    if whole == 0:
-        return 0
-    return (
-        Money(part)
-        .scaled(numerator=BASIS_POINTS, denominator=whole, rounding=Rounding.HALF_UP)
-        .cents
-    )

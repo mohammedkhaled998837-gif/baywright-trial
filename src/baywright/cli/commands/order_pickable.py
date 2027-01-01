@@ -8,6 +8,7 @@ import click
 
 from baywright.cli.commands.orders import order_group
 from baywright.cli.context import AppContext
+from baywright.cli.options import csv_option
 from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
 from baywright.store import order_pickable
 
@@ -16,12 +17,7 @@ HEADERS = ("LINE", "SKU", "NEEDED", "PICKABLE", "SHORT")
 
 @order_group.command("pickable")
 @click.argument("number")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the lines as CSV to this file, or to stdout with -.",
-)
+@csv_option("lines")
 @click.pass_obj
 def order_pickable_command(app: AppContext, number: str, csv_target: str | None) -> int:
     """Check an order's lines against the stock a picker can reach."""

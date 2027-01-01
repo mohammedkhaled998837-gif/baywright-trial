@@ -12,41 +12,12 @@ Every rejected lot with units on hand is listed, the one holding most first.
 
 from __future__ import annotations
 
-from collections import defaultdict
-from dataclasses import dataclass
-
 from baywright.db.connection import Transaction
-from baywright.quantity import Quantity
 from baywright.spec.enums import LotStatus
-from baywright.store import items, lots, stock
-
-
-@dataclass(frozen=True, slots=True)
-class RejectedStock:
-    """One rejected lot still on the shelf: its code, the item and how much is left."""
-
-    code: str
-    sku: str
-    quantity: Quantity
+from baywright.store.stock_totals import LotStock as RejectedStock
+from baywright.store.stock_totals import by_status
 
 
 def lots_with_stock(tx: Transaction) -> list[RejectedStock]:
     """Every rejected lot with units on hand, the most units first."""
-    rejected = {lot.id: lot for lot in lots.list_lots(tx, status=LotStatus.REJECTED)}
-    if not rejected:
-        return []
-    skus = items.skus_by_id(tx)
-    totals: dict[str, int] = defaultdict(int)
-    for row in stock.on_hand(tx):
-        if row.lot_id is not None and row.lot_id in rejected:
-            totals[row.lot_id] += row.quantity.milli
-    found = [
-        RejectedStock(
-            code=rejected[lot_id].code,
-            sku=skus.get(rejected[lot_id].item_id, rejected[lot_id].item_id),
-            quantity=Quantity(milli),
-        )
-        for lot_id, milli in totals.items()
-        if milli > 0
-    ]
-    return sorted(found, key=lambda row: (-row.quantity.milli, row.code))
+    return by_status(tx, LotStatus.REJECTED)

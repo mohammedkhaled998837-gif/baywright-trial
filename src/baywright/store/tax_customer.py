@@ -13,14 +13,11 @@ bill collected nothing and is left out.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
-from baywright.scaled import Rounding
-from baywright.store import invoicing
-
-BASIS_POINTS: Final[int] = 10_000
+from baywright.store import bill_totals
+from baywright.store.report_shares import money_share as _share_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,28 +31,9 @@ class CustomerTax:
 
 def by_customer(tx: Transaction) -> list[tuple[CustomerTax, int]]:
     """Each customer's tax, the largest first, with its part of the tax collected."""
-    running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx):
-        if invoice.voided_at is not None:
-            continue
-        row = running.setdefault(invoice.customer_code or "", [0, 0])
-        row[0] += 1
-        row[1] += invoice.tax.cents
-    whole = sum_money([Money(counts[1]) for counts in running.values()])
-    found = [
-        CustomerTax(customer=customer, bills=counts[0], tax=Money(counts[1]))
-        for customer, counts in running.items()
-    ]
+    found = bill_totals.live_by_customer(
+        tx, bill_totals.customer_code, lambda bill: bill.tax, CustomerTax
+    )
+    whole = sum_money([row.tax for row in found])
     ranked = sorted(found, key=lambda row: (-row.tax.cents, row.customer))
     return [(row, _share_of(row.tax, whole)) for row in ranked]
-
-
-def _share_of(part: Money, whole: Money) -> int:
-    """A part of a whole in basis points, rounded the way money is rounded here."""
-    if whole.cents == 0:
-        return 0
-    return (
-        Money(part.cents)
-        .scaled(numerator=BASIS_POINTS, denominator=whole.cents, rounding=Rounding.HALF_UP)
-        .cents
-    )

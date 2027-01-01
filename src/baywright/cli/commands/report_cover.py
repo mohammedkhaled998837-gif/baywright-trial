@@ -1,9 +1,4 @@
-"""The cover page: how many days of stock each item has left, at the rate it leaves.
-
-Its own module because the stock reports in
-:mod:`baywright.cli.commands.report_work` already fill a page; the group object is imported
-from there so the command sits under ``bay report`` with the others.
-"""
+"""The cover page: how many days of stock each item has left, at the rate it leaves."""
 
 from __future__ import annotations
 
@@ -12,7 +7,8 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report
 from baywright.store import cover
 
 COVER_HEADERS = ("SKU", "NAME", "ON HAND", "SHIPPED", "DAYS LEFT")
@@ -56,12 +52,7 @@ def _row(entry: cover.CoverRow) -> list[str]:
     is_flag=True,
     help="Only the items that run out inside the window they were measured over.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def cover_command(
     app: AppContext,
@@ -75,15 +66,19 @@ def cover_command(
     found = app.read(cover.report, as_of=day, window_days=window_days)
     if thin:
         found = [entry for entry in found if entry.out or entry.thin]
-    if csv_target is not None:
-        return emit_csv(
-            headers=COVER_HEADERS,
-            rows=[_row(entry) for entry in found],
-            target=csv_target,
-            label="items",
-        )
-    if app.json_output:
-        emit_json(
+
+    def closing() -> str:
+        missing = sum(1 for entry in found if entry.out)
+        short = sum(1 for entry in found if entry.thin)
+        return f"{len(found)} items, {missing} out, {short} with less than {window_days} days left"
+
+    return emit_report(
+        app,
+        headers=COVER_HEADERS,
+        rows=[_row(entry) for entry in found],
+        target=csv_target,
+        label="items",
+        document=lambda: (
             {
                 "as_of": day.isoformat(),
                 "window_days": window_days,
@@ -104,13 +99,7 @@ def cover_command(
                     for entry in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line(f"no active item as of {day.isoformat()}")
-        return 0
-    emit_line(render_table(COVER_HEADERS, [_row(entry) for entry in found]))
-    missing = sum(1 for entry in found if entry.out)
-    short = sum(1 for entry in found if entry.thin)
-    emit_line(f"{len(found)} items, {missing} out, {short} with less than {window_days} days left")
-    return 0
+        ),
+        empty=f"no active item as of {day.isoformat()}",
+        closing=closing,
+    )

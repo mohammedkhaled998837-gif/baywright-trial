@@ -11,26 +11,11 @@ Every active item whose units per case is exactly one is listed.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from baywright.db.connection import Transaction
-from baywright.spec.enums import RecordStatus
-from baywright.store import items
-
-
-@dataclass(frozen=True, slots=True)
-class CaseOfOne:
-    """One item whose case size is one: its SKU and what it is called."""
-
-    sku: str
-    name: str
+from baywright.store.catalog_checks import ItemName as CaseOfOne
+from baywright.store.catalog_checks import active_items
 
 
 def items_with_case_of_one(tx: Transaction) -> list[CaseOfOne]:
     """Every active item whose units per case is one, by SKU."""
-    found = [
-        CaseOfOne(sku=item.sku, name=item.name)
-        for item in items.list_items(tx, status=RecordStatus.ACTIVE)
-        if item.units_per_case == 1
-    ]
-    return sorted(found, key=lambda row: row.sku)
+    return active_items(tx, lambda item: item.units_per_case == 1)

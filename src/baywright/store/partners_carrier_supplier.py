@@ -11,26 +11,14 @@ Every live partner with both the carrier and the supplier role is listed.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from baywright.db.connection import Transaction
-from baywright.spec.enums import PartnerRole, RecordStatus
-from baywright.store import partners
-
-
-@dataclass(frozen=True, slots=True)
-class CarrierSupplier:
-    """One partner that both brings stock and carries it: its code and what it is called."""
-
-    code: str
-    name: str
+from baywright.spec.enums import PartnerRole
+from baywright.store.catalog_checks import PartnerName as CarrierSupplier
+from baywright.store.catalog_checks import active_partners
 
 
 def carrier_suppliers(tx: Transaction) -> list[CarrierSupplier]:
     """Every live partner that is both a carrier and a supplier, by code."""
-    found = [
-        CarrierSupplier(code=partner.code, name=partner.name)
-        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE)
-        if partner.has_role(PartnerRole.CARRIER) and partner.has_role(PartnerRole.SUPPLIER)
-    ]
-    return sorted(found, key=lambda row: row.code)
+    return active_partners(
+        tx, PartnerRole.CARRIER, lambda partner: partner.has_role(PartnerRole.SUPPLIER)
+    )

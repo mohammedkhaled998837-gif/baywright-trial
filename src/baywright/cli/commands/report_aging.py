@@ -14,7 +14,9 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
+from baywright.cli.options import CSV_OPTION
 from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.render.report import emit_report
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import aging, promises
@@ -50,12 +52,7 @@ AGING_HEADERS = ("BUCKET", "INVOICES", "OPEN")
     default=None,
     help="Also show each band against the same band this many days ago.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def aging_command(
     app: AppContext,
@@ -148,10 +145,18 @@ def _aging_shift(
         [entry.label, entry.before.format(), entry.after.format(), entry.moved.format()]
         for entry in found
     ]
-    if csv_target is not None:
-        return emit_csv(headers=SHIFT_HEADERS, rows=rows, target=csv_target, label="bands")
-    if app.json_output:
-        emit_json(
+
+    def closing() -> str:
+        moved = sum(entry.moved.cents for entry in found)
+        return f"the book moved by {Money(moved).format()} in {days} days"
+
+    return emit_report(
+        app,
+        headers=SHIFT_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="bands",
+        document=lambda: (
             {
                 "as_of": day.isoformat(),
                 "days": days,
@@ -165,12 +170,10 @@ def _aging_shift(
                     for entry in found
                 ],
             }
-        )
-        return 0
-    emit_line(render_table(SHIFT_HEADERS, rows))
-    moved = sum(entry.moved.cents for entry in found)
-    emit_line(f"the book moved by {Money(moved).format()} in {days} days")
-    return 0
+        ),
+        empty=None,
+        closing=closing,
+    )
 
 
 def _aging_by_customer(

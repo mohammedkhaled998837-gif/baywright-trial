@@ -13,26 +13,14 @@ once and either kept or corrected.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from baywright.db.connection import Transaction
-from baywright.spec.enums import PartnerRole, RecordStatus
-from baywright.store import partners
-
-
-@dataclass(frozen=True, slots=True)
-class ZeroTerms:
-    """One customer given no days to pay: its code and what it is called."""
-
-    code: str
-    name: str
+from baywright.spec.enums import PartnerRole
+from baywright.store.catalog_checks import PartnerName as ZeroTerms
+from baywright.store.catalog_checks import active_partners
 
 
 def customers(tx: Transaction) -> list[ZeroTerms]:
     """Every live customer whose payment terms are zero days, by code."""
-    found = [
-        ZeroTerms(code=partner.code, name=partner.name)
-        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE)
-        if partner.has_role(PartnerRole.CUSTOMER) and partner.payment_terms_days == 0
-    ]
-    return sorted(found, key=lambda row: row.code)
+    return active_partners(
+        tx, PartnerRole.CUSTOMER, lambda partner: partner.payment_terms_days == 0
+    )

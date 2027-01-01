@@ -1,9 +1,4 @@
-"""The write-off-rate page: how much of each month's billing was given up on.
-
-Its own module because the money reports in
-:mod:`baywright.cli.commands.report_finance` already fill a page; the group object is
-imported from there so the command sits under ``bay report`` with the others.
-"""
+"""The write-off-rate page: how much of each month's billing was given up on."""
 
 from __future__ import annotations
 
@@ -11,61 +6,43 @@ import click
 
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report, format_cents, percent
 from baywright.store import writeoff_rate
-
-RATE_HEADERS = ("MONTH", "BILLED", "GIVEN UP", "GIVEN UP %")
-
-
-def _percent(basis_points: int) -> str:
-    """A basis-point share as a percentage with one decimal, so the column lines up."""
-    return f"{basis_points / 100:.1f}"
 
 
 @report_group.command("writeoff-rate")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def writeoff_rate_command(app: AppContext, csv_target: str | None) -> int:
     """How much of each month's billing was written off."""
     found = app.read(writeoff_rate.by_month)
-    rows = [
-        [entry.month, entry.billed.format(), entry.given_up.format(), _percent(entry.share)]
-        for entry in found
-    ]
-    if csv_target is not None:
-        return emit_csv(headers=RATE_HEADERS, rows=rows, target=csv_target, label="months")
-    if app.json_output:
-        emit_json(
-            {
-                "count": len(found),
-                "months": [
-                    {
-                        "month": entry.month,
-                        "billed": entry.billed.format(),
-                        "given_up": entry.given_up.format(),
-                        "share_basis_points": entry.share,
-                    }
-                    for entry in found
-                ],
-            }
-        )
-        return 0
-    if not found:
-        emit_line("no bill has been issued yet")
-        return 0
-    emit_line(render_table(RATE_HEADERS, rows))
-    given_up = sum(entry.given_up.cents for entry in found)
-    emit_line(f"{len(found)} months, {_money(given_up)} given up across them")
-    return 0
 
+    def closing() -> str:
+        given_up = sum(entry.given_up.cents for entry in found)
+        return f"{len(found)} months, {format_cents(given_up)} given up across them"
 
-def _money(cents: int) -> str:
-    """Render a raw cents total the way every money column on this page is written."""
-    whole, remainder = divmod(abs(cents), 100)
-    sign = "-" if cents < 0 else ""
-    return f"{sign}{whole}.{remainder:02d}"
+    return emit_report(
+        app,
+        headers=("MONTH", "BILLED", "GIVEN UP", "GIVEN UP %"),
+        rows=[
+            [entry.month, entry.billed.format(), entry.given_up.format(), percent(entry.share)]
+            for entry in found
+        ],
+        target=csv_target,
+        label="months",
+        document=lambda: {
+            "count": len(found),
+            "months": [
+                {
+                    "month": entry.month,
+                    "billed": entry.billed.format(),
+                    "given_up": entry.given_up.format(),
+                    "share_basis_points": entry.share,
+                }
+                for entry in found
+            ],
+        },
+        empty="no bill has been issued yet",
+        closing=closing,
+    )

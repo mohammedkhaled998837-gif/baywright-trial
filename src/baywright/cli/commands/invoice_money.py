@@ -17,7 +17,7 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.invoice import invoice_dict, invoice_group
 from baywright.cli.context import AppContext
-from baywright.cli.options import LIMIT_OPTION
+from baywright.cli.options import CSV_OPTION, LIMIT_OPTION
 from baywright.cli.render import emit_csv, emit_json, emit_line, emit_records, render_table
 from baywright.cli.render.statement import STATEMENT_HEADERS, entry_dict, entry_row
 from baywright.money import Money
@@ -447,12 +447,7 @@ def write_offs_command(app: AppContext, number: str | None, limit: int) -> int:
 
 @invoice_group.command("statement")
 @click.argument("number")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def statement_command(app: AppContext, number: str, csv_target: str | None) -> int:
     """Show one invoice as a ledger: every movement of its balance, in order."""

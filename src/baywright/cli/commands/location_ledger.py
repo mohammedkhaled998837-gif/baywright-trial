@@ -10,7 +10,8 @@ import click
 
 from baywright.cli.commands.master_data import location_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report
 from baywright.store import location_ledger
 
 LEDGER_HEADERS = ("AT", "KIND", "QUANTITY", "BALANCE")
@@ -18,12 +19,7 @@ LEDGER_HEADERS = ("AT", "KIND", "QUANTITY", "BALANCE")
 
 @location_group.command("ledger")
 @click.argument("code")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def location_ledger_command(app: AppContext, code: str, csv_target: str | None) -> int:
     """Every move in and out of one location, with the quantity after each."""
@@ -31,10 +27,13 @@ def location_ledger_command(app: AppContext, code: str, csv_target: str | None) 
     rows = [
         [move.at, move.kind, move.quantity.format(), move.balance_after.format()] for move in found
     ]
-    if csv_target is not None:
-        return emit_csv(headers=LEDGER_HEADERS, rows=rows, target=csv_target, label="moves")
-    if app.json_output:
-        emit_json(
+    return emit_report(
+        app,
+        headers=LEDGER_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="moves",
+        document=lambda: (
             {
                 "count": len(found),
                 "moves": [
@@ -47,11 +46,7 @@ def location_ledger_command(app: AppContext, code: str, csv_target: str | None) 
                     for move in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line("this location has not moved anything")
-        return 0
-    emit_line(render_table(LEDGER_HEADERS, rows))
-    emit_line(f"{len(found)} moves")
-    return 0
+        ),
+        empty="this location has not moved anything",
+        closing=lambda: f"{len(found)} moves",
+    )

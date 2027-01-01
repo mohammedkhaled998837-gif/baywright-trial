@@ -8,6 +8,7 @@ import click
 
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
+from baywright.cli.options import CORRECTION_LIMIT
 from baywright.cli.render import emit_json, emit_line, render_table
 from baywright.store import correction_churn
 
@@ -15,13 +16,7 @@ HEADERS = ("KIND", "DOCUMENTS", "CORRECTIONS", "SAME DAY", "LATER", "LATE SHARE"
 
 
 @report_group.command("correction-churn")
-@click.option(
-    "--limit",
-    "limit",
-    type=click.IntRange(1, 500),
-    default=None,
-    help="How many corrections to read back.",
-)
+@CORRECTION_LIMIT
 @click.pass_obj
 def correction_churn_command(app: AppContext, limit: int | None) -> int:
     """How soon after writing a document its details were corrected."""

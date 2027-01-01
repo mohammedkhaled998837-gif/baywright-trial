@@ -12,26 +12,11 @@ nothing.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from baywright.db.connection import Transaction
-from baywright.spec.enums import RecordStatus
-from baywright.store import items
-
-
-@dataclass(frozen=True, slots=True)
-class NoCaseSize:
-    """One item with no case size: its SKU and what it is called."""
-
-    sku: str
-    name: str
+from baywright.store.catalog_checks import ItemName as NoCaseSize
+from baywright.store.catalog_checks import active_items
 
 
 def items_without_case_size(tx: Transaction) -> list[NoCaseSize]:
     """Every active item with no units per case, by SKU."""
-    found = [
-        NoCaseSize(sku=item.sku, name=item.name)
-        for item in items.list_items(tx, status=RecordStatus.ACTIVE)
-        if item.units_per_case is None
-    ]
-    return sorted(found, key=lambda row: row.sku)
+    return active_items(tx, lambda item: item.units_per_case is None)

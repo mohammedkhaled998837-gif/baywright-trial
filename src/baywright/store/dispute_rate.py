@@ -17,7 +17,7 @@ from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import invoicing
+from baywright.store import bill_totals
 
 BASIS_POINTS: Final[int] = 10_000
 
@@ -41,17 +41,8 @@ class DisputeMonth:
 
 def by_month(tx: Transaction) -> list[DisputeMonth]:
     """Every month with a live bill in it, oldest month first."""
-    running: dict[str, list[int]] = {}
-    for invoice in invoicing.list_invoices(tx):
-        if invoice.voided_at is not None:
-            continue
-        month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
-        row = running.setdefault(month, [0, 0, 0])
-        row[0] += 1
-        if invoice.disputed_at is not None:
-            row[1] += 1
-            row[2] += invoice.total.cents
+    totals = bill_totals.disputes(tx, bill_totals.month)
     return [
-        DisputeMonth(month=month, bills=counts[0], disputed=counts[1], held=Money(counts[2]))
-        for month, counts in sorted(running.items())
+        DisputeMonth(month, row.issued, row.affected, Money(row.cents))
+        for month, row in sorted(totals.items())
     ]

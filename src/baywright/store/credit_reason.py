@@ -17,10 +17,11 @@ from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.scaled import Rounding
 from baywright.store import credit_notes
+from baywright.store.report_shares import share_of
 
-BASIS_POINTS: Final[int] = 10_000
+_share_of = share_of
+
 NO_REASON: Final[str] = "no reason given"
 
 
@@ -48,14 +49,3 @@ def by_reason(tx: Transaction) -> list[tuple[CreditReason, int]]:
     ]
     ranked = sorted(found, key=lambda row: (-row.credited.cents, row.reason))
     return [(row, _share_of(row.credited.cents, whole)) for row in ranked]
-
-
-def _share_of(part: int, whole: int) -> int:
-    """A part of a whole in basis points, rounded the way money is rounded here."""
-    if whole == 0:
-        return 0
-    return (
-        Money(part)
-        .scaled(numerator=BASIS_POINTS, denominator=whole, rounding=Rounding.HALF_UP)
-        .cents
-    )

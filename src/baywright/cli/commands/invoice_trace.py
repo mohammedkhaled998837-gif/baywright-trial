@@ -10,6 +10,7 @@ import click
 
 from baywright.cli.commands.invoice import invoice_group
 from baywright.cli.context import AppContext
+from baywright.cli.options import CSV_OPTION
 from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
 from baywright.store import invoice_trace
 
@@ -18,12 +19,7 @@ TRACE_HEADERS = ("AT", "KIND", "AMOUNT", "REFERENCE")
 
 @invoice_group.command("trace")
 @click.argument("number")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def invoice_trace_command(app: AppContext, number: str, csv_target: str | None) -> int:
     """Every payment and credit against one bill, with the balance left."""

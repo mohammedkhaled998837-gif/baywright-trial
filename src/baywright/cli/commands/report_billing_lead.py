@@ -1,9 +1,4 @@
-"""The billing-lag page: how long after a period ends the bill goes out.
-
-Its own module because the money reports in
-:mod:`baywright.cli.commands.report_finance` already fill a page; the group object is
-imported from there so the command sits under ``bay report`` with the others.
-"""
+"""The billing-lag page: how long after a period ends the bill goes out."""
 
 from __future__ import annotations
 
@@ -11,7 +6,8 @@ import click
 
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report
 from baywright.store import billing_lead
 
 BILL_HEADERS = ("INVOICE", "CUSTOMER", "PERIOD END", "ISSUED", "DAYS")
@@ -25,12 +21,7 @@ MONTH_HEADERS = ("MONTH", "BILLS", "AVERAGE DAYS", "WORST DAYS")
     is_flag=True,
     help="One line per month billed for instead of one line per bill.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def billing_lead_command(app: AppContext, by_month: bool, csv_target: str | None) -> int:
     """How long each bill waited between the period ending and the bill going out."""
@@ -47,10 +38,18 @@ def billing_lead_command(app: AppContext, by_month: bool, csv_target: str | None
         ]
         for entry in found
     ]
-    if csv_target is not None:
-        return emit_csv(headers=BILL_HEADERS, rows=rows, target=csv_target, label="bills")
-    if app.json_output:
-        emit_json(
+
+    def closing() -> str:
+        slowest = found[0]
+        return f"{len(found)} bills, the slowest was {slowest.number} at {slowest.days} days"
+
+    return emit_report(
+        app,
+        headers=BILL_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="bills",
+        document=lambda: (
             {
                 "count": len(found),
                 "bills": [
@@ -64,15 +63,10 @@ def billing_lead_command(app: AppContext, by_month: bool, csv_target: str | None
                     for entry in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line("no bill has been issued yet")
-        return 0
-    emit_line(render_table(BILL_HEADERS, rows))
-    slowest = found[0]
-    emit_line(f"{len(found)} bills, the slowest was {slowest.number} at {slowest.days} days")
-    return 0
+        ),
+        empty="no bill has been issued yet",
+        closing=closing,
+    )
 
 
 def _by_month(app: AppContext, csv_target: str | None) -> int:
@@ -81,10 +75,17 @@ def _by_month(app: AppContext, csv_target: str | None) -> int:
     rows = [
         [entry.month, str(entry.bills), str(entry.days), str(entry.worst_days)] for entry in found
     ]
-    if csv_target is not None:
-        return emit_csv(headers=MONTH_HEADERS, rows=rows, target=csv_target, label="months")
-    if app.json_output:
-        emit_json(
+
+    def closing() -> str:
+        return f"{len(found)} months billed, {sum(entry.bills for entry in found)} bills"
+
+    return emit_report(
+        app,
+        headers=MONTH_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="months",
+        document=lambda: (
             {
                 "count": len(found),
                 "months": [
@@ -97,11 +98,7 @@ def _by_month(app: AppContext, csv_target: str | None) -> int:
                     for entry in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line("no bill has been issued yet")
-        return 0
-    emit_line(render_table(MONTH_HEADERS, rows))
-    emit_line(f"{len(found)} months billed, {sum(entry.bills for entry in found)} bills")
-    return 0
+        ),
+        empty="no bill has been issued yet",
+        closing=closing,
+    )

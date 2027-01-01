@@ -12,6 +12,7 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
+from baywright.cli.options import csv_option
 from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
 from baywright.store import open_days
 
@@ -31,12 +32,7 @@ AGE_HEADERS = ("BILLS", "OWED", "AGE DAYS", "WORST DAYS")
     default=None,
     help="Only this customer's open money, by partner code.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the row as CSV to this file, or to stdout with -.",
-)
+@csv_option("row")
 @click.pass_obj
 def open_days_command(
     app: AppContext, as_of: str | None, customer: str | None, csv_target: str | None

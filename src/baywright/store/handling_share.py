@@ -13,14 +13,11 @@ business: mixing it in would make the split move whenever the warehouse filled u
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
-from baywright.scaled import Rounding
 from baywright.store import handling
-
-BASIS_POINTS: Final[int] = 10_000
+from baywright.store.report_shares import money_share as _share_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,17 +32,6 @@ class KindShare:
     def share(self) -> int:
         """This kind's part of the handling money, in basis points."""
         return 0
-
-
-def _share_of(part: Money, whole: Money) -> int:
-    """A part of a whole in basis points, rounded the way money is rounded here."""
-    if whole.cents == 0:
-        return 0
-    return (
-        Money(part.cents)
-        .scaled(numerator=BASIS_POINTS, denominator=whole.cents, rounding=Rounding.HALF_UP)
-        .cents
-    )
 
 
 def shares(tx: Transaction) -> list[tuple[KindShare, int]]:

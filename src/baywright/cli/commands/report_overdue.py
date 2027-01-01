@@ -12,7 +12,8 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report
 from baywright.money import Money
 from baywright.store import overdue
 
@@ -33,12 +34,7 @@ OVERDUE_HEADERS = ("INVOICE", "CUSTOMER", "DUE", "DAYS OVERDUE", "OPEN", "DISPUT
     default=None,
     help="Only bills this many days late that have had no payment at all.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def overdue_command(
     app: AppContext, as_of: str | None, candidate_days: int | None, csv_target: str | None
@@ -52,25 +48,23 @@ def overdue_command(
         )
     else:
         found = overdue.overdue(database.read(), as_of=day)
-    if csv_target is not None:
-        return emit_csv(
-            headers=OVERDUE_HEADERS,
-            rows=[
-                [
-                    entry.number,
-                    entry.customer,
-                    entry.due_on.isoformat(),
-                    str(entry.days_overdue),
-                    entry.open.format(),
-                    "yes" if entry.disputed else "",
-                ]
-                for entry in found
-            ],
-            target=csv_target,
-            label="overdue bills",
-        )
-    if app.json_output:
-        emit_json(
+    return emit_report(
+        app,
+        headers=OVERDUE_HEADERS,
+        rows=[
+            [
+                entry.number,
+                entry.customer,
+                entry.due_on.isoformat(),
+                str(entry.days_overdue),
+                entry.open.format(),
+                "yes" if entry.disputed else "",
+            ]
+            for entry in found
+        ],
+        target=csv_target,
+        label="overdue bills",
+        document=lambda: (
             {
                 "as_of": day.isoformat(),
                 "invoices": [
@@ -88,29 +82,12 @@ def overdue_command(
                 "count": len(found),
                 "open": Money(sum(entry.open.cents for entry in found)).format(),
             }
-        )
-        return 0
-    if not found:
-        emit_line(
-            "no late bill is old enough with nothing paid against it"
-            if candidate_days is not None
-            else "nothing is past its due date"
-        )
-        return 0
-    rows = [
-        [
-            entry.number,
-            entry.customer,
-            entry.due_on.isoformat(),
-            str(entry.days_overdue),
-            entry.open.format(),
-            "yes" if entry.disputed else "",
-        ]
-        for entry in found
-    ]
-    emit_line(render_table(OVERDUE_HEADERS, rows))
-    emit_line(
-        f"{len(found)} bills past due, "
-        f"{Money(sum(entry.open.cents for entry in found)).format()} open"
+        ),
+        empty="no late bill is old enough with nothing paid against it"
+        if candidate_days is not None
+        else "nothing is past its due date",
+        closing=lambda: (
+            f"{len(found)} bills past due, "
+            f"{Money(sum(entry.open.cents for entry in found)).format()} open"
+        ),
     )
-    return 0

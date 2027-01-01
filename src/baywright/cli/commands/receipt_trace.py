@@ -8,6 +8,7 @@ import click
 
 from baywright.cli.commands.receipts import receipt_group
 from baywright.cli.context import AppContext
+from baywright.cli.options import csv_option
 from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
 from baywright.store import receipt_trace
 
@@ -17,12 +18,7 @@ MOVE_HEADERS = ("AT", "KIND", "SKU", "PLACE", "MOVED")
 
 @receipt_group.command("trace")
 @click.argument("number")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the movements as CSV to this file, or to stdout with -.",
-)
+@csv_option("movements")
 @click.pass_obj
 def receipt_trace_command(app: AppContext, number: str, csv_target: str | None) -> int:
     """What a receipt claims against what its posting actually moved."""

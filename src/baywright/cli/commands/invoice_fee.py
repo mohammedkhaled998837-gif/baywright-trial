@@ -14,7 +14,7 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.invoice import invoice_group
 from baywright.cli.context import AppContext
-from baywright.cli.options import LIMIT_OPTION
+from baywright.cli.options import CSV_OPTION, LIMIT_OPTION
 from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
 from baywright.money import Money
 from baywright.store import balance, credit_notes, fees, late_fees, overdue, writeoff
@@ -76,12 +76,7 @@ def fee_command(
 @invoice_group.command("fees")
 @click.argument("number", required=False)
 @LIMIT_OPTION
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def fees_command(app: AppContext, number: str | None, limit: int, csv_target: str | None) -> int:
     """List the charges added after issue, newest first, optionally for one invoice."""

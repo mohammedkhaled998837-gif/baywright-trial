@@ -13,14 +13,12 @@ location with nothing on it is not a row here, because a share of nothing is not
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.money import Money
-from baywright.scaled import Rounding
 from baywright.store import locations, stock
+from baywright.store.report_shares import share_of
 
-BASIS_POINTS: Final[int] = 10_000
+_share_of = share_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,14 +46,3 @@ def by_location(tx: Transaction) -> list[tuple[LocationUnits, int]]:
     ]
     ranked = sorted(found, key=lambda row: (-row.units, row.code))
     return [(row, _share_of(row.units, whole)) for row in ranked]
-
-
-def _share_of(part: int, whole: int) -> int:
-    """A part of a whole in basis points, rounded the way money is rounded here."""
-    if whole == 0:
-        return 0
-    return (
-        Money(part)
-        .scaled(numerator=BASIS_POINTS, denominator=whole, rounding=Rounding.HALF_UP)
-        .cents
-    )

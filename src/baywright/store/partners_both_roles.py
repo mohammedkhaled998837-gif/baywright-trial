@@ -11,26 +11,14 @@ balances belong to one company.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from baywright.db.connection import Transaction
-from baywright.spec.enums import PartnerRole, RecordStatus
-from baywright.store import partners
-
-
-@dataclass(frozen=True, slots=True)
-class BothRoles:
-    """One partner on both sides of the book: its code and what it is called."""
-
-    code: str
-    name: str
+from baywright.spec.enums import PartnerRole
+from baywright.store.catalog_checks import PartnerName as BothRoles
+from baywright.store.catalog_checks import active_partners
 
 
 def partners_on_both_sides(tx: Transaction) -> list[BothRoles]:
     """Every live partner that is both a supplier and a customer, by code."""
-    found = [
-        BothRoles(code=partner.code, name=partner.name)
-        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE)
-        if partner.has_role(PartnerRole.SUPPLIER) and partner.has_role(PartnerRole.CUSTOMER)
-    ]
-    return sorted(found, key=lambda row: row.code)
+    return active_partners(
+        tx, PartnerRole.SUPPLIER, lambda partner: partner.has_role(PartnerRole.CUSTOMER)
+    )

@@ -12,41 +12,12 @@ Every held lot with units on hand is listed, the one holding most first.
 
 from __future__ import annotations
 
-from collections import defaultdict
-from dataclasses import dataclass
-
 from baywright.db.connection import Transaction
-from baywright.quantity import Quantity
 from baywright.spec.enums import LotStatus
-from baywright.store import items, lots, stock
-
-
-@dataclass(frozen=True, slots=True)
-class HeldStock:
-    """One held lot still on the shelf: its code, the item and how much is waiting."""
-
-    code: str
-    sku: str
-    quantity: Quantity
+from baywright.store.stock_totals import LotStock as HeldStock
+from baywright.store.stock_totals import by_status
 
 
 def lots_with_stock(tx: Transaction) -> list[HeldStock]:
     """Every held lot with units on hand, the most units first."""
-    held = {lot.id: lot for lot in lots.list_lots(tx, status=LotStatus.HOLD)}
-    if not held:
-        return []
-    skus = items.skus_by_id(tx)
-    totals: dict[str, int] = defaultdict(int)
-    for row in stock.on_hand(tx):
-        if row.lot_id is not None and row.lot_id in held:
-            totals[row.lot_id] += row.quantity.milli
-    found = [
-        HeldStock(
-            code=held[lot_id].code,
-            sku=skus.get(held[lot_id].item_id, held[lot_id].item_id),
-            quantity=Quantity(milli),
-        )
-        for lot_id, milli in totals.items()
-        if milli > 0
-    ]
-    return sorted(found, key=lambda row: (-row.quantity.milli, row.code))
+    return by_status(tx, LotStatus.HOLD)

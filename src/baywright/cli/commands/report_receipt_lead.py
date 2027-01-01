@@ -1,9 +1,4 @@
-"""The receipt lead-time page: how long a delivery waited before it was posted.
-
-Its own module because the stock reports in
-:mod:`baywright.cli.commands.report_work` already fill a page; the group object is imported
-from there so the command sits under ``bay report`` with the others.
-"""
+"""The receipt lead-time page: how long a delivery waited before it was posted."""
 
 from __future__ import annotations
 
@@ -11,7 +6,8 @@ import click
 
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
-from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
+from baywright.cli.options import CSV_OPTION
+from baywright.cli.render.report import emit_report
 from baywright.store import lead_times
 
 RECEIPT_HEADERS = ("RECEIPT", "SUPPLIER", "OPENED", "POSTED", "DAYS")
@@ -25,12 +21,7 @@ SUPPLIER_HEADERS = ("SUPPLIER", "RECEIPTS", "AVERAGE DAYS", "WORST DAYS")
     is_flag=True,
     help="One line per supplier instead of one line per receipt.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def receipt_lead_command(app: AppContext, by_supplier: bool, csv_target: str | None) -> int:
     """How long deliveries waited between arriving and being posted."""
@@ -47,10 +38,18 @@ def receipt_lead_command(app: AppContext, by_supplier: bool, csv_target: str | N
         ]
         for entry in found
     ]
-    if csv_target is not None:
-        return emit_csv(headers=RECEIPT_HEADERS, rows=rows, target=csv_target, label="receipts")
-    if app.json_output:
-        emit_json(
+
+    def closing() -> str:
+        slowest = found[0]
+        return f"{len(found)} receipts, the slowest was {slowest.number} at {slowest.days} days"
+
+    return emit_report(
+        app,
+        headers=RECEIPT_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="receipts",
+        document=lambda: (
             {
                 "count": len(found),
                 "receipts": [
@@ -64,15 +63,10 @@ def receipt_lead_command(app: AppContext, by_supplier: bool, csv_target: str | N
                     for entry in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line("no receipt has been posted yet")
-        return 0
-    emit_line(render_table(RECEIPT_HEADERS, rows))
-    slowest = found[0]
-    emit_line(f"{len(found)} receipts, the slowest was {slowest.number} at {slowest.days} days")
-    return 0
+        ),
+        empty="no receipt has been posted yet",
+        closing=closing,
+    )
 
 
 def _by_supplier(app: AppContext, csv_target: str | None) -> int:
@@ -82,10 +76,17 @@ def _by_supplier(app: AppContext, csv_target: str | None) -> int:
         [entry.supplier, str(entry.receipts), str(entry.days), str(entry.worst_days)]
         for entry in found
     ]
-    if csv_target is not None:
-        return emit_csv(headers=SUPPLIER_HEADERS, rows=rows, target=csv_target, label="suppliers")
-    if app.json_output:
-        emit_json(
+
+    def closing() -> str:
+        return f"{len(found)} suppliers, the slowest averages {found[0].days} days"
+
+    return emit_report(
+        app,
+        headers=SUPPLIER_HEADERS,
+        rows=rows,
+        target=csv_target,
+        label="suppliers",
+        document=lambda: (
             {
                 "count": len(found),
                 "suppliers": [
@@ -98,11 +99,7 @@ def _by_supplier(app: AppContext, csv_target: str | None) -> int:
                     for entry in found
                 ],
             }
-        )
-        return 0
-    if not found:
-        emit_line("no receipt has been posted yet")
-        return 0
-    emit_line(render_table(SUPPLIER_HEADERS, rows))
-    emit_line(f"{len(found)} suppliers, the slowest averages {found[0].days} days")
-    return 0
+        ),
+        empty="no receipt has been posted yet",
+        closing=closing,
+    )

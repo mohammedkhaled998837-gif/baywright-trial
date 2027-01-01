@@ -15,6 +15,7 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
+from baywright.cli.options import csv_option
 from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
 from baywright.store import holds
 
@@ -37,12 +38,7 @@ SUGGESTED_HEADERS = ("CUSTOMER", "NAME", "OPEN", "LIMIT", "OVER", "QUIET DAYS")
     show_default=True,
     help="How long a customer over their limit must have sent nothing to be suggested.",
 )
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the holds as CSV to this file, or to stdout with -.",
-)
+@csv_option("holds")
 @click.pass_obj
 def holds_command(
     app: AppContext, as_of: str | None, quiet_days: int, csv_target: str | None

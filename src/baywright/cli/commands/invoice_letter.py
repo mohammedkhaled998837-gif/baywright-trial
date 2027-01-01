@@ -15,7 +15,7 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.invoice import invoice_group
 from baywright.cli.context import AppContext
-from baywright.cli.options import LIMIT_OPTION
+from baywright.cli.options import CSV_OPTION, LIMIT_OPTION
 from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
 from baywright.iofiles import write_text
 from baywright.store import dunning, plans, promises
@@ -217,12 +217,7 @@ def promise_command(app: AppContext, number: str, promised_on: str, note: str | 
 )
 @click.option("--customer", default=None, help="Only this partner's promises.")
 @click.option("--broken", "broken_only", is_flag=True, help="Only the promises the money missed.")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def promises_command(
     app: AppContext,

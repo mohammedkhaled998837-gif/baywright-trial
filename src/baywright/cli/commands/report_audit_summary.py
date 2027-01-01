@@ -11,6 +11,7 @@ import click
 
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
+from baywright.cli.options import AUDIT_LIMIT, csv_option
 from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
 from baywright.store import audit_summary
 
@@ -20,19 +21,8 @@ ACTOR_HEADERS = ("ACTOR", "CHANGES", "ACTIONS")
 
 @report_group.command("audit-summary")
 @click.option("--actor", "actor", default=None, help="Only this actor's changes.")
-@click.option(
-    "--limit",
-    "limit",
-    type=click.IntRange(1, 500),
-    default=None,
-    help="How many audit rows to read back.",
-)
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the actions as CSV to this file, or to stdout with -.",
-)
+@AUDIT_LIMIT
+@csv_option("actions")
 @click.pass_obj
 def audit_summary_command(
     app: AppContext, actor: str | None, limit: int | None, csv_target: str | None

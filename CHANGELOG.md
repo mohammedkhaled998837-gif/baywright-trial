@@ -6,7 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- Reports share one writer for CSV, JSON and terminal tables.
 
 ## [0.103.0] - 2026-12-30
 

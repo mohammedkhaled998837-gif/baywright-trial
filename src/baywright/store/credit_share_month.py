@@ -12,14 +12,11 @@ give back. A voided bill is left out of both sides: it was billed and unsaid.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.scaled import Rounding
-from baywright.store import credit_notes, invoicing
-
-BASIS_POINTS: Final[int] = 10_000
+from baywright.store import bill_totals
+from baywright.store.report_shares import money_share
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,34 +30,11 @@ class CreditShareMonth:
     @property
     def share_basis_points(self) -> int:
         """The credited money as a part of the month's billing."""
-        if self.billed.cents == 0:
-            return 0
-        return (
-            Money(self.credited.cents)
-            .scaled(
-                numerator=BASIS_POINTS, denominator=self.billed.cents, rounding=Rounding.HALF_UP
-            )
-            .cents
-        )
+        return money_share(self.credited, self.billed)
 
 
 def by_month(tx: Transaction) -> list[CreditShareMonth]:
     """Every month with a live bill in it, oldest month first."""
-    billed: dict[str, int] = {}
-    month_of: dict[str, str] = {}
-    for invoice in invoicing.list_invoices(tx):
-        if invoice.voided_at is not None:
-            continue
-        month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
-        month_of[invoice.id] = month
-        billed[month] = billed.get(month, 0) + invoice.subtotal.cents
-    credited: dict[str, int] = {}
-    for credit in credit_notes.credit_notes(tx):
-        if credit.invoice_id not in month_of:
-            continue
-        month = month_of[credit.invoice_id]
-        credited[month] = credited.get(month, 0) + credit.amount.cents
-    return [
-        CreditShareMonth(month=month, billed=Money(cents), credited=Money(credited.get(month, 0)))
-        for month, cents in sorted(billed.items())
-    ]
+    return bill_totals.credits_by_month(
+        tx, lambda bill: bill.id, lambda credit: credit.invoice_id, CreditShareMonth
+    )

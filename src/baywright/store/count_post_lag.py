@@ -13,51 +13,15 @@ has not finished cannot be averaged in as fast.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime
-
 from baywright.db.connection import Transaction
 from baywright.spec.enums import CountStatus
 from baywright.store import counting
+from baywright.store.lag import Lag, wait_order
+from baywright.store.lag import PostingWait as CountWait
 
 
-@dataclass(frozen=True, slots=True)
-class CountWait:
-    """One count: when it was opened, when it posted, and how long that took."""
-
-    number: str
-    opened_at: datetime
-    posted_at: datetime | None
-
-    @property
-    def minutes(self) -> int | None:
-        """Minutes between opening the count and posting it, or nothing while it is a draft."""
-        if self.posted_at is None:
-            return None
-        return max(int((self.posted_at - self.opened_at).total_seconds() // 60), 0)
-
-
-@dataclass(frozen=True, slots=True)
-class CountPostLag:
-    """Every live count with its wait, the longest wait first."""
-
-    rows: list[CountWait]
-
-    @property
-    def waiting(self) -> int:
-        """How many counts are still open."""
-        return sum(1 for row in self.rows if row.posted_at is None)
-
-    @property
-    def longest(self) -> int:
-        """The longest wait in minutes, or zero when nothing posted."""
-        return max((row.minutes or 0 for row in self.rows), default=0)
-
-    @property
-    def average(self) -> int:
-        """The average wait over the counts that posted, in whole minutes."""
-        done = [row.minutes or 0 for row in self.rows if row.minutes is not None]
-        return 0 if not done else sum(done) // len(done)
+class CountPostLag(Lag[CountWait]):
+    """Live counts ranked by time to post."""
 
 
 def report(tx: Transaction, *, limit: int | None = None) -> CountPostLag:
@@ -67,5 +31,5 @@ def report(tx: Transaction, *, limit: int | None = None) -> CountPostLag:
         for count in counting.list_counts(tx, limit=limit)
         if count.status is not CountStatus.CANCELLED
     ]
-    rows.sort(key=lambda row: (-(row.minutes if row.minutes is not None else 10**9), row.number))
+    rows.sort(key=wait_order)
     return CountPostLag(rows=rows)

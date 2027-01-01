@@ -13,6 +13,7 @@ import click
 
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.context import AppContext
+from baywright.cli.options import CSV_OPTION
 from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
 from baywright.cli.render.statement import STATEMENT_HEADERS, entry_dict, entry_row
 from baywright.store import ledger
@@ -22,12 +23,7 @@ from baywright.store import ledger
 @click.argument("customer")
 @click.option("--from", "since", default=None, help="First day to show, YYYY-MM-DD.")
 @click.option("--to", "until", default=None, help="Day after the last to show, YYYY-MM-DD.")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def statement_command(
     app: AppContext,

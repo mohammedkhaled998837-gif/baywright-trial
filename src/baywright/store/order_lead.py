@@ -15,11 +15,11 @@ from dataclasses import dataclass
 from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.money import Money
-from baywright.scaled import Rounding
 from baywright.store import orders
+from baywright.store.report_shares import share_of
 
-BASIS_POINTS: Final[int] = 10_000
+_share_of = share_of
+
 SHORT_NOTICE_DAYS: Final[int] = 1
 
 
@@ -71,14 +71,3 @@ def _band(days: int) -> str:
     if days <= 7:
         return "four to seven days"
     return "a week or more"
-
-
-def _share_of(part: int, whole: int) -> int:
-    """A count's part of a whole in basis points, rounded the way money is rounded here."""
-    if whole == 0:
-        return 0
-    return (
-        Money(part)
-        .scaled(numerator=BASIS_POINTS, denominator=whole, rounding=Rounding.HALF_UP)
-        .cents
-    )

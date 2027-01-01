@@ -12,26 +12,14 @@ decision somebody made; a customer with no terms is a date nobody set.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from baywright.db.connection import Transaction
-from baywright.spec.enums import PartnerRole, RecordStatus
-from baywright.store import partners
-
-
-@dataclass(frozen=True, slots=True)
-class NoTerms:
-    """One customer with no payment terms: who they are and what they are called."""
-
-    code: str
-    name: str
+from baywright.spec.enums import PartnerRole
+from baywright.store.catalog_checks import PartnerName as NoTerms
+from baywright.store.catalog_checks import active_partners
 
 
 def customers(tx: Transaction) -> list[NoTerms]:
     """Every live customer with no payment terms, by code."""
-    found = [
-        NoTerms(code=partner.code, name=partner.name)
-        for partner in partners.list_partners(tx, status=RecordStatus.ACTIVE)
-        if partner.has_role(PartnerRole.CUSTOMER) and partner.payment_terms_days is None
-    ]
-    return sorted(found, key=lambda row: row.code)
+    return active_partners(
+        tx, PartnerRole.CUSTOMER, lambda partner: partner.payment_terms_days is None
+    )

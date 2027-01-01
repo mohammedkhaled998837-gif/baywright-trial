@@ -11,6 +11,7 @@ import click
 
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
+from baywright.cli.options import CSV_OPTION
 from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
 from baywright.store import exposure
 
@@ -43,12 +44,7 @@ def exposure_dict(entry: exposure.CustomerExposure) -> dict[str, object]:
 
 @report_group.command("exposure")
 @click.option("--over", "over_only", is_flag=True, help="Only the customers past their limit.")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the rows as CSV to this file, or to stdout with -.",
-)
+@CSV_OPTION
 @click.pass_obj
 def exposure_command(app: AppContext, over_only: bool, csv_target: str | None) -> int:
     """How much of the book each customer holds, against the limit they were given."""

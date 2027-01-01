@@ -19,10 +19,11 @@ from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.scaled import Rounding
+from baywright.store.report_shares import share_of
+
+_share_of = share_of
 
 MAX_ROWS: Final[int] = 500
-BASIS_POINTS: Final[int] = 10_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,14 +61,3 @@ def by_source(tx: Transaction) -> list[tuple[SourceLines, int]]:
         )
     ranked = sorted(found, key=lambda row: (row.month, -row.amount.cents, row.source))
     return [(row, _share_of(row.amount.cents, by_month[row.month])) for row in ranked]
-
-
-def _share_of(part: int, whole: int) -> int:
-    """A part of a whole in basis points, rounded the way money is rounded here."""
-    if whole == 0:
-        return 0
-    return (
-        Money(part)
-        .scaled(numerator=BASIS_POINTS, denominator=whole, rounding=Rounding.HALF_UP)
-        .cents
-    )

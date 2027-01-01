@@ -7,7 +7,41 @@ default identical across the tool, and keeps a help page honest.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import TypeVar
+
 import click
+
+Command = TypeVar("Command", bound=Callable[..., int])
+
+
+def csv_option(noun: str = "rows") -> Callable[[Command], Command]:
+    return click.option(
+        "--csv",
+        "csv_target",
+        default=None,
+        help=f"Write the {noun} as CSV to this file, or to stdout with -.",
+    )
+
+
+CSV_OPTION = csv_option()
+
+
+def report_limit(help_text: str) -> Callable[[Command], Command]:
+    """Leave an omitted report limit to the store."""
+    return click.option("--limit", type=click.IntRange(1, 500), default=None, help=help_text)
+
+
+ORDER_LIMIT = report_limit("How many orders to read.")
+LOT_LIMIT = report_limit("How many lots to read.")
+RECEIPT_LIMIT = report_limit("How many receipts to read.")
+RECEIPT_SCAN_LIMIT = report_limit("How many receipts to look through.")
+RECEIPT_CHECK_LIMIT = report_limit("How many receipts to check.")
+AUDIT_LIMIT = report_limit("How many audit rows to read back.")
+STOCK_LIMIT = report_limit("How many stock rows to read.")
+CORRECTION_LIMIT = report_limit("How many corrections to read back.")
+COUNT_LIMIT = report_limit("How many counts to read.")
+ORDER_SCAN_LIMIT = report_limit("How many orders to look through.")
 
 LIMIT_OPTION = click.option("--limit", type=click.IntRange(1, 500), default=100, show_default=True)
 

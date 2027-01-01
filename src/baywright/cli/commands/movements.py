@@ -12,7 +12,7 @@ import click
 
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.context import AppContext
-from baywright.cli.options import ITEM_OPTION, LIMIT_OPTION, LOT_OPTION, QUANTITY_OPTION
+from baywright.cli.options import ITEM_OPTION, LIMIT_OPTION, LOT_OPTION, QUANTITY_OPTION, csv_option
 from baywright.cli.render import (
     emit_csv,
     emit_json,
@@ -64,12 +64,7 @@ def _lot_id(tx: Transaction, *, item_id: str, lot_code: str | None) -> str | Non
 @click.option("--item", "item_sku", required=True, help="The SKU whose history to read.")
 @click.option("--from", "since", default=None, help="First day to show, YYYY-MM-DD.")
 @click.option("--to", "until", default=None, help="Day after the last to show, YYYY-MM-DD.")
-@click.option(
-    "--csv",
-    "csv_target",
-    default=None,
-    help="Write the moves as CSV to this file, or to stdout with -.",
-)
+@csv_option("moves")
 @click.pass_obj
 def stock_ledger(
     app: AppContext,

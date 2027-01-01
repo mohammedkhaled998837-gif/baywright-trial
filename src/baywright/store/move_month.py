@@ -16,12 +16,12 @@ from dataclasses import dataclass
 from typing import Final
 
 from baywright.db.connection import Transaction
-from baywright.money import Money
-from baywright.scaled import Rounding
 from baywright.store import support, warehouse
+from baywright.store.report_shares import share_of
+
+_share_of = share_of
 
 MAX_ROWS: Final[int] = 500
-BASIS_POINTS: Final[int] = 10_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,14 +49,3 @@ def by_kind(tx: Transaction) -> list[tuple[MoveMonth, int]]:
         by_month[month] = by_month.get(month, 0) + moves
         found.append(MoveMonth(month=month, kind=str(row["kind"]), moves=moves))
     return [(row, _share_of(row.moves, by_month[row.month])) for row in found]
-
-
-def _share_of(part: int, whole: int) -> int:
-    """A count's part of a whole in basis points, rounded the way money is rounded here."""
-    if whole == 0:
-        return 0
-    return (
-        Money(part)
-        .scaled(numerator=BASIS_POINTS, denominator=whole, rounding=Rounding.HALF_UP)
-        .cents
-    )
