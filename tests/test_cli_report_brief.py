@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
+from baywright.clock import FixedClock
 from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.store import brief, dunning
 from tests.conftest import Invoke, seed_open_order
+from tests.desk_day import TODAY
 
-TODAY = datetime.now(tz=timezone.utc).date()
 YESTERDAY = (TODAY - timedelta(days=1)).isoformat()
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()
 TERMS = 7
@@ -64,8 +65,11 @@ def test_the_brief_shows_the_letters_and_the_fees_without_writing(invoke: Invoke
     assert json.loads(invoke("--json", "invoice", "reminders").stdout)["reminders"] == []
 
 
-def test_recording_the_brief_writes_the_reminders_and_the_fees(invoke: Invoke) -> None:
+def test_recording_the_brief_writes_the_reminders_and_the_fees(
+    invoke: Invoke, desk_clock: FixedClock
+) -> None:
     a_late_invoice(invoke)
+    desk_clock.advance(days=2 * TERMS)
     found = json.loads(invoke("--json", "report", "brief", "--as-of", LATER, "--record").stdout)
     assert found["letters_recorded"] == 1
     assert found["fees_recorded"] == 1
@@ -98,8 +102,9 @@ def test_the_brief_is_printed_section_by_section(invoke: Invoke) -> None:
     assert "run again with --record" in printed.stdout
 
 
-def test_the_recorded_brief_says_what_it_wrote(invoke: Invoke) -> None:
+def test_the_recorded_brief_says_what_it_wrote(invoke: Invoke, desk_clock: FixedClock) -> None:
     a_late_invoice(invoke)
+    desk_clock.advance(days=2 * TERMS)
     printed = invoke("report", "brief", "--as-of", LATER, "--record")
     assert printed.exit_code == 0
     assert "written   1 reminders and 1 fees" in printed.stdout

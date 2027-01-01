@@ -25,7 +25,7 @@ from baywright.store import credit_hold_aging
 @click.pass_obj
 def credit_hold_aging_command(app: AppContext, as_of: str | None, csv_target: str | None) -> int:
     """Customers stopped by hand, the oldest hold first."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(credit_hold_aging.report, as_of=day)
     return emit_report(
         app,

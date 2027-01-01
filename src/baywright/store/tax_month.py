@@ -5,7 +5,7 @@ the same account as the rent until it is paid across. A revenue page shows the t
 quietly counts the tax as income; a month with a large tax bill is a month whose cash is not the
 warehouse's to spend, and nobody sees it unless the tax is added up on its own.
 
-The month is the month the billed period ended in, which is when the work happened and therefore
+The month is the month the billed period began in, which is when the work happened and therefore
 when the tax became due. Voided bills are left out: a bill cancelled says the tax was never owed,
 and a credit note does not reduce the tax already charged on the bill it argues with.
 """
@@ -18,7 +18,7 @@ from typing import Final
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
-from baywright.store import invoicing
+from baywright.store import balance, invoicing
 
 BASIS_POINTS: Final[int] = 10_000
 
@@ -51,12 +51,13 @@ def by_month(tx: Transaction) -> list[TaxMonth]:
     for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
-        month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
+        month = f"{invoice.period_start.year:04d}-{invoice.period_start.month:02d}"
         row = running.setdefault(month, [0, 0, 0, 0])
         row[0] += 1
-        row[1] += invoice.subtotal.cents
-        row[2] += invoice.tax.cents
-        row[3] += invoice.total.cents
+        taxable = balance.taxable(tx, invoice)
+        row[1] += taxable.net.cents
+        row[2] += taxable.tax.cents
+        row[3] += taxable.gross.cents
     return [
         TaxMonth(
             month=month,

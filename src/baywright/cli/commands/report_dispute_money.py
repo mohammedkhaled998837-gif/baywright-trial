@@ -23,7 +23,7 @@ from baywright.store import dispute_money
 @click.pass_obj
 def dispute_money_command(app: AppContext, as_of: str | None, csv_target: str | None) -> int:
     """What each customer's open arguments are holding back."""
-    today = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    today = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(dispute_money.by_customer, as_of=today)
 
     def closing() -> str:

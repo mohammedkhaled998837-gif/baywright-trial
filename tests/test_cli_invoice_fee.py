@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from pathlib import Path
 
+from baywright.clock import FixedClock
 from tests.conftest import Invoke, seed_open_order
+from tests.desk_day import TODAY
 
-TODAY = datetime.now(tz=timezone.utc).date()
 YESTERDAY = (TODAY - timedelta(days=1)).isoformat()
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()
 
@@ -229,7 +230,9 @@ def test_a_reversal_before_the_bill_was_issued_is_refused(invoke: Invoke) -> Non
     assert "before the bill was issued" in refused.stderr
 
 
-def test_the_write_off_candidates_can_be_given_up_in_one_pass(invoke: Invoke) -> None:
+def test_the_write_off_candidates_can_be_given_up_in_one_pass(
+    invoke: Invoke, desk_clock: FixedClock
+) -> None:
     total = an_invoice(invoke, terms=7)
     later = (TODAY + timedelta(days=120)).isoformat()
     shown = json.loads(
@@ -247,6 +250,7 @@ def test_the_write_off_candidates_can_be_given_up_in_one_pass(invoke: Invoke) ->
     )
     assert shown["written"] == 0
     assert json.loads(invoke("--json", "invoice", "show", "INV-1").stdout)["outstanding"] == total
+    desk_clock.advance(days=120)
     recorded = invoke(
         "--json",
         "invoice",
@@ -271,9 +275,10 @@ def test_nothing_old_enough_says_so(invoke: Invoke) -> None:
     assert "no late bill is that old" in printed.stdout
 
 
-def test_the_batch_says_what_it_wrote_in_text(invoke: Invoke) -> None:
+def test_the_batch_says_what_it_wrote_in_text(invoke: Invoke, desk_clock: FixedClock) -> None:
     an_invoice(invoke, terms=7)
     later = (TODAY + timedelta(days=120)).isoformat()
+    desk_clock.advance(days=120)
     printed = invoke(
         "invoice",
         "write-off-candidates",

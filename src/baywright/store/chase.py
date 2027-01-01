@@ -20,6 +20,7 @@ from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.money import Money
 from baywright.store import balance, invoicing, warehouse
+from baywright.store.history import historical
 
 # One page of invoices is what this reads; a bigger book wants a window, not a list.
 
@@ -36,6 +37,7 @@ class UnchasedInvoice:
     days_since_reminder: int | None
 
 
+@historical
 def unchased(tx: Transaction, *, as_of: date, within_days: int = 14) -> list[UnchasedInvoice]:
     """Every open, undisputed bill with no reminder inside the window, quietest first."""
     if within_days < 0:

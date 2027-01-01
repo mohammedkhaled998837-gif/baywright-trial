@@ -13,9 +13,9 @@ Only draft receipts whose expected date is before today are listed, the oldest f
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 
-from baywright.clock import day_of
+from baywright.clock import SystemClock, day_of
 from baywright.db.connection import Transaction
 from baywright.spec.enums import ReceiptStatus
 from baywright.store import partners, receiving, warehouse
@@ -38,7 +38,7 @@ def overdue_receipts(
 ) -> list[OverdueReceipt]:
     """Every draft receipt whose expected date has passed, the oldest first."""
     offset = warehouse.offset_hours(tx)
-    today = day_of(now or datetime.now(tz=timezone.utc), offset_hours=offset)
+    today = day_of(now or SystemClock().now(), offset_hours=offset)
     codes = partners.codes_by_id(tx)
     found = [
         OverdueReceipt(

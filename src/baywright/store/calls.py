@@ -21,6 +21,7 @@ from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.money import Money
 from baywright.store import overdue, partners, promises
+from baywright.store.history import historical
 
 PROMISE: Final[str] = "promise"
 LATE: Final[str] = "late"
@@ -44,6 +45,7 @@ class Call:
         return bool(self.phone)
 
 
+@historical
 def calls(
     tx: Transaction, *, as_of: date, within_days: int = 7, customer: str | None = None
 ) -> list[Call]:

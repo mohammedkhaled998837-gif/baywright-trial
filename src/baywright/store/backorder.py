@@ -22,6 +22,7 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import MoveKind, OrderStatus
 from baywright.store import warehouse
+from baywright.store.history import historical
 
 SHIPMENT_REFERENCE = "outbound_order"
 
@@ -59,6 +60,7 @@ class LateOrder:
     short: Quantity
 
 
+@historical
 def late(tx: Transaction, *, as_of: date) -> list[LateOrder]:
     """Every open order whose requested day has passed, latest promise first."""
     rows = tx.query_all(

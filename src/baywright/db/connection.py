@@ -14,6 +14,7 @@ import sqlite3
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Final
 
@@ -77,6 +78,7 @@ class Transaction:
     connection: sqlite3.Connection
     depth: int = field(default=0)
     truncated: bool = False
+    report_day: date | None = None
 
     def _guarded(self, sql: str, parameters: object, *, many: bool) -> sqlite3.Cursor:
         """Run a statement, translating SQLite failures into typed storage errors."""

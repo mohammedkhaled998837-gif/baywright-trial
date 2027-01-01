@@ -21,6 +21,7 @@ from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.money import Money
 from baywright.store import balance, invoicing, partners
+from baywright.store.history import historical
 
 # One page of invoices is what this reads; a bigger book wants a window.
 
@@ -55,7 +56,7 @@ def _open_by_customer(tx: Transaction) -> dict[str, Money]:
         if invoice.voided_at is not None:
             continue
         owed = balance.outstanding_of(tx, invoice.id)
-        if owed.cents <= 0:
+        if owed.cents == 0:
             continue
         code = invoice.customer_code or ""
         totals[code] = totals.get(code, Money(0)) + owed
@@ -84,6 +85,11 @@ class CreditHold:
         return self.limit is not None and self.open.cents > self.limit.cents
 
     @property
+    def headroom(self) -> Money | None:
+        """Credit still available, including when the last bill has been paid."""
+        return None if self.limit is None else Money(max(0, self.limit.cents - self.open.cents))
+
+    @property
     def held(self) -> bool:
         """Whether new orders should wait: a person stopped them, or the money did."""
         return self.manual or self.over_limit
@@ -108,6 +114,7 @@ class LimitAdvice:
     suggested: Money
 
 
+@historical
 def suggest_limit(
     tx: Transaction,
     *,

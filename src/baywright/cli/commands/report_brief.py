@@ -105,7 +105,7 @@ def brief_command(
     weeks: int,
 ) -> int:
     """The book, the letters it needs and the late fees it has earned, in one pass."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     if record:
         found = app.write(brief.apply, as_of=day, within_days=within_days, weeks=weeks)
     else:

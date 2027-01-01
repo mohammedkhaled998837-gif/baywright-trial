@@ -28,7 +28,7 @@ def _days(days: int | None) -> str:
 @click.pass_obj
 def last_payment_command(app: AppContext, as_of: str | None, csv_target: str | None) -> int:
     """How long since each customer who owes money last paid anything."""
-    today = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    today = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(last_payment.by_customer, as_of=today)
     return emit_report(
         app,

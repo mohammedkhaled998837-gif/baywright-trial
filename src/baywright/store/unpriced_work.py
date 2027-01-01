@@ -21,6 +21,7 @@ from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.spec.enums import HandlingKind
 from baywright.store import handling, partners, receiving, warehouse
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +35,7 @@ class UnpricedReceipt:
     days: int
 
 
+@historical
 def receipts(tx: Transaction, *, as_of: date) -> list[UnpricedReceipt]:
     """Every posted receipt no charge covers, the one that has waited longest first."""
     offset = warehouse.offset_hours(tx)

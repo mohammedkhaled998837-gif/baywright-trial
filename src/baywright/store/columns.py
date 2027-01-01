@@ -143,6 +143,22 @@ TABLE_COLUMNS: Final[dict[str, frozenset[str]]] = {
             "updated_at",
         }
     ),
+    "invoice_action": frozenset(
+        {
+            "id",
+            "invoice_id",
+            "kind",
+            "amount_cents",
+            "tax_cents",
+            "reason",
+            "occurred_at",
+            "payment_id",
+            "refund_id",
+            "target_id",
+            "created_at",
+            "updated_at",
+        }
+    ),
     "invoice_payment": frozenset(
         {
             "id",
@@ -163,6 +179,8 @@ TABLE_COLUMNS: Final[dict[str, frozenset[str]]] = {
             "currency",
             "reason",
             "credited_at",
+            "tax_cents",
+            "includes_tax",
             "created_at",
             "updated_at",
         }
@@ -238,6 +256,7 @@ TABLE_COLUMNS: Final[dict[str, frozenset[str]]] = {
     "handling_charge": frozenset(
         {
             "id",
+            "rate_parts",
             "period_start",
             "period_end",
             "document_kind",
@@ -308,6 +327,9 @@ TABLE_COLUMNS: Final[dict[str, frozenset[str]]] = {
             "item_id",
             "lot_id",
             "quantity_days_milli",
+            "segment_start",
+            "segment_end",
+            "rate_id",
             "cents_per_unit_day",
             "currency",
             "amount_cents",

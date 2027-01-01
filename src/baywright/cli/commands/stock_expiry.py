@@ -32,7 +32,7 @@ HEADERS = ("LOT", "PLACE", "QUANTITY", "EXPIRES", "DAYS")
 @click.pass_obj
 def stock_expiry_command(app: AppContext, sku: str, days: int, as_of: str | None) -> int:
     """One item's stock expiring inside the window, soonest first."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(expiry_soon.report, as_of=day, within_days=days)
     rows = [row for row in found.rows if row.sku == sku]
     if app.json_output:

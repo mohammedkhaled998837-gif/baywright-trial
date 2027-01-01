@@ -20,6 +20,7 @@ from typing import Final
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
 from baywright.store import unbilled
+from baywright.store.history import historical
 
 BANDS: Final[tuple[tuple[str, int, int | None], ...]] = (
     ("0-30", 0, 30),
@@ -57,6 +58,7 @@ def _band_of(days: int) -> str:
     return BANDS[0][0]
 
 
+@historical
 def aged(tx: Transaction, *, as_of: date) -> list[AgedCharge]:
     """Every unbilled charge with its age, the oldest first."""
     found = [
@@ -72,6 +74,7 @@ def aged(tx: Transaction, *, as_of: date) -> list[AgedCharge]:
     return sorted(found, key=lambda row: (-row.days, row.kind, row.charge_id))
 
 
+@historical
 def bands(tx: Transaction, *, as_of: date) -> list[AgeBand]:
     """The same charges gathered into the fixed bands, the oldest band first."""
     running: dict[str, list[int]] = {}
@@ -86,6 +89,7 @@ def bands(tx: Transaction, *, as_of: date) -> list[AgeBand]:
     ]
 
 
+@historical
 def total(tx: Transaction, *, as_of: date) -> Money:
     """What every unbilled charge comes to, however long it has waited."""
     return sum_money([charge.amount for charge in aged(tx, as_of=as_of)])

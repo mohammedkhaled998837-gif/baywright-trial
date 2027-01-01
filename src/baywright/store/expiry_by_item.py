@@ -18,6 +18,7 @@ from datetime import date
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import expiry_soon
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +48,7 @@ class ExpiryByItem:
         return total
 
 
+@historical
 def report(
     tx: Transaction,
     *,

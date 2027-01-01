@@ -62,7 +62,7 @@ passes `--force`, so a report never silently overwrites yesterday's.
 - `bay lot extend` — Record a corrected expiry date on one lot.
 - `bay lot supplier` — Record which supplier a lot came from, or clear it.
 - `bay lot recode` — Record a corrected lot code.
-- `bay lot received` — Record the day a lot actually arrived.
+- `bay lot received` — Set the actual arrival with `--on YYYY-MM-DD`. Reprice affected receipt and storage charges and show the differences.
 - `bay lot hold` — Take a lot out of circulation, with the reason written down for whoever has to decide what to do with it.
 - `bay lot placement` — Where one lot's stock sits, and how much of it never reached a shelf.
 - `bay lot release` — Put a held lot back into circulation, clearing the reason with it.
@@ -124,9 +124,10 @@ passes `--force`, so a report never silently overwrites yesterday's.
 ## Billing
 
 - `bay billing rate set` — Set the storage rate for one kind of location from a day.
-- `bay billing rate list` — List the storage rates, newest first.
-- `bay billing rate tier` — Price one block of usage differently from the blocks after it.
-- `bay billing run` — Price the storage held over a period and issue the charges.
+- `bay billing rate list` — List the storage rates, their first days and which are in force today.
+- `bay billing rate tier` — Price one block of usage and update unbilled charges under that tariff. Already issued bills keep their figures.
+- `bay billing run` — Price the storage from `--from` up to but excluding `--to`. Each tariff has its own line. Service months use the first day of the whole run.
+- `bay billing correct` — Give a charge ID and `--reason`. Set the new count with `--quantity` or the first day with `--start YYYY-MM-DD`. For storage, any line selects all rate spans for that owner, place, item and lot in the period. A specified quantity applies from the start through the end. Set `--free-days`, `--discount` (percent) or `--minimum` (money) to change the terms. Free days start on the first day on the shelf within the period. The discount comes next, then the minimum. Omitted terms stay in force. The unbilled price changes immediately. A live bill gets a dated credit or debit for the difference, including its tax.
 - `bay billing show` — List the charges already issued.
 
 ## Reports
@@ -181,7 +182,7 @@ passes `--force`, so a report never silently overwrites yesterday's.
 - `bay report expiry-by-supplier` — Which supplier's stock expires inside the window.
 - `bay report expiry-soon` — Stock expiring inside a window of days, soonest first, with where it sits.
 - `bay report exposure` — How much of the book each customer holds, against the limit they were given, with `--csv` for a file.
-- `bay report dso` — How many days customers take to pay, by month of billing or `--by-customer`, with `--csv` for a file.
+- `bay report dso` — Days from issue to payment, grouped by the month the service period began or `--by-customer`, with `--csv` for a file.
 - `bay report capacity` — The locations with no room left, `--full` to set the share that counts, with `--csv` for a file.
 - `bay report cash-days` — What money arrived each day and the running total, `--since` to bound it and `--csv` for a file.
 - `bay report cash` — The money that moved each month, by month or by customer, dated by when it moved, with `--csv` for a file.
@@ -190,7 +191,7 @@ passes `--force`, so a report never silently overwrites yesterday's.
 - `bay report empty-locations` — The locations holding nothing, the biggest spare capacity first, with `--csv` for a file.
 - `bay report fill-rate` — What shipped against what was ordered in a window, by order or `--by-customer` for the customers we serve worst, with `--csv` for a file.
 - `bay report fees` — What each customer was charged after issue, how many charges and how many were taken back, with `--csv` for a file.
-- `bay report revenue` — What was billed in each month and how much of it came in.
+- `bay report revenue` — What was billed for each service month and how much came in. Later adjustments stay with the month the period began. For the dates money moved, use `bay report cash`.
 - `bay report idle-partners` — Partner records nothing has ever happened to, the oldest first, with `--csv` for a file.
 - `bay report invoice-gaps` — The invoice numbers nobody holds a bill for, run by run, with `--csv` for a file.
 - `bay report item-suppliers` — Which suppliers each item has come from.
@@ -206,7 +207,7 @@ passes `--force`, so a report never silently overwrites yesterday's.
 - `bay report throughput` — What the warehouse did each day: moves in, out and corrections.
 
 - `bay handling rate set` — Set the handling rate for receiving or shipping.
-- `bay handling rate list` — List the handling rates, newest first.
+- `bay handling rate list` — List handling rates, their first days and which are in force today.
 - `bay handling run` — Price the handling of a period and issue the charges.
 - `bay handling show` — List the handling charges already issued.
 
@@ -214,10 +215,13 @@ passes `--force`, so a report never silently overwrites yesterday's.
 
 - `bay invoice trace` — Every payment and credit against one bill.
 - `bay invoice issue` — Issue one numbered invoice for a period already priced, to one customer.
-- `bay invoice credit` — Take an amount off an invoice, recording why.
+- `bay invoice credit` — Give a bill number, `--amount` and `--reason`. The default is `--includes-tax`. Use `--excludes-tax` for a net amount. On a paid bill the excess becomes money held for the customer.
+- `bay invoice refund` — Return money held on a bill with `bay invoice refund I1 --amount 12`. Optional `--on YYYY-MM-DD` and `--reason` record when and why. Keep the refund ID.
+- `bay invoice apply` — Use held money on another bill in the same currency for the same customer, as in `bay invoice apply I1 --to I2 --amount 12`.
+- `bay invoice cancel` — Cancel a payment or refund by ID with `--reason` and optional `--on YYYY-MM-DD`. The date defaults to today and cannot precede the entry. The original stays in the statement. A cancelled payment releases its reference.
 - `bay invoice credit-batch` — Take one credit off a customer's open bills, oldest first.
 - `bay invoice credits` — List the credit notes, newest first.
-- `bay invoice pay` — Record money received against an invoice.
+- `bay invoice pay` — Record money received against an invoice. A repeated customer reference names the earlier payment day and bill. Only use `--separate` on pay, settle or import when the repeated reference belongs to a separate transfer.
 - `bay invoice dispute` — Record that the customer is arguing about a bill.
 - `bay invoice import` — Match a statement of receipts to the bills it pays, or settle a line with no invoice against one `--customer`, and record it.
 - `bay invoice history` — Show what was changed on one invoice, newest first, with who did it.
@@ -235,7 +239,7 @@ passes `--force`, so a report never silently overwrites yesterday's.
 - `bay invoice resolve` — Close a dispute once it has been settled.
 - `bay invoice settle` — Apply one payment across a customer's open invoices, oldest first, or show the split; a bill under dispute is named and left alone.
 - `bay invoice statement` — Show one invoice as a ledger, every movement of its balance.
-- `bay invoice void` — Mark an invoice void, keeping the number and recording why.
+- `bay invoice void` — Mark an invoice void, keeping its number and releasing the period for issue under a fresh number.
 - `bay invoice write-off` — Give up on what an invoice still owes, recording why.
 - `bay invoice write-off-candidates` — Give up on every late bill nothing has been paid against, in one pass.
 - `bay invoice write-offs` — List the write-offs, newest first.
@@ -289,7 +293,7 @@ passes `--force`, so a report never silently overwrites yesterday's.
 - `bay report open-bills` — How many bills each customer still has open, with what an average one owes.
 - `bay report payment-late` — How many days after its due day each payment arrived, by payment or `--by-customer`.
 - `bay report tax-month` — What each month billed before tax, the tax on it and the total, with the rate read back from the money.
-- `bay report void-rate` — How many bills each month issued and how many were cancelled, with what the cancelled ones charged.
+- `bay report void-rate` — Bills and cancellations by service month, with what the cancelled bills charged.
 - `bay report writeoff-rate` — How much of each month's billing was given up on, as a share of what it billed.
 - `bay report payment-reference` — The payments that arrived with no reference, with what they were worth and how long ago on the warehouse calendar, `--as-of` for another day and `--older-than DAYS` for the cash that has sat.
 - `bay report due-week` — What the open bills are due to bring in, banded by the day they are due, with `--as-of` for another day.
@@ -300,7 +304,7 @@ passes `--force`, so a report never silently overwrites yesterday's.
 - `bay report tax-rate` — Which tax rates were charged, the bills at each, and how much of the tax sat at it.
 - `bay report last-payment` — How long since each customer who owes money last paid, with what is owed, `--as-of` for another day.
 - `bay report early-payment` — Which payments arrived before the day they were due, by payment or `--by-customer`.
-- `bay report billing-volume` — How many bills each month issued and what an average one carried.
+- `bay report billing-volume` — Bill count and average charge by service month.
 - `bay report storage-kind` — How the storage money divides between the kinds of place it is stored in.
 - `bay report realised-rate` — What each kind of handling document realised per thousand units.
 - `bay report handling-month` — The handling money and the units moved, split by month and kind.

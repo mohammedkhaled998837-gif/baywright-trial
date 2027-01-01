@@ -70,9 +70,9 @@ def by_customer(tx: Transaction) -> list[CustomerAdjustments]:
     money anyone owes, so a fee or a credit on it changed nothing that counts.
     """
     bills = _live_bills(tx)
-    running: dict[str, list[int]] = {
-        customer: [billed.cents, 0, 0, 0] for customer, billed in bills.values()
-    }
+    running: dict[str, list[int]] = {}
+    for customer, billed in bills.values():
+        running.setdefault(customer, [0, 0, 0, 0])[0] += billed.cents
     for fee in fees.fees(tx):
         known = bills.get(fee.invoice_number)
         if known is not None:

@@ -5,7 +5,7 @@ large bills and a month of forty small ones can bill the same money and cost ver
 to produce, and the count is the only number that shows the difference over time. The bills are on
 the record, so the count and the money are arithmetic over the same rows.
 
-The month is the month the billed period ended in, which is the month the work happened. The
+The month is the month the billed period began in, which is the month the work happened. The
 average is per bill, so a month whose bills got smaller while the count stayed the same is visible
 as a fall in the average rather than as a quiet month.
 """
@@ -44,7 +44,7 @@ def by_month(tx: Transaction) -> list[BillMonth]:
     for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
-        month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
+        month = f"{invoice.period_start.year:04d}-{invoice.period_start.month:02d}"
         row = running.setdefault(month, [0, 0])
         row[0] += 1
         row[1] += invoice.subtotal.cents

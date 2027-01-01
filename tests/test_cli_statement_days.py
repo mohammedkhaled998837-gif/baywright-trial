@@ -16,6 +16,8 @@ def a_payment_in_the_evening(invoke: Invoke, database: Database) -> None:
     issue(invoke, "INV-1")
     invoke("invoice", "pay", "INV-1", "--amount", "2.00")
     with database.transaction() as tx:
+        tx.execute("UPDATE partner SET created_at = '2026-03-29T09:00:00.000000+00:00'")
+        tx.execute("UPDATE invoice SET issued_at = '2026-03-30T09:00:00.000000+00:00'")
         tx.execute("UPDATE invoice_payment SET paid_at = '2026-03-31T22:30:00.000000+00:00'")
         tx.execute("UPDATE warehouse SET timezone_offset_hours = 3")
 
@@ -45,7 +47,7 @@ def test_a_window_carries_its_own_closing_balance(invoke: Invoke, database: Data
         invoke("--json", "statement", "CUS-1", "--from", "2026-04-01", "--to", "2026-04-02").stdout
     )
     assert statement["closing"] == statement["entries"][-1]["balance_after"]
-    assert statement["closing"] != statement["outstanding"]
+    assert statement["closing"] == statement["outstanding"]
     printed = invoke("statement", "CUS-1", "--from", "2026-04-01", "--to", "2026-04-02")
     assert f"{statement['closing']} carried forward" in printed.stdout
 

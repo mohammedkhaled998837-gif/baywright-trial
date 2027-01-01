@@ -20,6 +20,7 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items as item_store
 from baywright.store import lots, stock, warehouse
+from baywright.store.history import historical
 
 DEFAULT_OLDER_THAN: Final[int] = 90
 
@@ -43,6 +44,7 @@ class AgedLot:
         return (self.expires_on - self.arrived_on).days
 
 
+@historical
 def report(
     tx: Transaction,
     *,

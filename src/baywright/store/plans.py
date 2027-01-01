@@ -23,6 +23,7 @@ from baywright.errors import ConflictError
 from baywright.ids import IdFactory
 from baywright.money import Money
 from baywright.store import balance, invoicing, promises
+from baywright.store.history import historical
 
 MIN_PARTS: Final[int] = 2
 MAX_PARTS: Final[int] = 12
@@ -60,6 +61,7 @@ class PlanProgress:
 INSTALMENT_NOTE: Final[str] = "instalment "
 
 
+@historical
 def progress(tx: Transaction, *, as_of: date, limit: int | None = None) -> list[PlanProgress]:
     """Every plan on the book, the ones that have slipped first.
 

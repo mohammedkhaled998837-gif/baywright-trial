@@ -19,6 +19,7 @@ from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.spec.enums import ReceiptStatus
 from baywright.store import partners, receiving, warehouse
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +33,7 @@ class DraftReceipt:
     lines: int
 
 
+@historical
 def report(tx: Transaction, *, as_of: date) -> list[DraftReceipt]:
     """Every receipt still in draft, the oldest first."""
     offset = warehouse.offset_hours(tx)

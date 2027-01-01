@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
+from baywright.clock import FixedClock
 from tests.conftest import Invoke, seed_open_order
+from tests.desk_day import TODAY
 
-TODAY = datetime.now(tz=timezone.utc).date()
 YESTERDAY = (TODAY - timedelta(days=1)).isoformat()
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()
 TERMS = 7
@@ -126,8 +127,9 @@ def test_the_policy_can_be_read_and_written_as_json(invoke: Invoke) -> None:
     assert read["late_fee_grace_days"] == 3
 
 
-def test_the_policy_run_records_the_fee_it_quotes(invoke: Invoke) -> None:
+def test_the_policy_run_records_the_fee_it_quotes(invoke: Invoke, desk_clock: FixedClock) -> None:
     total = a_late_invoice(invoke)
+    desk_clock.advance(days=2 * TERMS)
     invoke("partner", "late-fee", "CUS-1", "--rate", "3.00")
     run = json.loads(
         invoke("--json", "invoice", "late-fees", "--policy", "--record", "--as-of", LATER).stdout

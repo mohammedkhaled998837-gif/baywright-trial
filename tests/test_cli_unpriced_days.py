@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from baywright.db.connection import Database
 from tests.conftest import Invoke
 from tests.test_cli_report_unpriced_receipts import a_receipt
+
+pytestmark = pytest.mark.usefixtures("march_book")
 
 
 def test_a_delivery_posted_in_the_evening_is_dated_the_warehouse_day(

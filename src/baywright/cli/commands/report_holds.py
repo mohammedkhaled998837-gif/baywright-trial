@@ -44,7 +44,7 @@ def holds_command(
     app: AppContext, as_of: str | None, quiet_days: int, csv_target: str | None
 ) -> int:
     """The customers somebody stopped, and the ones the book is asking about."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(holds.report, as_of=day, quiet_days=quiet_days)
     rows = [
         [

@@ -14,12 +14,13 @@ from pathlib import Path
 import pytest
 
 from baywright.cli.main import run
-from baywright.clock import FixedClock
+from baywright.clock import FixedClock, SystemClock
 from baywright.config import Config
 from baywright.db.connection import Database, Transaction
 from baywright.db.migrations import apply_migrations
 from baywright.db.schema import MIGRATIONS
 from baywright.ids import CounterIdFactory
+from tests.desk_day import DESK
 
 START = datetime(2026, 3, 1, 9, 0, 0, tzinfo=timezone.utc)
 
@@ -51,6 +52,20 @@ SETTING_INSERT = "INSERT INTO setting (key, value, updated_at) VALUES (?, ?, 'no
 def insert_setting(tx: Transaction, key: str, value: str = "v") -> None:
     """Seed one settings row through the schema's own insert shape."""
     tx.execute(SETTING_INSERT, (key, value))
+
+
+@pytest.fixture(autouse=True)
+def desk_clock(monkeypatch: pytest.MonkeyPatch) -> FixedClock:
+    """Keep successive ledger timestamps ordered, even on a fast machine."""
+    desk = FixedClock(DESK)
+    monkeypatch.setattr(SystemClock, "now", lambda _self: desk.advance(milliseconds=1))
+    return desk
+
+
+@pytest.fixture
+def march_book(desk_clock: FixedClock) -> None:
+    """Seed warehouse-day boundary cases before the March dates they query."""
+    desk_clock.set(START)
 
 
 @pytest.fixture

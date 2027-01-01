@@ -241,7 +241,7 @@ def test_upgrade_keeps_unknown_stock_and_existing_invoice_lines(
                 "INSERT INTO invoice_line VALUES ('line','v','storage','old',100,'now','now')"
             )
     with Database.open(path) as db:
-        assert apply_migrations(db, clock=clock, migrations=MIGRATIONS) == [29]
+        assert apply_migrations(db, clock=clock, migrations=MIGRATIONS) == [29, 30]
         assert apply_migrations(db, clock=clock, migrations=MIGRATIONS) == []
         tx = db.read()
         assert tx.count("PRAGMA foreign_keys") == 1
@@ -342,7 +342,7 @@ def test_cli_upgrade_recognises_only_stock_still_staged_for_a_known_order(
             "i.created_at,i.updated_at FROM item i, location l"
         )
     upgrade = json.loads(_ok(invoke, "--json", "migrate"))
-    assert (upgrade["before"], upgrade["after"], upgrade["applied"]) == (28, 29, [29])
+    assert (upgrade["before"], upgrade["after"], upgrade["applied"]) == (28, 30, [29, 30])
     assert json.loads(_ok(invoke, "--json", "migrate"))["applied"] == []
     rows = json.loads(_ok(invoke, "--json", "stock", "on-hand"))["stock"]
     assert {row["owner"]: row["quantity"] for row in rows} == {"C1": "3", "unassigned": "7"}

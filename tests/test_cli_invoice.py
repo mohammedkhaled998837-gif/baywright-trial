@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
+from baywright.clock import FixedClock
 from tests.conftest import Invoke, seed_open_order
+from tests.desk_day import DESK, TODAY
 
-TODAY = datetime.now(tz=timezone.utc).date()
 YESTERDAY = (TODAY - timedelta(days=1)).isoformat()
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()
 
@@ -647,7 +648,7 @@ def test_aging_to_a_later_day_moves_the_invoice_into_the_next_band(invoke: Invok
         "--to",
         TOMORROW,
     )
-    issued_on = datetime.now(tz=timezone.utc).date()
+    issued_on = DESK.date()
     later = (issued_on + timedelta(days=45)).isoformat()
     report = json.loads(invoke("--json", "report", "aging", "--as-of", later).stdout)
     assert report["invoices"][0]["days_open"] == 45
@@ -930,7 +931,7 @@ def test_the_revenue_report_can_start_from_a_month(invoke: Invoke) -> None:
         "--to",
         TOMORROW,
     )
-    month = datetime.now(tz=timezone.utc).strftime("%Y-%m")
+    month = DESK.strftime("%Y-%m")
     assert json.loads(invoke("--json", "report", "revenue", "--since", month).stdout)["count"] == 1
     assert (
         json.loads(invoke("--json", "report", "revenue", "--since", "2099-01").stdout)["count"] == 0
@@ -1243,16 +1244,18 @@ def test_a_payment_can_be_recorded_on_the_day_the_money_arrived(invoke: Invoke) 
             "--reference",
             "BANK-9",
             "--paid-on",
-            datetime.now(tz=timezone.utc).date().isoformat(),
+            DESK.date().isoformat(),
         ).stdout
     )
-    assert paid["paid_at"].startswith(datetime.now(tz=timezone.utc).date().isoformat())
+    assert paid["paid_at"].startswith(DESK.date().isoformat())
     statement = json.loads(invoke("--json", "invoice", "statement", "INV-1").stdout)
     payment = next(entry for entry in statement["entries"] if entry["kind"] == "payment")
-    assert payment["at"].startswith(datetime.now(tz=timezone.utc).date().isoformat())
+    assert payment["at"].startswith(DESK.date().isoformat())
 
 
-def test_money_cannot_be_recorded_on_a_day_that_has_not_happened(invoke: Invoke) -> None:
+def test_money_cannot_be_recorded_on_a_day_that_has_not_happened(
+    invoke: Invoke, desk_clock: FixedClock
+) -> None:
     """A future day would put a figure in a report nobody can act on yet."""
     price_a_period(invoke)
     invoke(
@@ -1267,7 +1270,8 @@ def test_money_cannot_be_recorded_on_a_day_that_has_not_happened(invoke: Invoke)
         "--to",
         TOMORROW,
     )
-    future = (datetime.now(tz=timezone.utc).date() + timedelta(days=5)).isoformat()
+    desk_clock.advance(days=1)
+    future = (desk_clock.now().date() + timedelta(days=5)).isoformat()
     result = invoke("invoice", "pay", "INV-1", "--amount", "1.00", "--paid-on", future)
     assert result.exit_code == 1
     assert "cannot be in the future" in result.stderr
@@ -1629,7 +1633,7 @@ def test_terms_on_the_customer_set_the_day_the_bill_falls_due(invoke: Invoke) ->
             TOMORROW,
         ).stdout
     )
-    today = datetime.now(tz=timezone.utc).date()
+    today = DESK.date()
     assert issued["due_on"] == (today + timedelta(days=30)).isoformat()
     soon = (today + timedelta(days=10)).isoformat()
     assert json.loads(invoke("--json", "report", "overdue", "--as-of", soon).stdout)["count"] == 0
@@ -1660,7 +1664,7 @@ def test_a_customer_with_no_terms_has_no_due_date_and_is_never_late(invoke: Invo
         ).stdout
     )
     assert issued["due_on"] is None
-    later = (datetime.now(tz=timezone.utc).date() + timedelta(days=90)).isoformat()
+    later = (DESK.date() + timedelta(days=90)).isoformat()
     assert json.loads(invoke("--json", "report", "overdue", "--as-of", later).stdout)["count"] == 0
     assert "nothing is past its due date" in invoke("report", "overdue").stdout
 
@@ -1681,7 +1685,7 @@ def test_a_disputed_overdue_bill_is_marked_and_negative_terms_are_refused(invoke
         TOMORROW,
     )
     invoke("invoice", "dispute", "INV-1", "--reason", "rate is wrong")
-    later = (datetime.now(tz=timezone.utc).date() + timedelta(days=3)).isoformat()
+    later = (DESK.date() + timedelta(days=3)).isoformat()
     report = json.loads(invoke("--json", "report", "overdue", "--as-of", later).stdout)
     assert report["invoices"][0]["disputed"] is True
     assert "yes" in invoke("report", "overdue", "--as-of", later).stdout

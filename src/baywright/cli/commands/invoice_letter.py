@@ -75,7 +75,7 @@ def letter_command(
     app: AppContext, number: str, tone: str, as_of: str | None, save_path: Path | None
 ) -> int:
     """Draft the reminder letter for an invoice, ready to send."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     letter = app.read(dunning.draft, number=number, as_of=day, tone=tone)
     if save_path is not None:
         save_letter(save_path, letter)
@@ -139,7 +139,7 @@ def chase_command(
     save_dir: Path | None,
 ) -> int:
     """Draft the letters for every bill that needs chasing today, or log them too."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     run = app.write(
         dunning.chase,
         as_of=day,
@@ -229,7 +229,7 @@ def promises_command(
     csv_target: str | None,
 ) -> int:
     """List the promises customers gave, the broken ones first."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(promises.promises, as_of=day, number=number, customer=customer, limit=limit)
     if broken_only:
         found = [status for status in found if status.broken]

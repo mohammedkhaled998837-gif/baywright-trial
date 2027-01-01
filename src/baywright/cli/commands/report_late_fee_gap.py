@@ -23,7 +23,7 @@ from baywright.store import late_fee_gap
 @click.pass_obj
 def late_fee_gap_command(app: AppContext, as_of: str | None, csv_target: str | None) -> int:
     """What the late-fee policy has earned on each bill and what the bill asks for."""
-    today = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    today = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(late_fee_gap.gaps, as_of=today)
 
     def closing() -> str:

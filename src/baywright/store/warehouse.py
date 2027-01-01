@@ -11,10 +11,10 @@ from __future__ import annotations
 import re
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Final
 
-from baywright.clock import Clock, from_text, to_text
+from baywright.clock import Clock, day_of, from_text, to_text
 from baywright.db.connection import Transaction
 from baywright.errors import ConflictError, InputError
 from baywright.ids import IdFactory
@@ -67,6 +67,11 @@ def _row_to_warehouse(row: sqlite3.Row) -> Warehouse:
         created_at=from_text(str(row["created_at"])),
         updated_at=from_text(str(row["updated_at"])),
     )
+
+
+def calendar_day(tx: Transaction, moment: datetime) -> date:
+    """Date of an event on this warehouse's calendar."""
+    return day_of(moment, offset_hours=offset_hours(tx))
 
 
 def offset_hours(tx: Transaction | None) -> int:

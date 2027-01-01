@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
+
+pytestmark = pytest.mark.usefixtures("march_book")
 
 
 def undated(invoke: Invoke, database: Database) -> None:
@@ -35,7 +39,7 @@ def test_an_order_opened_in_the_evening_is_dated_the_warehouse_day(
 def test_the_page_names_the_customer_by_code(invoke: Invoke, database: Database) -> None:
     """The customer who is waiting is named by the code the warehouse uses for them."""
     undated(invoke, database)
-    printed = invoke("report", "orders-no-requested")
+    printed = invoke("report", "orders-no-requested", "--as-of", "2026-03-02")
     assert "CUS-1" in printed.stdout
     assert "cus_" not in printed.stdout
 

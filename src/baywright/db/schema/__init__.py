@@ -7,6 +7,7 @@ from typing import Final
 from baywright.db.migrations import Migration
 from baywright.db.schema.billing import BILLING_SCHEMA
 from baywright.db.schema.core import CORE_SCHEMA
+from baywright.db.schema.corrections import CORRECTIONS_SCHEMA
 from baywright.db.schema.counting import COUNTING_SCHEMA
 from baywright.db.schema.credit_hold import CREDIT_HOLD_SCHEMA
 from baywright.db.schema.credit_hold_review import CREDIT_HOLD_REVIEW_SCHEMA
@@ -65,6 +66,7 @@ MIGRATIONS: Final[tuple[Migration, ...]] = (
     ITEM_REORDER_SCHEMA,
     PARTNER_PHONE_SCHEMA,
     OWNERSHIP_SCHEMA,
+    CORRECTIONS_SCHEMA,
 )
 
 __all__ = ["MIGRATIONS"]

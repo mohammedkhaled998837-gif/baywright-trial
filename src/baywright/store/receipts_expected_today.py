@@ -13,9 +13,9 @@ supplier.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 
-from baywright.clock import day_of
+from baywright.clock import SystemClock, day_of
 from baywright.db.connection import Transaction
 from baywright.spec.enums import ReceiptStatus
 from baywright.store import partners, receiving, warehouse
@@ -36,7 +36,7 @@ def due_today(
 ) -> list[TodayReceipt]:
     """Every draft receipt expected today, by supplier then number."""
     offset = warehouse.offset_hours(tx)
-    today = day_of(now or datetime.now(tz=timezone.utc), offset_hours=offset)
+    today = day_of(now or SystemClock().now(), offset_hours=offset)
     codes = partners.codes_by_id(tx)
     found = [
         TodayReceipt(

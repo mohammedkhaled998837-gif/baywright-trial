@@ -44,7 +44,7 @@ def basket_command(
     app: AppContext, as_of: str | None, window_days: int, csv_target: str | None
 ) -> int:
     """How many different items each customer's orders hold."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(basket.report, as_of=day, window_days=window_days)
     return emit_report(
         app,

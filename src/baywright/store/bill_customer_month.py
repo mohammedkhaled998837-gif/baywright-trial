@@ -3,7 +3,7 @@
 A customer page says what a customer has been billed altogether, which is one number for the whole
 relationship. It cannot say whether the bills are getting smaller, whether the customer was billed
 every month or only twice, or whether a quiet month was a quiet customer or a missed run. The bills
-carry the customer and the month their period ended in, so the answer is arithmetic over the bills
+carry the customer and the month their period began in, so the answer is arithmetic over the bills
 already on the record.
 
 A voided bill is left out: it was billed and then unsaid, and a count that kept it would show work
@@ -47,7 +47,7 @@ def by_customer(tx: Transaction) -> list[CustomerMonth]:
         if invoice.voided_at is not None:
             continue
         customer = invoice.customer_code or invoice.customer_id or "unknown"
-        month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
+        month = f"{invoice.period_start.year:04d}-{invoice.period_start.month:02d}"
         row = running.setdefault((customer, month), [0, 0])
         row[0] += 1
         row[1] += invoice.subtotal.cents

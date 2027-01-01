@@ -198,7 +198,7 @@ def forecast_command(
     csv_target: str | None,
 ) -> int:
     """Report what is expected to arrive, week by week, from the bills issued."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     database = app.require_database()
     if by_customer:
         return _forecast_by_customer(app, database.read(), day, weeks, csv_target)

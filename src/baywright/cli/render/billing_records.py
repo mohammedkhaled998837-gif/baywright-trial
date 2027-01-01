@@ -11,7 +11,7 @@ from baywright.store.billing import StorageCharge, StorageRate
 from baywright.store.tiers import RateTier
 
 RATE_HEADERS = ("KIND", "PER UNIT/DAY", "CURRENCY", "FROM", "STATUS")
-CHARGE_HEADERS = ("PERIOD", "LOCATION", "ITEM", "LOT", "QTY-DAYS", "RATE", "AMOUNT", "OWNER")
+CHARGE_HEADERS = ("PERIOD", "LOCATION", "ITEM", "LOT", "QTY-DAYS", "RATE", "AMOUNT", "OWNER", "ID")
 
 
 def rate_dict(rate: StorageRate) -> dict[str, object]:
@@ -54,6 +54,8 @@ def charge_dict(charge: StorageCharge) -> dict[str, object]:
         "period_start": charge.period_start.isoformat(),
         "period_end": charge.period_end.isoformat(),
         "days": charge.days,
+        "segment_start": (charge.segment_start or charge.period_start).isoformat(),
+        "segment_end": (charge.segment_end or charge.period_end).isoformat(),
         "location_id": charge.location_id,
         "item_id": charge.item_id,
         "lot_id": charge.lot_id,
@@ -75,7 +77,10 @@ def charge_row(
 ) -> list[str]:
     """One storage charge as a table row, with the codes an operator reads."""
     return [
-        f"{charge.period_start.isoformat()} to {charge.period_end.isoformat()}",
+        (
+            f"{charge.segment_start or charge.period_start} to "
+            f"{charge.segment_end or charge.period_end}"
+        ),
         location_label or charge.location_id,
         item_label or charge.item_id,
         lot_label or "",
@@ -83,4 +88,5 @@ def charge_row(
         f"{charge.cents_per_unit_day / 100:.2f}",
         charge.amount.format(),
         charge.owner or "unassigned",
+        charge.id,
     ]

@@ -6,7 +6,7 @@ shelves, and a run that billed eleven days because the customer came on late is 
 The bills carry the days they cover and the money they came to, so the days and the money per day
 are arithmetic over rows already on the record.
 
-The month is the month the billed period ended in, which is the month the work happened. The
+The month is the month the billed period began in, which is the month the work happened. The
 money is the subtotal, before tax, because tax is not earned by the shelf.
 """
 
@@ -53,7 +53,7 @@ def by_month(tx: Transaction) -> list[DaysMonth]:
     for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
-        month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
+        month = f"{invoice.period_start.year:04d}-{invoice.period_start.month:02d}"
         days = (invoice.period_end - invoice.period_start).days + 1
         row = running.setdefault(month, [0, 0, 0])
         row[0] += 1

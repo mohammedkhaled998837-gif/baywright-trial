@@ -27,7 +27,7 @@ def _row_cells(row: reconcile.ImportRow) -> list[str]:
         "" if row.paid_on is None else row.paid_on.isoformat(),
         "" if row.amount is None else row.amount.format(),
         row.reference or "",
-        row.problem or "",
+        row.duplicate_detail or row.problem or "",
     ]
 
 
@@ -39,6 +39,7 @@ def _row_dict(row: reconcile.ImportRow) -> dict[str, object]:
         "amount": None if row.amount is None else row.amount.format(),
         "reference": row.reference,
         "problem": row.problem,
+        "duplicate": row.duplicate_detail,
     }
 
 
@@ -62,12 +63,15 @@ def _row_dict(row: reconcile.ImportRow) -> dict[str, object]:
     is_flag=True,
     help="Write the payments for the clean lines instead of only showing them.",
 )
+@click.option("--separate", is_flag=True, help="Confirm repeated references are separate payments.")
 @click.pass_obj
-def import_command(app: AppContext, file_path: Path, customer: str | None, record: bool) -> int:
+def import_command(
+    app: AppContext, file_path: Path, customer: str | None, record: bool, separate: bool
+) -> int:
     """Match a statement of receipts to the bills it pays, and record it."""
     text = file_path.read_text(encoding="utf-8")
     database = app.require_database()
-    plan = reconcile.plan(database.read(), text=text, customer=customer)
+    plan = reconcile.plan(database.read(), text=text, customer=customer, separate=separate)
     written = 0
     if record and plan.payable:
         written = app.write(reconcile.apply, plan_in=plan)

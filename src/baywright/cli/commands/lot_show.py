@@ -26,7 +26,7 @@ from baywright.store import lot_show
 @click.pass_obj
 def lot_show_command(app: AppContext, reference: str, as_of: str | None) -> int:
     """Show one lot in full: its item, supplier, dates, status and what is left."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     detail = app.read(lot_show.detail, reference=reference, as_of=day)
     if app.json_output:
         emit_json(

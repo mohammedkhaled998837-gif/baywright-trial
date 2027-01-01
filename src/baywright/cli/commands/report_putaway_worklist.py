@@ -34,7 +34,7 @@ def putaway_worklist_command(
     app: AppContext, limit: int | None, as_of: str | None, sku: str | None, csv_target: str | None
 ) -> int:
     """Every posted receipt line still waiting to reach a shelf, oldest first."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(putaway_worklist.worklist, as_of=day, limit=limit, sku=sku)
     return emit_report(
         app,

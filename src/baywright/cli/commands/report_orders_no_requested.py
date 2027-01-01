@@ -23,7 +23,7 @@ from baywright.store import orders_no_requested
 @click.pass_obj
 def orders_no_requested_command(app: AppContext, as_of: str | None, csv_target: str | None) -> int:
     """Open orders with no requested date, which is work with no deadline."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(orders_no_requested.orders_without_a_date, as_of=day)
     return emit_report(
         app,

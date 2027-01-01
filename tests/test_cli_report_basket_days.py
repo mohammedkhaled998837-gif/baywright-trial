@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from baywright.db.connection import Database
 from baywright.store import backorder, basket
 from tests.conftest import Invoke, seed_open_order
+
+pytestmark = pytest.mark.usefixtures("march_book")
 
 
 def test_an_order_placed_late_in_the_evening_is_the_next_warehouse_day(

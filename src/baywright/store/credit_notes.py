@@ -7,10 +7,7 @@ its own dated row beside it, with the reason attached: "why is this invoice smal
 than the charges" is the question a credit note exists to answer, and a row without a
 reason answers nothing.
 
-Two rules are refused here rather than stored and reconciled later, the same two a
-payment has: a credit of nothing is not a credit, and a credit may not take off more
-than the invoice still owes. The second is checked against the same balance a payment
-is checked against, so the two cannot disagree about what is open.
+A credit reverses service and its tax even after the payment has arrived.
 """
 
 from __future__ import annotations
@@ -24,7 +21,7 @@ from baywright.clock import Clock, day_of, from_text
 from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.ids import IdFactory
-from baywright.money import Money
+from baywright.money import Money, Rounding
 from baywright.store import balance, invoicing, payments, support, warehouse
 
 CREDIT_PREFIX: Final[str] = "ivc"
@@ -42,6 +39,12 @@ class Credit:
     currency: str
     reason: str
     credited_at: datetime
+    tax: Money = Money(0)
+    includes_tax: bool = True
+
+    @property
+    def net(self) -> Money:
+        return Money(self.amount.cents - self.tax.cents)
 
 
 def _to_credit(row: sqlite3.Row) -> Credit:
@@ -53,6 +56,8 @@ def _to_credit(row: sqlite3.Row) -> Credit:
         currency=str(row["currency"]),
         reason=str(row["reason"]),
         credited_at=from_text(str(row["credited_at"])),
+        tax=Money(int(row["tax_cents"])),
+        includes_tax=bool(row["includes_tax"]),
     )
 
 
@@ -66,8 +71,9 @@ def record_credit(
     amount: Money,
     reason: str,
     on: date | None = None,
+    includes_tax: bool = True,
 ) -> Credit:
-    """Take an amount off an invoice, refusing more than is still open."""
+    """Take an amount off an invoice, retaining the tax split."""
     invoice = invoicing.require_live(tx, number, purpose="nothing can be credited against it")
     if amount.cents <= 0:
         raise ConflictError(
@@ -88,13 +94,26 @@ def record_credit(
             issued_on=day_of(from_text(invoice.issued_at), offset_hours=offset).isoformat(),
         )
     outstanding = balance.outstanding_of(tx, invoice.id)
-    if amount.cents > outstanding.cents:
+    covered = balance.taxable(tx, invoice)
+    base = covered.gross if includes_tax else covered.net
+    tax = Money(0)
+    if base.cents > 0:
+        if includes_tax:
+            tax = amount.scaled(covered.tax.cents, base.cents, rounding=Rounding.HALF_UP)
+        else:
+            remaining = Money(max(0, covered.net.cents - amount.cents))
+            new_tax = remaining.scaled(invoice.tax_basis_points, 10000, rounding=Rounding.HALF_UP)
+            tax = Money(max(0, covered.tax.cents - new_tax.cents))
+    if not includes_tax:
+        amount = amount + tax
+    available = covered.gross.cents - balance.written_off_of(tx, invoice.id).cents
+    if amount.cents > available:
         raise ConflictError(
             f"that is more than this invoice still owes: {outstanding.format()} is open",
             number=number,
             amount=amount.format(),
             outstanding=outstanding.format(),
-            hint="credit the open balance, or correct the charges behind the invoice",
+            hint=f"only {Money(max(0, available)).format()} of service remains creditable",
         )
     credit_id = support.audited_insert(
         tx,
@@ -108,7 +127,9 @@ def record_credit(
             "amount_cents": amount.cents,
             "currency": invoice.currency,
             "reason": reason.strip(),
-            "credited_at": support.stamp_on(clock, on, field="credited-on"),
+            "tax_cents": tax.cents,
+            "includes_tax": int(includes_tax),
+            "credited_at": support.stamp_on(clock, on, offset_hours=offset, field="credited-on"),
         },
         detail={
             "number": number,
@@ -128,16 +149,17 @@ def record_credit(
 
 
 def credit_notes(
-    tx: Transaction, *, number: str | None = None, limit: int | None = None
+    tx: Transaction, *, number: str | None = None, limit: int | None = None, live_only: bool = False
 ) -> list[Credit]:
     """Credit notes newest first, optionally for one invoice."""
     support.check_page_size(limit)
     rows = tx.query_page(
         "SELECT credit.*, invoice.number AS number FROM invoice_credit credit "
         "JOIN invoice ON invoice.id = credit.invoice_id "
-        "WHERE (? IS NULL OR invoice.number = ?) "
+        "WHERE (NOT ? OR invoice.voided_at IS NULL) AND (? IS NULL OR invoice.number = ?) "
         "ORDER BY credit.credited_at DESC, credit.id LIMIT ?",
         (
+            live_only,
             number,
             number,
         ),

@@ -51,17 +51,8 @@ def open_by_customer(tx: Transaction) -> dict[str, list[int]]:
         code = invoice.customer_code or ""
         row = running.setdefault(code, [0, 0])
         row[0] += 1
-        row[1] += max(0, invoice.total.cents - _settled(tx, invoice.id))
+        row[1] += balance.outstanding_of(tx, invoice.id).cents
     return running
-
-
-def _settled(tx: Transaction, invoice_id: str) -> int:
-    """What has come off a bill already: paid, credited, written off, less fees added."""
-    paid = balance.paid_of(tx, invoice_id).cents
-    credited = balance.credited_of(tx, invoice_id).cents
-    given_up = balance.written_off_of(tx, invoice_id).cents
-    added = balance.fees_of(tx, invoice_id).cents
-    return paid + credited + given_up - added
 
 
 def by_customer(tx: Transaction) -> list[CustomerTerms]:

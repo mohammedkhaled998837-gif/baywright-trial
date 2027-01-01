@@ -7,7 +7,7 @@ import click
 from baywright.cli.commands.report import report_group
 from baywright.cli.context import AppContext
 from baywright.cli.options import CSV_OPTION
-from baywright.cli.render.report import emit_report
+from baywright.cli.render.report import emit_report, format_cents
 from baywright.store import handling_kind_month
 
 
@@ -22,7 +22,7 @@ def handling_month_command(app: AppContext, csv_target: str | None) -> int:
         kinds = len({row.kind for row in found})
         month_count = len({row.month for row in found})
         total = sum(row.amount.cents for row in found)
-        return f"{kinds} kinds over {month_count} months, {total / 100:.2f} charged"
+        return f"{kinds} kinds over {month_count} months, {format_cents(total)} charged"
 
     return emit_report(
         app,

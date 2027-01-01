@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
-
-TODAY = datetime.now(tz=timezone.utc).date()
+from tests.desk_day import TODAY
 
 
 def test_a_customer_with_no_orders_has_no_row(invoke: Invoke) -> None:

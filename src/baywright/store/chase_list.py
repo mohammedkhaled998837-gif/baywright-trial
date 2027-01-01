@@ -20,6 +20,7 @@ from datetime import date
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import partners, putaway_worklist, receiving
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +60,7 @@ class ChaseList:
         return total
 
 
+@historical
 def chase_list(tx: Transaction, *, as_of: date, limit: int | None = None) -> ChaseList:
     """Build the chase list from the receipts whose lines are still waiting."""
     waiting = putaway_worklist.worklist(tx, as_of=as_of, limit=limit)

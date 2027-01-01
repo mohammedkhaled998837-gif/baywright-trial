@@ -5,7 +5,7 @@ which months the warehouse is still waiting on, and that is the question a colle
 with: a month from last spring with a third of it open is a different problem from last month's
 bills that simply are not due yet.
 
-The month is the month the bill's period ended in, which is the month the work was done. The share
+The month is the month the bill's period began in, which is the month the work was done. The share
 is of what those months billed, so a month that collected almost everything reads as a month that
 collected almost everything and not as a large number next to small ones.
 """
@@ -52,17 +52,18 @@ def by_month(tx: Transaction) -> list[MonthOpen]:
     for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
-        month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
+        month = f"{invoice.period_start.year:04d}-{invoice.period_start.month:02d}"
         row = running.setdefault(month, [0, 0, 0])
         row[0] += 1
-        row[1] += invoice.subtotal.cents
-        row[2] += balance.outstanding_of(tx, invoice.id).cents
+        amounts = balance.amounts(tx, invoice)
+        row[1] += amounts.before_payment.cents
+        row[2] += amounts.open.cents
     return [
         MonthOpen(
             month=month,
             bills=counts[0],
             billed=Money(counts[1]),
-            open=Money(max(0, counts[2])),
+            open=Money(counts[2]),
         )
         for month, counts in sorted(running.items())
     ]

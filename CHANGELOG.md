@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `billing correct` revises the quantity, start day or storage terms and posts
+  the difference to a live bill. Paid credits can be refunded or applied to
+  another invoice. Payments and refunds can be cancelled with a dated reason.
+- Schema 30 keeps earlier row versions, credit tax splits and cash corrections.
+  Run `bay migrate` on an existing warehouse.
+
+### Fixed
+
+- Voiding a bill frees its period. Dated reports read the warehouse at the
+  close of the requested day. Rates follow service dates across tariff changes.
+- Repeated customer references need explicit confirmation. Event dates reject
+  future days and all day inputs require YYYY-MM-DD. Imports accept UTF-8 CSV
+  files with a byte order mark and identify missing headers.
+- Monthly service reports use the period start. Credits reverse tax and
+  reporting shares round halves up.
+
 ### Changed
 
 - Reports share one writer for CSV, JSON and terminal tables.

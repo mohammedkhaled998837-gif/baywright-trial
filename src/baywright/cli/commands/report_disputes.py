@@ -70,7 +70,7 @@ def disputes_command(
     csv_target: str | None,
 ) -> int:
     """What customers are disputing, how long the argument has run, and what it holds."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(disputes.disputes, as_of=day, customer=customer, older_than=older_than)
     if csv_target is not None:
         return emit_csv(

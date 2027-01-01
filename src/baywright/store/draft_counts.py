@@ -18,7 +18,8 @@ from datetime import date
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import CountStatus
-from baywright.store import counting, locations, support
+from baywright.store import counting, locations, support, warehouse
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +57,7 @@ class DraftCounts:
         return sum(1 for row in self.rows if row.done)
 
 
+@historical
 def report(tx: Transaction, *, as_of: date, limit: int | None = None) -> DraftCounts:
     """Read the draft counts and measure how long each has been open."""
     support.check_page_size(limit)
@@ -63,7 +65,7 @@ def report(tx: Transaction, *, as_of: date, limit: int | None = None) -> DraftCo
     rows: list[DraftCount] = []
     for count in counting.list_counts(tx, status=CountStatus.DRAFT, limit=limit):
         lines = counting.lines_of(tx, count.id)
-        opened = count.created_at.date()
+        opened = warehouse.calendar_day(tx, count.created_at)
         rows.append(
             DraftCount(
                 number=count.number,

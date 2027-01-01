@@ -23,7 +23,7 @@ from baywright.store import unpriced_work
 @click.pass_obj
 def unpriced_receipts_command(app: AppContext, as_of: str | None, csv_target: str | None) -> int:
     """The posted receipts no handling charge has picked up yet."""
-    today = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    today = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(unpriced_work.receipts, as_of=today)
 
     def closing() -> str:

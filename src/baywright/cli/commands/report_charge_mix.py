@@ -41,7 +41,7 @@ def _cells(row: charge_mix.ChargeMix, key: str) -> list[str]:
     "--since",
     "since",
     default=None,
-    help="Only bills whose period ended on or after this day, YYYY-MM-DD.",
+    help="Only bills whose period began on or after this day, YYYY-MM-DD.",
 )
 @CSV_OPTION
 @click.pass_obj
@@ -94,7 +94,7 @@ def charge_mix_command(
 
 
 def _by_month(app: AppContext, since: date | None, csv_target: str | None) -> int:
-    """The same split, one line per month the billed period ended in."""
+    """The same split, one line per month the billed period began in."""
     found = app.read(charge_mix.by_month, since=since)
     rows = [_cells(row, row.key) for row in found]
 

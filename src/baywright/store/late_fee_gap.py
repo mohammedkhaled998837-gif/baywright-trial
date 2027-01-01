@@ -20,6 +20,7 @@ from typing import Final
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import fees, invoicing, late_fees
+from baywright.store.history import historical
 
 LATE_FEE_REASON: Final[str] = "late fee"
 
@@ -50,6 +51,7 @@ def _charged_by_invoice(tx: Transaction) -> dict[str, int]:
     return found
 
 
+@historical
 def gaps(tx: Transaction, *, as_of: date) -> list[LateFeeGap]:
     """Every bill with a fee earned and not charged, the largest gap first."""
     live = {invoice.number for invoice in invoicing.list_invoices(tx) if invoice.voided_at is None}
@@ -70,6 +72,7 @@ def gaps(tx: Transaction, *, as_of: date) -> list[LateFeeGap]:
     return sorted(found, key=lambda row: (-row.gap.cents, row.invoice))
 
 
+@historical
 def total(tx: Transaction, *, as_of: date) -> Money:
     """What every bill's uncharged late fee comes to."""
     return Money(sum(row.gap.cents for row in gaps(tx, as_of=as_of)))

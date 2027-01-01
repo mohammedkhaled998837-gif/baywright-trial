@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from pathlib import Path
 
+from baywright.clock import FixedClock
 from tests.conftest import Invoke, seed_open_order
+from tests.desk_day import DESK, TODAY
 from tests.test_cli_invoice import price_a_period
 
-TODAY = datetime.now(tz=timezone.utc).date()
 YESTERDAY = (TODAY - timedelta(days=1)).isoformat()
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()
 
@@ -95,8 +96,11 @@ def test_the_throughput_report_has_no_rows_for_a_quiet_period(invoke: Invoke) ->
     )
 
 
-def test_a_late_order_is_named_with_how_much_of_it_is_still_here(invoke: Invoke) -> None:
+def test_a_late_order_is_named_with_how_much_of_it_is_still_here(
+    invoke: Invoke, desk_clock: FixedClock
+) -> None:
     """The promise was a day; the report says how far past it and what is left inside."""
+    desk_clock.set(desk_clock.now().replace(year=2020, month=1, day=1))
     invoke("init")
     invoke("item", "add", "--sku", "MILK-1", "--name", "Milk 1L", "--shelf-life-days", "10")
     invoke("partner", "add", "--code", "CUS-1", "--name", "Cafe Nile", "--role", "customer")
@@ -279,7 +283,7 @@ def test_the_aging_bands_can_be_chosen_for_the_terms_the_business_uses(invoke: I
         "--to",
         TOMORROW,
     )
-    later = (datetime.now(tz=timezone.utc).date() + timedelta(days=20)).isoformat()
+    later = (DESK.date() + timedelta(days=20)).isoformat()
     report = json.loads(
         invoke("--json", "report", "aging", "--as-of", later, "--buckets", "15,30,60").stdout
     )
@@ -668,7 +672,7 @@ def test_a_reminder_outside_the_window_leaves_the_bill_unchased(invoke: Invoke) 
         TOMORROW,
     )
     invoke("invoice", "remind", "INV-1", "--note", "called")
-    later = (datetime.now(tz=timezone.utc).date() + timedelta(days=30)).isoformat()
+    later = (DESK.date() + timedelta(days=30)).isoformat()
     report = json.loads(invoke("--json", "report", "unchased", "--as-of", later).stdout)
     assert report["count"] == 1
     assert report["invoices"][0]["days_since_reminder"] >= 29
@@ -717,7 +721,7 @@ def test_a_past_due_bill_is_collected_into_one_row_at_the_front(invoke: Invoke) 
         "--to",
         TOMORROW,
     )
-    later = (datetime.now(tz=timezone.utc).date() + timedelta(days=5)).isoformat()
+    later = (DESK.date() + timedelta(days=5)).isoformat()
     report = json.loads(invoke("--json", "report", "forecast", "--as-of", later).stdout)
     assert report["weeks"][0]["label"] == "past due"
     assert report["weeks"][0]["invoices"] == 1
@@ -806,7 +810,7 @@ def test_a_bill_not_yet_due_is_not_overdue(invoke: Invoke) -> None:
         "--to",
         TOMORROW,
     )
-    soon = (datetime.now(tz=timezone.utc).date() + timedelta(days=5)).isoformat()
+    soon = (DESK.date() + timedelta(days=5)).isoformat()
     assert json.loads(invoke("--json", "report", "overdue", "--as-of", soon).stdout)["count"] == 0
 
 

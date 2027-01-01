@@ -22,6 +22,7 @@ from baywright.quantity import Quantity
 from baywright.spec.enums import LotStatus
 from baywright.store import items as item_store
 from baywright.store import lots, stock, warehouse
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +74,7 @@ def _one(tx: Transaction, *, lot: lots.Lot, as_of: date) -> QuarantinedLot:
     )
 
 
+@historical
 def report(tx: Transaction, *, as_of: date) -> QuarantineReport:
     """Read the held and rejected lots, the ones held longest first."""
     found: list[QuarantinedLot] = []

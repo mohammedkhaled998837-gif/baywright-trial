@@ -8,17 +8,17 @@ whose money is mostly storage can still be a month of hundreds of handling lines
 carry the source and the money, so the split is arithmetic over rows already on the record.
 
 A voided bill contributes nothing, because its lines are not owed. The month is the month the
-billed period ended in, which is when the work happened.
+billed period began in, which is when the work happened.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
 from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
+from baywright.store import invoicing
 from baywright.store.report_shares import share_of
 
 _share_of = share_of
@@ -38,24 +38,18 @@ class SourceLines:
 
 def by_source(tx: Transaction) -> list[tuple[SourceLines, int]]:
     """Each month and source with its part of the money billed, oldest month first."""
-    rows = tx.query_all(
-        "SELECT i.period_end AS period_end, line.source AS source, COUNT(*) AS lines, "
-        "SUM(line.amount_cents) AS cents FROM invoice_line line "
-        "JOIN invoice i ON i.id = line.invoice_id "
-        "WHERE i.voided_at IS NULL GROUP BY i.period_end, line.source",
-    )
+    rows = invoicing.amounts_by_source(tx, by_month=True)
     by_month: dict[str, int] = {}
     found: list[SourceLines] = []
     for row in rows:
-        end = date.fromisoformat(str(row["period_end"]))
-        month = f"{end.year:04d}-{end.month:02d}"
-        cents = int(row["cents"])
+        month = row.bucket
+        cents = row.amount.cents
         by_month[month] = by_month.get(month, 0) + cents
         found.append(
             SourceLines(
                 month=month,
-                source=str(row["source"]),
-                lines=int(row["lines"]),
+                source=row.source,
+                lines=row.lines,
                 amount=Money(cents),
             )
         )

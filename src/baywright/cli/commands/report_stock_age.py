@@ -58,7 +58,7 @@ def stock_age_command(
     csv_target: str | None,
 ) -> int:
     """How long the stock has sat, the longest-held lot first."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(
         stock_age.report, as_of=day, older_than=older_than, expiring_within=expiring_within
     )

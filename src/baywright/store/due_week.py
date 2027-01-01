@@ -19,6 +19,7 @@ from typing import Final
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
 from baywright.store import balance, invoicing
+from baywright.store.history import historical
 
 BANDS: Final[tuple[tuple[str, int, int | None], ...]] = (
     ("late", -100_000, -1),
@@ -45,6 +46,7 @@ def _band_of(days: int) -> str:
     return BANDS[-1][0]
 
 
+@historical
 def bands(tx: Transaction, *, as_of: date) -> list[DueBand]:
     """The open money in each band of due days, the latest band first."""
     running: dict[str, list[int]] = {}
@@ -65,6 +67,7 @@ def bands(tx: Transaction, *, as_of: date) -> list[DueBand]:
     ]
 
 
+@historical
 def next_days(tx: Transaction, *, as_of: date, days: int = 7) -> Money:
     """What is due inside the next few days, which is the week's plan."""
     edge = as_of + timedelta(days=days)

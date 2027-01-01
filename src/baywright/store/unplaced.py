@@ -22,6 +22,7 @@ from baywright.quantity import Quantity
 from baywright.spec.enums import LocationKind
 from baywright.store import items as item_store
 from baywright.store import locations, lots, stock, warehouse
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +37,7 @@ class UnplacedStock:
     days_waiting: int | None
 
 
+@historical
 def report(tx: Transaction, *, as_of: date) -> list[UnplacedStock]:
     """Everything on the dock, the longest wait first."""
     offset = warehouse.offset_hours(tx)

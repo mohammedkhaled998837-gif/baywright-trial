@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Mapping
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from enum import Enum
 from typing import Final
 
@@ -198,7 +198,7 @@ def ensure_status_change(*, current: Enum, requested: Enum, entity: str, entity_
         )
 
 
-def stamp_on(clock: Clock, on: date | None, *, field: str) -> str:
+def stamp_on(clock: Clock, on: date | None, *, field: str, offset_hours: int = 0) -> str:
     """The moment to record for an event that may have happened on an earlier day.
 
     Money arrives when the bank moved it, not when someone typed it in, so a payment,
@@ -209,8 +209,9 @@ def stamp_on(clock: Clock, on: date | None, *, field: str) -> str:
     now = clock.now()
     if on is None:
         return to_text(now)
-    if on > now.date():
+    today = (now + timedelta(hours=offset_hours)).date()
+    if on > today:
         raise ConflictError(
             "a recorded day cannot be in the future", field=field, day=on.isoformat()
         )
-    return to_text(now.replace(year=on.year, month=on.month, day=on.day))
+    return to_text(now + (on - today))

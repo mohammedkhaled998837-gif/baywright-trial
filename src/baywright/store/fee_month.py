@@ -48,12 +48,12 @@ class FeeMonth:
 
 
 def _billed_by_month(tx: Transaction) -> dict[str, int]:
-    """What the live bills of each month charged, by the month the period ended in."""
+    """What the live bills of each month charged, by the month the period began in."""
     found: dict[str, int] = {}
     for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
-        month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
+        month = f"{invoice.period_start.year:04d}-{invoice.period_start.month:02d}"
         found[month] = found.get(month, 0) + invoice.subtotal.cents
     return found
 
@@ -62,7 +62,7 @@ def by_month(tx: Transaction) -> list[FeeMonth]:
     """Every month with a fee added in it, oldest month first."""
     billed = _billed_by_month(tx)
     running: dict[str, list[int]] = {}
-    for fee in fees.fees(tx):
+    for fee in fees.fees(tx, live_only=True):
         month = f"{fee.charged_on.year:04d}-{fee.charged_on.month:02d}"
         row = running.setdefault(month, [0, 0])
         row[0] += 1

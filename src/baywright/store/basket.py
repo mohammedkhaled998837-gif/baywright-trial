@@ -19,6 +19,7 @@ from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.spec.enums import PartnerRole
 from baywright.store import orders, partners, warehouse
+from baywright.store.history import historical
 
 DEFAULT_WINDOW_DAYS: Final[int] = 90
 
@@ -40,6 +41,7 @@ class CustomerBasket:
         return self.items / self.orders
 
 
+@historical
 def report(
     tx: Transaction, *, as_of: date, window_days: int = DEFAULT_WINDOW_DAYS
 ) -> list[CustomerBasket]:

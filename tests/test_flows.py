@@ -22,9 +22,9 @@ from baywright.spec.count import CountSpec
 from baywright.spec.enums import LocationKind, MoveKind
 from baywright.store import billing, counting, stock
 from tests.conftest import Invoke, seed_open_order
+from tests.desk_day import TODAY
 from tests.test_store_allocation import make_item, make_location, make_lot, stock_at
 
-TODAY = datetime.now(tz=timezone.utc).date()
 DAY_ONE = datetime(2026, 3, 1, tzinfo=timezone.utc)
 
 

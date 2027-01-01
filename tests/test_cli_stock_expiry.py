@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
+from tests.desk_day import TODAY
 
-TODAY = datetime.now(tz=timezone.utc).date()
 IN_TEN = f"{(TODAY + timedelta(days=10)).isoformat()}T23:59:59+00:00"
 
 

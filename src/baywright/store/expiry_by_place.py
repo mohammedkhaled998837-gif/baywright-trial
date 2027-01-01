@@ -18,6 +18,7 @@ from typing import Final
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import expiry_soon
+from baywright.store.history import historical
 
 UNPLACED: Final[str] = "unplaced"
 
@@ -54,6 +55,7 @@ class ExpiryByPlace:
         return len(self.places)
 
 
+@historical
 def report(
     tx: Transaction,
     *,

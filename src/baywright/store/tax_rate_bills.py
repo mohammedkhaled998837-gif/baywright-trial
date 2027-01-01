@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import invoicing
+from baywright.store import balance, invoicing
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,8 +38,8 @@ def at_rate(tx: Transaction, *, basis_points: int) -> list[RatedBill]:
             customer=invoice.customer_code or invoice.customer_id or "unknown",
             number=invoice.number,
             period=f"{invoice.period_start.isoformat()}..{invoice.period_end.isoformat()}",
-            subtotal=invoice.subtotal,
-            tax=invoice.tax,
+            subtotal=balance.taxable(tx, invoice).net,
+            tax=balance.taxable(tx, invoice).tax,
         )
         for invoice in invoicing.list_invoices(tx)
         if invoice.voided_at is None and invoice.tax_basis_points == basis_points

@@ -20,7 +20,7 @@ from typing import Final
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.scaled import Rounding
-from baywright.store import credit_notes, invoicing
+from baywright.store import balance, credit_notes, invoicing
 
 BASIS_POINTS: Final[int] = 10_000
 
@@ -56,13 +56,13 @@ def by_customer(tx: Transaction) -> list[CustomerCredits]:
             continue
         customer = invoice.customer_code or invoice.customer_id or "unknown"
         owners[invoice.id] = customer
-        billed[customer] = billed.get(customer, 0) + invoice.subtotal.cents
+        billed[customer] = billed.get(customer, 0) + balance.billed_net(tx, invoice).cents
     credited: dict[str, int] = {}
     for credit in credit_notes.credit_notes(tx):
         if credit.invoice_id not in owners:
             continue
         customer = owners[credit.invoice_id]
-        credited[customer] = credited.get(customer, 0) + credit.amount.cents
+        credited[customer] = credited.get(customer, 0) + credit.net.cents
     found = [
         CustomerCredits(
             customer=customer,

@@ -18,17 +18,17 @@ recorded instead of paying the bill again.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Final
 
-from baywright.clock import Clock
+from baywright.clock import Clock, day_from_text, day_of
 from baywright.csvio import read_csv
 from baywright.db.connection import Transaction
 from baywright.errors import InputError
 from baywright.ids import IdFactory
 from baywright.money import Money
-from baywright.store import balance, invoicing, payments
+from baywright.store import balance, invoicing, payments, warehouse
 
 COLUMNS: Final[tuple[str, ...]] = ("paid_on", "amount", "invoice", "reference")
 
@@ -44,6 +44,7 @@ class ImportRow:
     reference: str | None
     problem: str | None
     settle: bool = False
+    duplicate_detail: str | None = None
 
     @property
     def payable(self) -> bool:
@@ -57,6 +58,7 @@ class ImportPlan:
 
     rows: list[ImportRow]
     total: Money
+    separate: bool = False
 
     @property
     def payable(self) -> int:
@@ -78,8 +80,8 @@ def _money_or_none(text: str) -> Money | None:
 
 def _date_or_none(text: str) -> date | None:
     try:
-        return date.fromisoformat(text.strip())
-    except ValueError:
+        return day_from_text(text, field="paid-on")
+    except InputError:
         return None
 
 
@@ -89,7 +91,7 @@ def _already_recorded(
     for payment in payments.payments(tx, number=number):
         if payment.amount.cents != amount.cents:
             continue
-        if payment.paid_at.date() != paid_on:
+        if day_of(payment.paid_at, offset_hours=warehouse.offset_hours(tx)) != paid_on:
             continue
         if (payment.reference or None) == reference:
             return True
@@ -141,7 +143,12 @@ def _judge_blank(
 
 
 def _judge(
-    tx: Transaction, row: dict[str, str], line: int, *, customer: str | None = None
+    tx: Transaction,
+    row: dict[str, str],
+    line: int,
+    *,
+    customer: str | None = None,
+    separate: bool = False,
 ) -> ImportRow:
     number = row["invoice"].strip()
     paid_on = _date_or_none(row["paid_on"])
@@ -167,7 +174,7 @@ def _judge(
             problem = "no such invoice"
         elif invoice.voided_at is not None:
             problem = "the invoice is void"
-        elif _already_recorded(
+        elif not (separate and reference) and _already_recorded(
             tx, number=number, amount=amount, paid_on=paid_on, reference=reference
         ):
             # Checked before the balance: a statement imported twice says the same
@@ -189,7 +196,9 @@ def _judge(
     )
 
 
-def plan(tx: Transaction, *, text: str, customer: str | None = None) -> ImportPlan:
+def plan(
+    tx: Transaction, *, text: str, customer: str | None = None, separate: bool = False
+) -> ImportPlan:
     """Judge every line of a statement, without writing anything.
 
     ``customer`` lets a line leave the bill number out: the money is then settled across
@@ -198,12 +207,31 @@ def plan(tx: Transaction, *, text: str, customer: str | None = None) -> ImportPl
     """
     rows: list[ImportRow] = []
     total = Money(0)
+    seen: dict[tuple[str | None, str], str] = {}
     for line, values in read_csv(text, COLUMNS, source="statement"):
-        judged = _judge(tx, values, line, customer=customer)
+        judged = _judge(tx, values, line, customer=customer, separate=separate)
+        if judged.reference and not separate:
+            invoice = invoicing.find_by_number(tx, values["invoice"].strip())
+            code = invoice.customer_code if invoice else customer
+            key = (code, judged.reference)
+            duplicate = payments.duplicate(tx, *key) or seen.get(key)
+            if duplicate:
+                judged = replace(
+                    judged,
+                    problem=judged.problem
+                    if judged.problem == "this payment is already recorded"
+                    else duplicate,
+                    duplicate_detail=duplicate,
+                )
+            elif judged.payable:
+                seen[key] = (
+                    f"reference {judged.reference} already recorded on {judged.paid_on} "
+                    f"for {judged.invoice} in line {line}. Use --separate for a separate payment"
+                )
         if judged.payable and judged.amount is not None:
             total += judged.amount
         rows.append(judged)
-    return ImportPlan(rows=rows, total=total)
+    return ImportPlan(rows=rows, total=total, separate=separate)
 
 
 def apply(tx: Transaction, *, ids: IdFactory, clock: Clock, actor: str, plan_in: ImportPlan) -> int:
@@ -222,6 +250,7 @@ def apply(tx: Transaction, *, ids: IdFactory, clock: Clock, actor: str, plan_in:
                 amount=row.amount,
                 reference=row.reference,
                 on=row.paid_on,
+                separate=plan_in.separate,
             )
             written += 1
             continue
@@ -234,6 +263,7 @@ def apply(tx: Transaction, *, ids: IdFactory, clock: Clock, actor: str, plan_in:
             amount=row.amount,
             reference=row.reference,
             on=row.paid_on,
+            separate=plan_in.separate,
         )
         written += 1
     return written

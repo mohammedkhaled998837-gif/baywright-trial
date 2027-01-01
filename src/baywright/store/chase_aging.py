@@ -20,6 +20,7 @@ from typing import Final
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import putaway_worklist
+from baywright.store.history import historical
 
 BANDS: Final[tuple[tuple[str, int, int | None], ...]] = (
     ("same day", 0, 0),
@@ -73,6 +74,7 @@ def _band_for(age_days: int) -> str:
     )
 
 
+@historical
 def report(tx: Transaction, *, as_of: date, limit: int | None = None) -> AgingReport:
     """Read the waiting stock and put each line in an age band."""
     waiting = putaway_worklist.worklist(tx, as_of=as_of, limit=limit)

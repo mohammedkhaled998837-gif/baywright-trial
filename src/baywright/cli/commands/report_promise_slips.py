@@ -34,7 +34,7 @@ def _row(entry: promise_slips.SlippedPromise) -> list[str]:
 @click.pass_obj
 def promise_slips_command(app: AppContext, as_of: str | None, csv_target: str | None) -> int:
     """Which bills have had their payment day moved, and how often."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(promise_slips.report, as_of=day)
     return emit_report(
         app,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,9 +12,9 @@ import pytest
 from baywright.money import Money
 from baywright.store import invoicing
 from tests.conftest import Invoke
+from tests.desk_day import TODAY
 from tests.test_cli_invoice import price_a_period
 
-TODAY = datetime.now(tz=timezone.utc).date()
 YESTERDAY = (TODAY - timedelta(days=1)).isoformat()
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()
 

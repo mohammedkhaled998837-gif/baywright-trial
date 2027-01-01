@@ -62,7 +62,7 @@ def cover_command(
     csv_target: str | None,
 ) -> int:
     """How many days of each item are left, the ones about to run out first."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(cover.report, as_of=day, window_days=window_days)
     if thin:
         found = [entry for entry in found if entry.out or entry.thin]

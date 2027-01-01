@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import bill_totals
+from baywright.store import balance, bill_totals
 from baywright.store.report_shares import share_of
 
 _share_of = share_of
@@ -34,7 +34,7 @@ class CustomerTax:
 def by_customer(tx: Transaction) -> list[tuple[CustomerTax, int]]:
     """Each customer with a live bill, the one who produced most tax first."""
     found = bill_totals.live_by_customer(
-        tx, bill_totals.customer, lambda bill: bill.tax, CustomerTax
+        tx, bill_totals.customer, lambda bill: balance.taxable(tx, bill).tax, CustomerTax
     )
     whole = sum(row.tax.cents for row in found)
     ranked = sorted(found, key=lambda row: (-row.tax.cents, row.customer))

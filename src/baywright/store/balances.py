@@ -33,34 +33,32 @@ class CustomerBalance:
     credited: Money
     written_off: Money
     open: Money
+    held_money: Money = Money(0)
+    adjustments: Money = Money(0)
 
 
 def by_customer(tx: Transaction) -> list[CustomerBalance]:
     """Every customer with an invoice, the ones who owe the most first."""
-    running: dict[str, list[int]] = {}
+    running: dict[str, balance.Totals] = {}
     currency = ""
     for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         code = invoice.customer_code or ""
-        row = running.setdefault(code, [0, 0, 0, 0, 0, 0])
-        row[0] += 1
-        row[1] += invoice.total.cents
-        row[2] += balance.paid_of(tx, invoice.id).cents
-        row[3] += balance.credited_of(tx, invoice.id).cents
-        row[4] += balance.written_off_of(tx, invoice.id).cents
-        row[5] += balance.outstanding_of(tx, invoice.id).cents
+        running.setdefault(code, balance.Totals()).add(balance.amounts(tx, invoice))
         currency = currency or invoice.currency
     found = [
         CustomerBalance(
             customer=code,
-            invoices=counts[0],
+            invoices=counts.invoices,
             currency=currency,
-            invoiced=Money(counts[1]),
-            paid=Money(counts[2]),
-            credited=Money(counts[3]),
-            written_off=Money(counts[4]),
-            open=Money(counts[5]),
+            invoiced=counts.invoiced,
+            paid=counts.paid,
+            credited=counts.credited,
+            written_off=counts.written_off,
+            adjustments=counts.adjustments,
+            open=counts.open,
+            held_money=counts.held_money,
         )
         for code, counts in running.items()
     ]

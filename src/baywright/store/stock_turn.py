@@ -22,6 +22,7 @@ from baywright.quantity import Quantity
 from baywright.spec.enums import MoveKind, RecordStatus
 from baywright.store import items as item_store
 from baywright.store import stock
+from baywright.store.history import historical
 
 DEFAULT_WINDOW_DAYS: Final[int] = 90
 
@@ -44,6 +45,7 @@ def _window(as_of: date, window_days: int) -> tuple[datetime, datetime]:
     return start, end
 
 
+@historical
 def report(
     tx: Transaction, *, as_of: date, window_days: int = DEFAULT_WINDOW_DAYS
 ) -> list[TurnRow]:

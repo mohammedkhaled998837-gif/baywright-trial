@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import click
 
-from baywright.cli.commands.lots import expiry_from_date, lot_group
+from baywright.cli.commands.lots import lot_group, received_from_date
 from baywright.cli.context import AppContext
 from baywright.cli.render import emit_json, emit_line
 from baywright.store import lot_identity, lots
@@ -39,10 +39,26 @@ def lot_received_command(app: AppContext, reference: str, on_text: str) -> int:
     changed = app.write(
         lot_identity.set_received,
         lot_id=lot_id,
-        received_at=expiry_from_date(on_text, field="received"),
+        received_at=received_from_date(app, on_text),
     )
     if app.json_output:
-        emit_json({"code": changed.code, "received_on": changed.after})
+        emit_json(
+            {
+                "code": changed.code,
+                "received_on": changed.after,
+                "changes": [
+                    {
+                        "id": r.charge,
+                        "amount": r.after.format(),
+                        "difference": r.change.format(),
+                        "invoice": r.invoice,
+                    }
+                    for r in changed.changes
+                ],
+            }
+        )
         return 0
     emit_line(f"lot {changed.code} arrived {changed.after}")
+    for r in changed.changes:
+        emit_line(f"{r.charge} now {r.after.format()}, difference {r.change.format()}")
     return 0

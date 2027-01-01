@@ -5,7 +5,7 @@ from the same ones spending more. The first bill on the record dates a relations
 billed since is what the relationship has been worth, so a customer taken on last month and one
 here since the first bill are told apart by a date that is already stored.
 
-The month is the month the first bill's period ended in, which is when the work started. A customer
+The dates show the ends of the first and last periods billed to each customer. A customer
 whose first bill is recent is new business; a customer whose first bill is old and whose last is
 old too is one the warehouse may already have lost, so the last bill is carried as well.
 """

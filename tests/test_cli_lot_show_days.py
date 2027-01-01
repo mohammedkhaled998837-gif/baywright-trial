@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from baywright.db.connection import Database
 from tests.conftest import Invoke, seed_open_order
+
+pytestmark = pytest.mark.usefixtures("march_book")
 
 
 def a_lot_received_in_the_evening(invoke: Invoke, database: Database) -> None:
@@ -22,7 +26,7 @@ def a_lot_received_in_the_evening(invoke: Invoke, database: Database) -> None:
 def test_the_lot_is_dated_on_the_warehouse_day(invoke: Invoke, database: Database) -> None:
     """22:30 UTC on the last of March is already April three hours ahead."""
     a_lot_received_in_the_evening(invoke, database)
-    shown = json.loads(invoke("--json", "lot", "show", "L-1").stdout)
+    shown = json.loads(invoke("--json", "lot", "show", "L-1", "--as-of", "2026-04-01").stdout)
     assert shown["received_on"] == "2026-04-01"
 
 

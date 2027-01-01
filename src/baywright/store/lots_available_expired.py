@@ -14,9 +14,9 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 
-from baywright.clock import day_of
+from baywright.clock import SystemClock, day_of
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import LotStatus
@@ -40,7 +40,7 @@ def expired_available(
 ) -> list[ExpiredLot]:
     """Every available lot already past its date, the oldest first."""
     offset = warehouse.offset_hours(tx)
-    today = day_of(now or datetime.now(tz=timezone.utc), offset_hours=offset)
+    today = day_of(now or SystemClock().now(), offset_hours=offset)
     available = {
         lot.id: lot
         for lot in lots.list_lots(tx, status=LotStatus.AVAILABLE)

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
+from baywright.clock import FixedClock
 from tests.conftest import Invoke, seed_open_order
+from tests.desk_day import TODAY
 
-TODAY = datetime.now(tz=timezone.utc).date()
 YESTERDAY = (TODAY - timedelta(days=1)).isoformat()
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()
 TERMS = 7
@@ -74,8 +75,11 @@ def test_the_grace_period_keeps_a_bill_out_of_the_quote(invoke: Invoke) -> None:
     assert "no bill is late enough" in printed.stdout
 
 
-def test_recording_the_fee_raises_what_the_bill_owes(invoke: Invoke) -> None:
+def test_recording_the_fee_raises_what_the_bill_owes(
+    invoke: Invoke, desk_clock: FixedClock
+) -> None:
     total = a_late_invoice(invoke)
+    desk_clock.advance(days=2 * TERMS)
     run = json.loads(
         invoke(
             "--json", "invoice", "late-fees", "--rate", "1.50", "--as-of", LATER, "--record"

@@ -36,7 +36,7 @@ def unbilled_age_command(
     app: AppContext, by_band: bool, as_of: str | None, csv_target: str | None
 ) -> int:
     """How long each charge with no bill has been waiting since its period ended."""
-    today = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    today = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     if by_band:
         return _by_band(app, today, csv_target)
     found = app.read(unbilled_age.aged, as_of=today)

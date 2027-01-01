@@ -46,7 +46,7 @@ def _row(entry: plans.PlanProgress) -> list[str]:
 @click.pass_obj
 def plans_command(app: AppContext, as_of: str | None, at_risk: bool, csv_target: str | None) -> int:
     """The instalment plans running, the ones that have slipped first."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(plans.progress, as_of=day)
     if at_risk:
         found = [entry for entry in found if entry.at_risk]

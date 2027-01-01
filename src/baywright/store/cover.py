@@ -23,6 +23,7 @@ from baywright.quantity import Quantity
 from baywright.spec.enums import MoveKind, RecordStatus
 from baywright.store import items as item_store
 from baywright.store import stock
+from baywright.store.history import historical
 
 DEFAULT_WINDOW_DAYS: Final[int] = 28
 
@@ -59,6 +60,7 @@ def _shipped(tx: Transaction, *, since: date, until: date) -> dict[str, int]:
     return {str(row["item_id"]): int(row["shipped"]) for row in rows}
 
 
+@historical
 def report(
     tx: Transaction, *, as_of: date, window_days: int = DEFAULT_WINDOW_DAYS
 ) -> list[CoverRow]:

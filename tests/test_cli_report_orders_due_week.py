@@ -11,8 +11,8 @@ import pytest
 
 from baywright.store import orders, orders_due_week, partners
 from tests.conftest import Invoke, seed_open_order
+from tests.desk_day import TODAY
 
-TODAY = datetime.now(tz=timezone.utc).date()
 IN_THREE_DAYS = (TODAY + timedelta(days=3)).isoformat()
 IN_THIRTY_DAYS = (TODAY + timedelta(days=30)).isoformat()
 

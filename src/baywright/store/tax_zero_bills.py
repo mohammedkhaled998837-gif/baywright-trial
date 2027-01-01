@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import invoicing
+from baywright.store import balance, invoicing
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +39,7 @@ def bills(tx: Transaction) -> list[ZeroTaxBill]:
                 customer=invoice.customer_code or invoice.customer_id or "unknown",
                 number=invoice.number,
                 period=f"{invoice.period_start.isoformat()}..{invoice.period_end.isoformat()}",
-                total=invoice.total,
+                total=balance.taxable(tx, invoice).gross,
             )
         )
     return sorted(found, key=lambda bill: (-bill.total.cents, bill.number))

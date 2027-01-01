@@ -8,18 +8,18 @@ lines carry the source and the money, so the average is arithmetic over rows alr
 record.
 
 A voided bill contributes nothing, because its lines are not owed. The month is the month the
-billed period ended in, which is when the work happened.
+billed period began in, which is when the work happened.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
 from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.scaled import Rounding
+from baywright.store import invoicing
 
 MAX_ROWS: Final[int] = 500
 
@@ -45,21 +45,9 @@ class SourceValue:
 
 def by_source(tx: Transaction) -> list[SourceValue]:
     """Each month and source, oldest month first, the one carrying most money first."""
-    rows = tx.query_all(
-        "SELECT i.period_end AS period_end, line.source AS source, COUNT(*) AS lines, "
-        "SUM(line.amount_cents) AS cents FROM invoice_line line "
-        "JOIN invoice i ON i.id = line.invoice_id "
-        "WHERE i.voided_at IS NULL GROUP BY i.period_end, line.source",
-    )
-    found: list[SourceValue] = []
-    for row in rows:
-        end = date.fromisoformat(str(row["period_end"]))
-        found.append(
-            SourceValue(
-                month=f"{end.year:04d}-{end.month:02d}",
-                source=str(row["source"]),
-                lines=int(row["lines"]),
-                amount=Money(int(row["cents"])),
-            )
-        )
+    rows = invoicing.amounts_by_source(tx, by_month=True)
+    found = [
+        SourceValue(month=row.bucket, source=row.source, lines=row.lines, amount=row.amount)
+        for row in rows
+    ]
     return sorted(found, key=lambda row: (row.month, -row.amount.cents, row.source))

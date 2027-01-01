@@ -20,7 +20,8 @@ from typing import Final
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.spec.enums import PartnerRole
-from baywright.store import ar, invoicing, orders, partners, payments
+from baywright.store import ar, invoicing, orders, partners, payments, warehouse
+from baywright.store.history import historical
 
 DEFAULT_QUIET_DAYS: Final[int] = 90
 
@@ -46,7 +47,7 @@ def _order_dates(tx: Transaction) -> dict[str, date]:
         code = codes.get(order.customer_id)
         if code is None:
             continue
-        day = order.created_at.date()
+        day = warehouse.calendar_day(tx, order.created_at)
         current = dates.get(code)
         if current is None or day > current:
             dates[code] = day
@@ -72,6 +73,7 @@ def _open_money(tx: Transaction, *, as_of: date) -> dict[str, Money]:
     return {book.customer: book.open_money for book in ar.by_customer(tx, as_of=as_of)}
 
 
+@historical
 def report(
     tx: Transaction, *, as_of: date, quiet_days: int = DEFAULT_QUIET_DAYS
 ) -> list[DormantCustomer]:

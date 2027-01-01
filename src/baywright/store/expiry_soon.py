@@ -21,6 +21,7 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, locations, stock, warehouse
 from baywright.store import lots as lot_store
+from baywright.store.history import historical
 
 DEFAULT_DAYS: Final[int] = 30
 
@@ -59,6 +60,7 @@ class ExpiryReport:
         return len(self.rows)
 
 
+@historical
 def report(
     tx: Transaction, *, as_of: date, within_days: int = DEFAULT_DAYS, limit: int | None = None
 ) -> ExpiryReport:

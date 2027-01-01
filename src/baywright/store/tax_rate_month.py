@@ -5,7 +5,7 @@ A rate that changed mid-quarter shows up in a month whose bills are split betwee
 month that used a rate nobody meant to use looks exactly like a month that did not. The rate is on
 every bill, so the month a rate first appeared in is arithmetic over rows already on the record.
 
-The month is the month the billed period ended in. Zero is a rate like any other: a book billed at
+The month is the month the billed period began in. Zero is a rate like any other: a book billed at
 no tax in a month where every other month charged one is a setting that was wrong, not an absence.
 """
 
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import invoicing
+from baywright.store import balance, invoicing
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,10 +39,10 @@ def by_month(tx: Transaction) -> list[RateMonth]:
     for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
-        month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
+        month = f"{invoice.period_start.year:04d}-{invoice.period_start.month:02d}"
         row = running.setdefault((month, invoice.tax_basis_points), [0, 0])
         row[0] += 1
-        row[1] += invoice.tax.cents
+        row[1] += balance.taxable(tx, invoice).tax.cents
     found = [
         RateMonth(month=month, basis_points=points, bills=counts[0], tax=Money(counts[1]))
         for (month, points), counts in running.items()

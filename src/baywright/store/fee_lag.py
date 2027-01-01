@@ -19,7 +19,7 @@ from datetime import date
 from baywright.clock import from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import customer_lag, fees, invoicing
+from baywright.store import customer_lag, fees, invoicing, warehouse
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,7 +52,10 @@ class CustomerFeeLag:
 def _bills(tx: Transaction) -> dict[str, tuple[str, date]]:
     """Each live bill's number, its customer and the day it was issued."""
     return {
-        invoice.number: (invoice.customer_code or "", from_text(invoice.issued_at).date())
+        invoice.number: (
+            invoice.customer_code or "",
+            warehouse.calendar_day(tx, from_text(invoice.issued_at)),
+        )
         for invoice in invoicing.list_invoices(tx)
         if invoice.voided_at is None
     }

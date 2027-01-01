@@ -32,7 +32,7 @@ def expiry_by_item_command(
     app: AppContext, days: int, as_of: str | None, csv_target: str | None
 ) -> int:
     """Which items expire inside the window, soonest first."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(expiry_by_item.report, as_of=day, within_days=days)
 
     def closing() -> str:

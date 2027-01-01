@@ -8,7 +8,7 @@ carton.
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timezone
+from datetime import datetime, time, timezone
 
 import click
 
@@ -16,9 +16,8 @@ from baywright.cli.context import AppContext
 from baywright.cli.options import LIMIT_OPTION
 from baywright.cli.render import emit_outcome, emit_records
 from baywright.cli.render.master_records import LOT_HEADERS, lot_dict, lot_row
-from baywright.clock import Clock
+from baywright.clock import Clock, day_from_text, day_start
 from baywright.db.connection import Transaction
-from baywright.errors import InputError
 from baywright.ids import IdFactory
 from baywright.spec.base import validate_spec
 from baywright.spec.enums import LotStatus
@@ -26,6 +25,7 @@ from baywright.spec.lot import LotSpec
 from baywright.store import items as item_store
 from baywright.store import lots as lot_store
 from baywright.store import partners as partner_store
+from baywright.store import warehouse
 from baywright.store.lots import Lot
 
 LAST_MOMENT = time(23, 59, 59)
@@ -33,11 +33,15 @@ LAST_MOMENT = time(23, 59, 59)
 
 def expiry_from_date(text: str, *, field: str = "expires") -> datetime:
     """Turn a calendar date into the last instant of that day in UTC."""
-    try:
-        parsed = date.fromisoformat(text.strip())
-    except ValueError as exc:
-        raise InputError("date is not in YYYY-MM-DD form", field=field, value=text) from exc
+    parsed = day_from_text(text, field=field)
     return datetime.combine(parsed, LAST_MOMENT, tzinfo=timezone.utc)
+
+
+def received_from_date(app: AppContext, text: str) -> datetime:
+    """Store a receipt on the warehouse day entered by the clerk."""
+    day = day_from_text(text, field="received")
+    offset = warehouse.offset_hours(app.require_database().read())
+    return day_start(day, offset_hours=offset)
 
 
 def _register_lot(
@@ -103,9 +107,7 @@ def lot_add(
         code=code,
         supplier_code=supplier_code,
         received_at=(
-            expiry_from_date(received, field="received")
-            if received is not None
-            else app.clock.now()
+            received_from_date(app, received) if received is not None else app.clock.now()
         ),
         expires_at=None if expires is None else expiry_from_date(expires),
     )

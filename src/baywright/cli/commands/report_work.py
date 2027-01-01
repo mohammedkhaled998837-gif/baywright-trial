@@ -79,7 +79,7 @@ def throughput_command(app: AppContext, period_start: str, period_end: str) -> i
 @click.pass_obj
 def late_orders_command(app: AppContext, as_of: str | None) -> int:
     """Report the open orders whose requested day has passed."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     database = app.require_database()
     found = backorder.late(database.read(), as_of=day)
     if app.json_output:
@@ -193,7 +193,7 @@ def shortages_command(app: AppContext, strategy: str) -> int:
 @click.pass_obj
 def unchased_command(app: AppContext, as_of: str | None, within_days: int) -> int:
     """Report the open bills nobody has asked about inside the window."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     database = app.require_database()
     found = chase.unchased(database.read(), as_of=day, within_days=within_days)
     if app.json_output:

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
-from baywright.store import invoicing
+from baywright.store import balance, invoicing
 from baywright.store.report_shares import money_share as _share_of
 
 
@@ -42,8 +42,9 @@ def by_rate(tx: Transaction) -> list[tuple[RateMix, int]]:
             continue
         row = running.setdefault(invoice.tax_basis_points, [0, 0, 0])
         row[0] += 1
-        row[1] += invoice.subtotal.cents
-        row[2] += invoice.tax.cents
+        taxable = balance.taxable(tx, invoice)
+        row[1] += taxable.net.cents
+        row[2] += taxable.tax.cents
     whole = sum_money([Money(counts[2]) for counts in running.values()])
     found = [
         RateMix(

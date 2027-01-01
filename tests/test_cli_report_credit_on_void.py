@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,9 +12,9 @@ from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import credit_notes, credit_on_void, invoicing
 from tests.conftest import Invoke
+from tests.desk_day import DESK, TODAY
 from tests.test_cli_invoice import price_a_period
 
-TODAY = datetime.now(tz=timezone.utc).date()
 YESTERDAY = (TODAY - timedelta(days=1)).isoformat()
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()
 
@@ -58,7 +58,7 @@ def test_a_credit_on_a_voided_bill_is_listed(
         invoice_id="INV-ID-1",
         reason="goodwill",
         amount=Money(400),
-        credited_at=datetime.now(tz=timezone.utc),
+        credited_at=DESK,
     )
     monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [invoice])
     monkeypatch.setattr(credit_notes, "credit_notes", lambda *_a, **_k: [credit])

@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from pathlib import Path
 
 from tests.conftest import Invoke
+from tests.desk_day import DESK
 from tests.test_cli_invoice import price_a_period
 
 
 def a_billed(invoke: Invoke) -> None:
     """A priced period, invoiced to one customer."""
     price_a_period(invoke)
-    today = datetime.now(tz=timezone.utc).date()
+    today = DESK.date()
     invoke(
         "invoice",
         "issue",

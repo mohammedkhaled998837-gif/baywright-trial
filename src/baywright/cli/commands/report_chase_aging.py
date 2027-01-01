@@ -25,7 +25,7 @@ from baywright.store import chase_aging
 @click.pass_obj
 def chase_aging_command(app: AppContext, as_of: str | None, csv_target: str | None) -> int:
     """How long the stock still waiting for a shelf has been waiting."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(chase_aging.report, as_of=day)
 
     def closing() -> str:

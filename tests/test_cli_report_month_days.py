@@ -64,6 +64,7 @@ def test_a_payment_late_in_the_evening_keeps_a_promise(invoke: Invoke, database:
     assert recorded.exit_code == 0, recorded.stderr
     invoke("invoice", "pay", "INV-1", "--amount", total)
     with database.transaction() as tx:
+        tx.execute("UPDATE invoice_promise SET noted_at = '2026-03-01T09:00:00.000000+00:00'")
         tx.execute("UPDATE invoice_payment SET paid_at = '2026-03-01T22:30:00.000000+00:00'")
         tx.execute("UPDATE warehouse SET timezone_offset_hours = 3")
         rows = promises.promises(tx, as_of=date(2026, 3, 5))

@@ -32,7 +32,11 @@ SELECT substr(date(stamp, ?), 1, 7) AS month, kind AS kind,
 FROM (
     SELECT paid_at AS stamp, 'received' AS kind, amount_cents, invoice_id FROM invoice_payment
     UNION ALL
+    SELECT occurred_at, 'received', -cents, invoice_id FROM action_entry
+    WHERE kind IN ('refund','cancel-payment','cancel-refund')
+    UNION ALL
     SELECT credited_at AS stamp, 'credited' AS kind, amount_cents, invoice_id FROM invoice_credit
+    WHERE invoice_id IN (SELECT id FROM invoice WHERE voided_at IS NULL)
     UNION ALL
     SELECT written_off_at AS stamp, 'written_off' AS kind, amount_cents, invoice_id
       FROM invoice_writeoff
@@ -100,14 +104,18 @@ SELECT partner.code AS customer, kind AS kind, SUM(amount_cents) AS cents, COUNT
 FROM (
     SELECT paid_at AS stamp, 'received' AS kind, amount_cents, invoice_id FROM invoice_payment
     UNION ALL
+    SELECT occurred_at, 'received', -cents, invoice_id FROM action_entry
+    WHERE kind IN ('refund','cancel-payment','cancel-refund')
+    UNION ALL
     SELECT credited_at AS stamp, 'credited' AS kind, amount_cents, invoice_id FROM invoice_credit
+    WHERE invoice_id IN (SELECT id FROM invoice WHERE voided_at IS NULL)
     UNION ALL
     SELECT written_off_at AS stamp, 'written_off' AS kind, amount_cents, invoice_id
       FROM invoice_writeoff
 )
 JOIN invoice ON invoice.id = invoice_id
 JOIN partner ON partner.id = invoice.customer_id
-WHERE stamp >= ?
+WHERE substr(date(stamp, ?), 1, 7) >= ?
 GROUP BY customer, kind
 ORDER BY customer
 """
@@ -133,7 +141,8 @@ def by_customer(tx: Transaction, *, since: date | None = None) -> list[CustomerC
     """
     start = "0000-01" if since is None else f"{since.year:04d}-{since.month:02d}"
     totals: dict[str, dict[str, int]] = {}
-    for row in tx.query_all(CUSTOMER_SQL, (start,)):
+    offset = warehouse.offset_hours(tx)
+    for row in tx.query_all(CUSTOMER_SQL, (f"{offset:+d} hours", start)):
         bucket = totals.setdefault(
             str(row["customer"]),
             {"received": 0, "credited": 0, "written_off": 0, "rows": 0},

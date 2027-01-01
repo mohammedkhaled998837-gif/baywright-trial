@@ -191,7 +191,11 @@ def void(
         + balance.credited_of(tx, invoice.id).cents
         + balance.written_off_of(tx, invoice.id).cents
     )
-    if taken:
+    if taken or tx.query_one(
+        "SELECT 1 FROM invoice_action WHERE (invoice_id=? OR target_id=?) "
+        "AND kind IN ('apply','debit')",
+        (invoice.id, invoice.id),
+    ):
         raise ConflictError(
             "this invoice has money against it: credit or write it off instead",
             number=number,
@@ -354,14 +358,14 @@ _SOURCE_TOTALS_BY_CUSTOMER: Final[str] = (
     "SUM(line.amount_cents) AS cents, COUNT(*) AS lines FROM invoice_line line "
     "JOIN invoice bill ON bill.id = line.invoice_id "
     "LEFT JOIN partner ON partner.id = bill.customer_id "
-    "WHERE bill.voided_at IS NULL AND (? IS NULL OR bill.period_end >= ?) "
+    "WHERE bill.voided_at IS NULL AND (? IS NULL OR bill.period_start >= ?) "
     "GROUP BY bucket, line.source ORDER BY bucket, line.source"
 )
 _SOURCE_TOTALS_BY_MONTH: Final[str] = (
-    "SELECT substr(bill.period_end, 1, 7) AS bucket, line.source AS source, "
+    "SELECT substr(bill.period_start, 1, 7) AS bucket, line.source AS source, "
     "SUM(line.amount_cents) AS cents, COUNT(*) AS lines FROM invoice_line line "
     "JOIN invoice bill ON bill.id = line.invoice_id "
-    "WHERE bill.voided_at IS NULL AND (? IS NULL OR bill.period_end >= ?) "
+    "WHERE bill.voided_at IS NULL AND (? IS NULL OR bill.period_start >= ?) "
     "GROUP BY bucket, line.source ORDER BY bucket, line.source"
 )
 

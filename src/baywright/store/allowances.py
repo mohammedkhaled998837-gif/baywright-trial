@@ -49,7 +49,7 @@ def report(tx: Transaction, *, since: date | None = None) -> list[Allowance]:
         )
         bucket["wo"] += 1
         bucket["wo_cents"] += entry.amount.cents
-    for note in credit_notes.credit_notes(tx):
+    for note in credit_notes.credit_notes(tx, live_only=True):
         if since is not None and day_of(note.credited_at, offset_hours=offset) < since:
             continue
         bucket = buckets.setdefault(

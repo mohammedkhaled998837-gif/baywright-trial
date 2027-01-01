@@ -17,7 +17,8 @@ from datetime import date
 
 from baywright.db.connection import Transaction
 from baywright.spec.enums import OrderStatus
-from baywright.store import orders, partners, support
+from baywright.store import orders, partners, support, warehouse
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,13 +50,14 @@ class DraftOrders:
         return sum(1 for row in self.rows if row.lines == 0)
 
 
+@historical
 def report(tx: Transaction, *, as_of: date, limit: int | None = None) -> DraftOrders:
     """Read the draft orders and measure how long each has been open."""
     support.check_page_size(limit)
     codes = {partner.id: partner.code for partner in partners.list_partners(tx)}
     rows: list[DraftOrder] = []
     for order in orders.list_orders(tx, status=OrderStatus.DRAFT, limit=limit):
-        opened = order.created_at.date()
+        opened = warehouse.calendar_day(tx, order.created_at)
         rows.append(
             DraftOrder(
                 number=order.number,

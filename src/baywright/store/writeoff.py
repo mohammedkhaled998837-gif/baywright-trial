@@ -98,7 +98,9 @@ def record_writeoff(
             "amount_cents": outstanding.cents,
             "currency": invoice.currency,
             "reason": reason.strip(),
-            "written_off_at": support.stamp_on(clock, on, field="written-off-on"),
+            "written_off_at": support.stamp_on(
+                clock, on, offset_hours=offset, field="written-off-on"
+            ),
         },
         detail={
             "number": number,
@@ -151,12 +153,9 @@ def write_off_candidates(
     gets its own write-off row with the same reason, so the books say one thing per bill and
     an audit can still see which bills were given up together.
     """
-    # The decision is taken today, so it is dated today: a run asked to judge a future day
-    # cannot record money given up on a day that has not happened yet.
-    day = min(as_of, clock.now().date())
     return [
         record_writeoff(
-            tx, ids=ids, clock=clock, actor=actor, number=entry.number, reason=reason, on=day
+            tx, ids=ids, clock=clock, actor=actor, number=entry.number, reason=reason, on=as_of
         )
         for entry in overdue.write_off_candidates(tx, as_of=as_of, older_than_days=older_than_days)
     ]

@@ -38,9 +38,12 @@ class Payment:
     currency: str
     reference: str | None
     paid_at: datetime
+    cancelled_at: str | None = None
+    cancel_reason: str | None = None
 
 
 def _to_payment(row: sqlite3.Row) -> Payment:
+    fields = row.keys()
     return Payment(
         id=str(row["id"]),
         invoice_id=str(row["invoice_id"]),
@@ -49,7 +52,33 @@ def _to_payment(row: sqlite3.Row) -> Payment:
         currency=str(row["currency"]),
         reference=None if row["reference"] is None else str(row["reference"]),
         paid_at=from_text(str(row["paid_at"])),
+        cancelled_at=row["cancelled_at"] if "cancelled_at" in fields else None,
+        cancel_reason=row["cancel_reason"] if "cancel_reason" in fields else None,
     )
+
+
+def duplicate(tx: Transaction, customer: str | None, reference: str | None) -> str | None:
+    if not reference or not reference.strip():
+        return None
+    row = tx.query_one(
+        """SELECT p.paid_at,i.number FROM active_payment p
+        JOIN invoice i ON i.id=p.invoice_id LEFT JOIN partner c ON c.id=i.customer_id
+        WHERE c.code IS ? AND trim(p.reference)=? ORDER BY p.paid_at,i.number LIMIT 1""",
+        (customer, reference.strip()),
+    )
+    if row is None:
+        return None
+    day = day_of(from_text(row["paid_at"]), offset_hours=warehouse.offset_hours(tx))
+    return (
+        f"reference {reference} already recorded on {day} for {row['number']}. "
+        "Use --separate for a separate payment"
+    )
+
+
+def check_reference(tx: Transaction, customer: str | None, reference: str | None) -> None:
+    problem = duplicate(tx, customer, reference)
+    if problem:
+        raise ConflictError(problem)
 
 
 def pay(
@@ -62,6 +91,7 @@ def pay(
     amount: Money,
     reference: str | None = None,
     on: date | None = None,
+    separate: bool = False,
 ) -> Payment:
     """Record one payment against an invoice, refusing more than is still open.
 
@@ -76,6 +106,8 @@ def pay(
             number=number,
             amount=amount.format(),
         )
+    if not separate:
+        check_reference(tx, invoice.customer_code, reference)
     offset = warehouse.offset_hours(tx)
     if on is not None and on < day_of(from_text(invoice.issued_at), offset_hours=offset):
         raise ConflictError(
@@ -104,7 +136,7 @@ def pay(
             "amount_cents": amount.cents,
             "currency": invoice.currency,
             "reference": reference,
-            "paid_at": support.stamp_on(clock, on, field="paid-on"),
+            "paid_at": support.stamp_on(clock, on, offset_hours=offset, field="paid-on"),
         },
         detail={
             "number": number,
@@ -123,15 +155,23 @@ def pay(
 
 
 def payments(
-    tx: Transaction, *, number: str | None = None, limit: int | None = None
+    tx: Transaction,
+    *,
+    number: str | None = None,
+    limit: int | None = None,
+    include_cancelled: bool = False,
 ) -> list[Payment]:
     """Payments newest first, optionally for one invoice."""
     support.check_page_size(limit)
     rows = tx.query_page(
-        "SELECT payment.*, invoice.number AS number FROM invoice_payment payment "
+        "SELECT payment.*, invoice.number AS number, a.occurred_at AS cancelled_at, "
+        "a.reason AS cancel_reason FROM invoice_payment payment "
         "JOIN invoice ON invoice.id = payment.invoice_id "
-        "WHERE (? IS NULL OR invoice.number = ?) ORDER BY payment.paid_at DESC, payment.id LIMIT ?",
+        "LEFT JOIN invoice_action a ON a.payment_id=payment.id "
+        "WHERE (? OR a.id IS NULL) AND (? IS NULL OR invoice.number = ?) "
+        "ORDER BY payment.paid_at DESC, payment.id LIMIT ?",
         (
+            include_cancelled,
             number,
             number,
         ),
@@ -143,14 +183,14 @@ def payments(
 def last_for_customer(tx: Transaction, *, customer: str) -> date | None:
     """The day money last arrived from this customer, if it ever did."""
     row = tx.query_one(
-        "SELECT MAX(payment.paid_at) AS last_paid FROM invoice_payment payment "
+        "SELECT MAX(payment.paid_at) AS last_paid FROM active_payment payment "
         "JOIN invoice ON invoice.id = payment.invoice_id "
         "JOIN partner ON partner.id = invoice.customer_id WHERE partner.code = ?",
         (customer,),
     )
     if row is None or row["last_paid"] is None:
         return None
-    return from_text(str(row["last_paid"])).date()
+    return day_of(from_text(str(row["last_paid"])), offset_hours=warehouse.offset_hours(tx))
 
 
 def disputed_of(
@@ -202,6 +242,7 @@ def settle(
     amount: Money,
     reference: str | None = None,
     on: date | None = None,
+    separate: bool = False,
 ) -> list[Payment]:
     """Apply one payment across a customer's open invoices, oldest first.
 
@@ -214,6 +255,8 @@ def settle(
     """
     if amount.cents <= 0:
         raise ConflictError("a payment has to be more than nothing", amount=amount.format())
+    if not separate:
+        check_reference(tx, customer, reference)
     open_invoices = open_invoices_of(tx, customer=customer)
     open_total = sum(balance.outstanding_of(tx, invoice.id).cents for invoice in open_invoices)
     if not open_invoices:
@@ -243,6 +286,7 @@ def settle(
                 amount=portion,
                 reference=reference,
                 on=on,
+                separate=True,
             )
         )
         left -= portion.cents

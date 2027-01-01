@@ -15,18 +15,18 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from baywright.clock import Clock, to_text
+from baywright.clock import Clock, local_date, to_text
 from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.ids import IdFactory
 from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.spec.enums import PartnerRole
-from baywright.store import invoicing, partners, support
+from baywright.store import invoicing, partners, support, warehouse
 from baywright.store.invoicing import INVOICE_PREFIX, LINE_PREFIX, Invoice
 
 
-def _due_on(clock: Clock, terms: int | None) -> str | None:
+def _due_on(tx: Transaction, clock: Clock, terms: int | None) -> str | None:
     """The day the bill falls due, when the customer has terms recorded.
 
     A bill is due the day it is issued plus the terms agreed with that customer; with no
@@ -35,7 +35,9 @@ def _due_on(clock: Clock, terms: int | None) -> str | None:
     """
     if terms is None:
         return None
-    return (clock.now().date() + timedelta(days=terms)).isoformat()
+    return (
+        local_date(clock, offset_hours=warehouse.offset_hours(tx)) + timedelta(days=terms)
+    ).isoformat()
 
 
 def _customer_for(tx: Transaction, code: str) -> partners.Partner:
@@ -78,7 +80,8 @@ def _refuse_an_impossible_issue(
     if invoicing.find_by_number(tx, number) is not None:
         raise ConflictError("an invoice already has that number", number=number)
     existing = tx.query_one(
-        "SELECT number FROM invoice WHERE period_start = ? AND period_end = ? AND customer_id = ?",
+        "SELECT number FROM invoice WHERE voided_at IS NULL "
+        "AND period_start = ? AND period_end = ? AND customer_id = ?",
         (period_start.isoformat(), period_end.isoformat(), customer_id),
     )
     if existing is not None:
@@ -113,7 +116,8 @@ def _sources_for(
         )
         SELECT source, id, amount_cents, currency FROM charges c
         WHERE NOT EXISTS (
-            SELECT 1 FROM invoice_line l WHERE l.source = c.source AND l.source_id = c.id
+            SELECT 1 FROM invoice_line l JOIN invoice i ON i.id=l.invoice_id
+            WHERE i.voided_at IS NULL AND l.source = c.source AND l.source_id = c.id
         )
         ORDER BY source DESC, kind, reference, id
         """,
@@ -228,7 +232,7 @@ def issue(
             "total_cents": total.cents,
             "issued_at": to_text(clock.now()),
             "customer_id": payer.id,
-            "due_on": _due_on(clock, payer.payment_terms_days),
+            "due_on": _due_on(tx, clock, payer.payment_terms_days),
         },
         detail={
             "number": number,

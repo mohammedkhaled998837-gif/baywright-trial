@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from baywright.db.connection import Database
 from baywright.store import reports
 from tests.conftest import Invoke
+from tests.desk_day import TODAY
 
-TODAY = datetime.now(tz=timezone.utc).date()
 LATER_DAY = TODAY + timedelta(days=45)
 LATER = f"{LATER_DAY.isoformat()}T09:00:00+00:00"
 

@@ -165,15 +165,21 @@ def show_command(app: AppContext, number: str) -> int:
     """Show one invoice with the charges it includes and what it still owes."""
     database = app.require_database()
     invoice = invoicing.require_by_number(database.read(), number)
-    paid = balance.paid_of(database.read(), invoice.id)
-    credited = balance.credited_of(database.read(), invoice.id)
-    given_up = balance.written_off_of(database.read(), invoice.id)
-    open_amount = balance.outstanding_of(database.read(), invoice.id)
+    amounts = balance.amounts(database.read(), invoice)
+    paid, credited, given_up = amounts.paid, amounts.credited, amounts.written_off
+    open_amount = amounts.open
+    service = balance.taxable(database.read(), invoice)
+    held = amounts.held_money
     if app.json_output:
         emit_json(
             {
                 **invoice_dict(invoice, with_lines=True),
                 "paid": paid.format(),
+                "adjustments": amounts.adjustments.format(),
+                "held_money": held.format(),
+                "net": service.net.format(),
+                "net_tax": service.tax.format(),
+                "net_total": service.gross.format(),
                 "credited": credited.format(),
                 "written_off": given_up.format(),
                 "outstanding": open_amount.format(),
@@ -190,6 +196,12 @@ def show_command(app: AppContext, number: str) -> int:
             f"invoice {invoice.number} is void since {invoice.voided_at}: {invoice.void_reason}"
         )
         return 0
+    if amounts.adjustments.cents:
+        emit_line(f"other adjustments {amounts.adjustments.format()} {invoice.currency}")
+    if held.cents:
+        emit_line(f"held money {held.format()} {invoice.currency}")
+    if credited.cents or service.gross != invoice.total:
+        emit_line(f"net service {service.net.format()}, tax {service.tax.format()}")
     if invoice.disputed_at is not None:
         emit_line(
             f"invoice {invoice.number} is disputed since {invoice.disputed_at}: "

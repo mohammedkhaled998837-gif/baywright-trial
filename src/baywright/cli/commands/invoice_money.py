@@ -22,6 +22,7 @@ from baywright.cli.render import emit_csv, emit_json, emit_line, emit_records, r
 from baywright.cli.render.statement import STATEMENT_HEADERS, entry_dict, entry_row
 from baywright.money import Money
 from baywright.store import (
+    actions,
     balance,
     credit_notes,
     invoicing,
@@ -31,8 +32,17 @@ from baywright.store import (
     writeoff,
 )
 
-PAYMENT_HEADERS = ("INVOICE", "PAID AT", "AMOUNT", "CURRENCY", "REFERENCE")
-CREDIT_HEADERS = ("INVOICE", "CREDITED AT", "AMOUNT", "CURRENCY", "REASON")
+PAYMENT_HEADERS = (
+    "INVOICE",
+    "PAID AT",
+    "AMOUNT",
+    "CURRENCY",
+    "REFERENCE",
+    "ID",
+    "CANCELLED",
+    "REASON",
+)
+CREDIT_HEADERS = ("INVOICE", "CREDITED AT", "AMOUNT", "CURRENCY", "REASON", "TAX", "INPUT")
 WRITEOFF_HEADERS = ("INVOICE", "WRITTEN OFF AT", "AMOUNT", "CURRENCY", "REASON")
 
 
@@ -44,6 +54,9 @@ def payment_dict(payment: payments.Payment) -> dict[str, object]:
         "currency": payment.currency,
         "reference": payment.reference,
         "paid_at": payment.paid_at.isoformat(),
+        "id": payment.id,
+        "cancelled_at": payment.cancelled_at,
+        "cancel_reason": payment.cancel_reason,
     }
 
 
@@ -55,6 +68,9 @@ def payment_row(payment: payments.Payment) -> list[str]:
         payment.amount.format(),
         payment.currency,
         payment.reference or "",
+        payment.id,
+        payment.cancelled_at or "",
+        payment.cancel_reason or "",
     ]
 
 
@@ -62,10 +78,18 @@ def payment_row(payment: payments.Payment) -> list[str]:
 @click.argument("number")
 @click.option("--amount", "amount_text", required=True, help="Amount received, for example 120.50.")
 @click.option("--reference", default=None, help="Bank reference or note kept with the payment.")
+@click.option(
+    "--separate", is_flag=True, help="Confirm a separate payment with the same reference."
+)
 @click.option("--paid-on", "paid_on", default=None, help="Day the money arrived, YYYY-MM-DD.")
 @click.pass_obj
 def pay_command(
-    app: AppContext, number: str, amount_text: str, reference: str | None, paid_on: str | None
+    app: AppContext,
+    number: str,
+    amount_text: str,
+    reference: str | None,
+    paid_on: str | None,
+    separate: bool,
 ) -> int:
     """Record money received against an invoice, on the day it arrived."""
     payment = app.write(
@@ -73,6 +97,7 @@ def pay_command(
         number=number,
         amount=Money.parse(amount_text, field="amount"),
         reference=reference,
+        separate=separate,
         on=None if paid_on is None else day_from_text(paid_on, field="paid-on"),
     )
     outstanding = app.read(balance.outstanding_of, invoice_id=payment.invoice_id)
@@ -84,13 +109,16 @@ def pay_command(
                 "currency": payment.currency,
                 "reference": payment.reference,
                 "paid_at": payment.paid_at.isoformat(),
+                "id": payment.id,
+                "cancelled_at": payment.cancelled_at,
+                "cancel_reason": payment.cancel_reason,
                 "outstanding": outstanding.format(),
             }
         )
         return 0
     emit_line(
         f"payment of {payment.amount.format()} {payment.currency} against "
-        f"{payment.invoice_number}, {outstanding.format()} still open"
+        f"{payment.invoice_number}, {outstanding.format()} still open, ID {payment.id}"
     )
     return 0
 
@@ -99,6 +127,9 @@ def pay_command(
 @click.option("--customer", required=True, help="Partner code the money came from.")
 @click.option("--amount", "amount_text", required=True, help="Amount received, for example 500.00.")
 @click.option("--reference", default=None, help="Bank reference or note kept with every payment.")
+@click.option(
+    "--separate", is_flag=True, help="Confirm a separate payment with the same reference."
+)
 @click.option("--paid-on", "paid_on", default=None, help="Day the money arrived, YYYY-MM-DD.")
 @click.option("--dry-run", "dry_run", is_flag=True, help="Show the split, write nothing.")
 @click.pass_obj
@@ -109,9 +140,13 @@ def settle_command(
     reference: str | None,
     paid_on: str | None,
     dry_run: bool,
+    separate: bool,
 ) -> int:
     """Apply one payment across a customer's open invoices, oldest first."""
+    on = None if paid_on is None else day_from_text(paid_on, field="paid-on")
     if dry_run:
+        if not separate:
+            payments.check_reference(app.require_database().read(), customer, reference)
         return _settle_plan(app, customer, Money.parse(amount_text, field="amount"))
     database = app.require_database()
     if not payments.open_invoices_of(database.read(), customer=customer):
@@ -125,7 +160,8 @@ def settle_command(
         customer=customer,
         amount=Money.parse(amount_text, field="amount"),
         reference=reference,
-        on=None if paid_on is None else day_from_text(paid_on, field="paid-on"),
+        separate=separate,
+        on=on,
     )
     if app.json_output:
         emit_json(
@@ -134,6 +170,7 @@ def settle_command(
                 "reference": reference,
                 "applied": [
                     {
+                        "id": payment.id,
                         "invoice": payment.invoice_number,
                         "amount": payment.amount.format(),
                         "currency": payment.currency,
@@ -187,7 +224,7 @@ def _settle_plan(app: AppContext, customer: str, amount: Money) -> int:
 def payments_command(app: AppContext, number: str | None, limit: int) -> int:
     """List the payments received, newest first, optionally for one invoice."""
     database = app.require_database()
-    found = payments.payments(database.read(), number=number, limit=limit)
+    found = payments.payments(database.read(), number=number, limit=limit, include_cancelled=True)
     emit_records(
         app,
         found,
@@ -208,6 +245,9 @@ def credit_dict(credit: credit_notes.Credit) -> dict[str, object]:
         "currency": credit.currency,
         "reason": credit.reason,
         "credited_at": credit.credited_at.isoformat(),
+        "tax": credit.tax.format(),
+        "net": Money(credit.amount.cents - credit.tax.cents).format(),
+        "includes_tax": credit.includes_tax,
     }
 
 
@@ -219,6 +259,8 @@ def credit_row(credit: credit_notes.Credit) -> list[str]:
         credit.amount.format(),
         credit.currency,
         credit.reason,
+        credit.tax.format(),
+        "including tax" if credit.includes_tax else "excluding tax",
     ]
 
 
@@ -226,14 +268,23 @@ def credit_row(credit: credit_notes.Credit) -> list[str]:
 @click.argument("number")
 @click.option("--amount", "amount_text", required=True, help="Amount taken off, for example 20.00.")
 @click.option("--reason", required=True, help="Why the charge is being taken back.")
+@click.option(
+    "--includes-tax/--excludes-tax", default=True, help="The amount includes tax by default."
+)
 @click.option("--credited-on", "credited_on", default=None, help="Day of the credit, YYYY-MM-DD.")
 @click.pass_obj
 def credit_command(
-    app: AppContext, number: str, amount_text: str, reason: str, credited_on: str | None
+    app: AppContext,
+    number: str,
+    amount_text: str,
+    reason: str,
+    credited_on: str | None,
+    includes_tax: bool,
 ) -> int:
     """Take an amount off an invoice, recording why and on which day."""
     credit = app.write(
         credit_notes.record_credit,
+        includes_tax=includes_tax,
         number=number,
         amount=Money.parse(amount_text, field="amount"),
         reason=reason,
@@ -241,12 +292,21 @@ def credit_command(
     )
     outstanding = app.read(balance.outstanding_of, invoice_id=credit.invoice_id)
     if app.json_output:
-        emit_json({**credit_dict(credit), "outstanding": outstanding.format()})
+        emit_json(
+            {
+                **credit_dict(credit),
+                "outstanding": outstanding.format(),
+                "held_money": Money(max(0, -outstanding.cents)).format(),
+            }
+        )
         return 0
     emit_line(
         f"credit of {credit.amount.format()} {credit.currency} against "
-        f"{credit.invoice_number} for {credit.reason}, {outstanding.format()} still open"
+        f"{credit.invoice_number} including {credit.tax.format()} tax for {credit.reason}, "
+        f"{outstanding.format()} still open"
     )
+    if outstanding.cents < 0:
+        emit_line(f"held money {Money(-outstanding.cents).format()}")
     return 0
 
 
@@ -470,10 +530,13 @@ def statement_command(app: AppContext, number: str, csv_target: str | None) -> i
                 "total": invoice.total.format(),
                 "entries": [entry_dict(entry, invoice.currency) for entry in entries],
                 "outstanding": entries[-1].balance_after.format(),
+                "held_money": Money(max(0, -entries[-1].balance_after.cents)).format(),
                 "count": len(entries),
             }
         )
         return 0
+    if entries[-1].balance_after.cents < 0:
+        emit_line(f"held money {Money(-entries[-1].balance_after.cents).format()}")
     rows = [entry_row(entry) for entry in entries]
     emit_line(render_table(STATEMENT_HEADERS, rows))
     emit_line(
@@ -481,3 +544,84 @@ def statement_command(app: AppContext, number: str, csv_target: str | None) -> i
         f"{entries[-1].balance_after.format()} {invoice.currency} still open"
     )
     return 0
+
+
+def _action(app: AppContext, entry: actions.Action) -> int:
+    invoice = app.read(lambda tx: invoicing.require_by_number(tx, entry.number))
+    owed = app.read(balance.outstanding_of, invoice_id=invoice.id)
+    if app.json_output:
+        emit_json(
+            {
+                "invoice": entry.number,
+                "id": entry.id,
+                "kind": entry.kind,
+                "amount": entry.amount.format(),
+                "at": entry.at,
+                "reason": entry.reason,
+                "outstanding": owed.format(),
+                "held_money": Money(max(0, -owed.cents)).format(),
+            }
+        )
+    else:
+        emit_line(
+            f"{entry.kind} {entry.id} on {entry.number} for {entry.amount.format()}, "
+            f"balance {owed.format()}"
+        )
+    return 0
+
+
+@invoice_group.command("cancel")
+@click.argument("entry")
+@click.option("--reason", required=True)
+@click.option("--on", "--cancelled-on", "on", default=None)
+@click.pass_obj
+def cancel_command(app: AppContext, entry: str, reason: str, on: str | None) -> int:
+    """Cancel a payment or refund by ID, preserving the original entry."""
+    return _action(
+        app,
+        app.write(
+            actions.cancel,
+            entry=entry,
+            reason=reason,
+            on=None if on is None else day_from_text(on, field="on"),
+        ),
+    )
+
+
+@invoice_group.command("refund")
+@click.argument("number")
+@click.option("--amount", required=True)
+@click.option("--reason", default="money returned")
+@click.option("--on", "--refunded-on", "on", default=None)
+@click.pass_obj
+def refund_command(app: AppContext, number: str, amount: str, reason: str, on: str | None) -> int:
+    """Return money held on a bill."""
+    return _action(
+        app,
+        app.write(
+            actions.spend,
+            number=number,
+            amount=Money.parse(amount, field="amount"),
+            reason=reason,
+            on=None if on is None else day_from_text(on, field="on"),
+        ),
+    )
+
+
+@invoice_group.command("apply")
+@click.argument("number")
+@click.option("--to", "target", required=True)
+@click.option("--amount", required=True)
+@click.pass_obj
+def apply_command(app: AppContext, number: str, target: str, amount: str) -> int:
+    """Apply money held on this bill to another bill for the customer."""
+    return _action(
+        app,
+        app.write(
+            actions.spend,
+            number=number,
+            target=target,
+            amount=Money.parse(amount, field="amount"),
+            reason=f"from {number} to {target}",
+        ),
+    )

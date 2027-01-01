@@ -41,9 +41,13 @@ def revenue_command(
     start = None if since is None else day_from_text(f"{since}-01", field="since")
     database = app.require_database()
     months = revenue.monthly(database.read(), since=start, customer=customer)
+    adjusted = any(r.adjustments.cents for r in months)
+    held = any(r.held_money.cents for r in months)
     return emit_report(
         app,
-        headers=REVENUE_HEADERS,
+        headers=REVENUE_HEADERS
+        + (("ADJUSTMENTS",) if adjusted else ())
+        + (("HELD",) if held else ()),
         rows=[
             [
                 month.month,
@@ -54,6 +58,8 @@ def revenue_command(
                 month.written_off.format(),
                 month.open.format(),
             ]
+            + ([month.adjustments.format()] if adjusted else [])
+            + ([month.held_money.format()] if held else [])
             for month in months
         ],
         target=csv_target,
@@ -69,6 +75,8 @@ def revenue_command(
                         "credited": month.credited.format(),
                         "written_off": month.written_off.format(),
                         "open": month.open.format(),
+                        "held_money": month.held_money.format(),
+                        "adjustments": month.adjustments.format(),
                         "currency": month.currency,
                     }
                     for month in months
@@ -88,9 +96,13 @@ def balances_command(app: AppContext, csv_target: str | None) -> int:
     """Report what each customer owes, the ones who owe the most first."""
     database = app.require_database()
     found = balances.by_customer(database.read())
+    adjusted = any(r.adjustments.cents for r in found)
+    held = any(r.held_money.cents for r in found)
     return emit_report(
         app,
-        headers=BALANCE_HEADERS,
+        headers=BALANCE_HEADERS
+        + (("ADJUSTMENTS",) if adjusted else ())
+        + (("HELD",) if held else ()),
         rows=[
             [
                 entry.customer,
@@ -101,6 +113,8 @@ def balances_command(app: AppContext, csv_target: str | None) -> int:
                 entry.written_off.format(),
                 entry.open.format(),
             ]
+            + ([entry.adjustments.format()] if adjusted else [])
+            + ([entry.held_money.format()] if held else [])
             for entry in found
         ],
         target=csv_target,
@@ -116,6 +130,8 @@ def balances_command(app: AppContext, csv_target: str | None) -> int:
                         "credited": entry.credited.format(),
                         "written_off": entry.written_off.format(),
                         "open": entry.open.format(),
+                        "held_money": entry.held_money.format(),
+                        "adjustments": entry.adjustments.format(),
                         "currency": entry.currency,
                     }
                     for entry in found

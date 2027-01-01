@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from pathlib import Path
 
 from tests.conftest import Invoke, seed_open_order
+from tests.desk_day import DESK
 
-TODAY = datetime.now(tz=timezone.utc).date().isoformat()
-TOMORROW = (datetime.now(tz=timezone.utc).date() + timedelta(days=1)).isoformat()
+TODAY = DESK.date().isoformat()
+TOMORROW = (DESK.date() + timedelta(days=1)).isoformat()
 
 
 def test_a_delivery_due_today_is_listed(invoke: Invoke) -> None:

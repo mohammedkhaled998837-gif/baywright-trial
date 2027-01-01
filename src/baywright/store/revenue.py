@@ -16,7 +16,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from baywright.clock import from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import balance, invoicing
@@ -34,6 +33,8 @@ class MonthRevenue:
     credited: Money
     written_off: Money
     open: Money
+    held_money: Money = Money(0)
+    adjustments: Money = Money(0)
 
 
 def _month_of(moment: date) -> str:
@@ -44,7 +45,7 @@ def monthly(
     tx: Transaction, *, since: date | None = None, customer: str | None = None
 ) -> list[MonthRevenue]:
     """Every month with an invoice in it, oldest first, optionally from a month."""
-    running: dict[str, list[int]] = {}
+    running: dict[str, balance.Totals] = {}
     currency = ""
     for invoice in invoicing.list_invoices(tx):
         if customer is not None and invoice.customer_code != customer:
@@ -52,28 +53,24 @@ def monthly(
         if invoice.voided_at is not None:
             # A bill issued in error was never revenue, so it is not a month of it.
             continue
-        issued_on = from_text(invoice.issued_at).date()
-        if since is not None and issued_on < since:
+        service_start = invoice.period_start
+        if since is not None and service_start < since:
             continue
-        month = _month_of(issued_on)
-        row = running.setdefault(month, [0, 0, 0, 0, 0, 0])
-        row[0] += 1
-        row[1] += invoice.total.cents
-        row[2] += balance.paid_of(tx, invoice.id).cents
-        row[3] += balance.credited_of(tx, invoice.id).cents
-        row[4] += balance.written_off_of(tx, invoice.id).cents
-        row[5] += balance.outstanding_of(tx, invoice.id).cents
+        month = _month_of(service_start)
+        running.setdefault(month, balance.Totals()).add(balance.amounts(tx, invoice))
         currency = currency or invoice.currency
     return [
         MonthRevenue(
             month=month,
-            invoices=counts[0],
+            invoices=counts.invoices,
             currency=currency,
-            invoiced=Money(counts[1]),
-            paid=Money(counts[2]),
-            credited=Money(counts[3]),
-            written_off=Money(counts[4]),
-            open=Money(counts[5]),
+            invoiced=counts.invoiced,
+            paid=counts.paid,
+            credited=counts.credited,
+            written_off=counts.written_off,
+            adjustments=counts.adjustments,
+            open=counts.open,
+            held_money=counts.held_money,
         )
         for month, counts in sorted(running.items())
     ]

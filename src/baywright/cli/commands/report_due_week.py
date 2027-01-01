@@ -23,7 +23,7 @@ from baywright.store import due_week
 @click.pass_obj
 def due_week_command(app: AppContext, as_of: str | None, csv_target: str | None) -> int:
     """What the open bills are due to bring in, banded by the day they are due."""
-    today = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    today = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(due_week.bands, as_of=today)
 
     def closing() -> str:

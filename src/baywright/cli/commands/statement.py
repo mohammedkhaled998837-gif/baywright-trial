@@ -56,11 +56,14 @@ def statement_command(
                 "opening": statement.opening.format(),
                 "closing": statement.closing.format(),
                 "outstanding": statement.outstanding.format(),
+                "held_money": statement.held_money.format(),
                 "entries": [entry_dict(entry, statement.currency) for entry in statement.entries],
                 "count": len(statement.entries),
             }
         )
         return 0
+    if statement.held_money.cents:
+        emit_line(f"held money {statement.held_money.format()}")
     if not statement.entries:
         if statement.opening.cents:
             # Nothing moved inside the window, but the account was not empty when it

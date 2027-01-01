@@ -23,7 +23,7 @@ from baywright.store import orders_stuck_picked
 @click.pass_obj
 def orders_stuck_picked_command(app: AppContext, as_of: str | None, csv_target: str | None) -> int:
     """Orders picked and never shipped, whose stock is set aside and going nowhere."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(orders_stuck_picked.stuck_orders, as_of=day)
     return emit_report(
         app,

@@ -45,7 +45,7 @@ def by_customer(tx: Transaction) -> list[OpenBills]:
         if invoice.voided_at is not None:
             continue
         owed = balance.outstanding_of(tx, invoice.id).cents
-        if owed <= 0:
+        if owed == 0:
             continue
         row = running.setdefault(invoice.customer_code or "", [0, 0])
         row[0] += 1

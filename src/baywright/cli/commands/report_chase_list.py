@@ -28,7 +28,7 @@ def chase_list_command(
     app: AppContext, as_of: str | None, limit: int | None, csv_target: str | None
 ) -> int:
     """The receipts with stock waiting, and the supplier to ring about each."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(chase_list.chase_list, as_of=day, limit=limit)
     return emit_report(
         app,

@@ -99,6 +99,6 @@ def by_customer(tx: Transaction, *, since: date | None = None) -> list[ChargeMix
 
 
 def by_month(tx: Transaction, *, since: date | None = None) -> list[ChargeMix]:
-    """The same split by the month the billed period ended in, oldest month first."""
+    """The same split by the month the billed period began in, oldest month first."""
     found = _mix_of(invoicing.amounts_by_source(tx, since=since, by_month=True))
     return sorted(found, key=lambda row: row.key)

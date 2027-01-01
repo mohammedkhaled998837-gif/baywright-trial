@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from tests.conftest import CliResult, Invoke, seed_open_order
+from tests.desk_day import DESK
 
 
 def seed(invoke: Invoke) -> None:
@@ -125,7 +126,7 @@ def test_an_empty_listing_says_so(invoke: Invoke) -> None:
 
 def an_unpaid_bill(invoke: Invoke) -> None:
     """Leave CUS-1 holding one issued, unpaid invoice - the money that triggers a hold."""
-    today = datetime.now(tz=timezone.utc).date()
+    today = DESK.date()
     first = (today - timedelta(days=1)).isoformat()
     last = (today + timedelta(days=1)).isoformat()
     seed_open_order(invoke)

@@ -18,6 +18,7 @@ from datetime import date
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import promises
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +32,7 @@ class SlippedPromise:
     open: Money
 
 
+@historical
 def report(tx: Transaction, *, as_of: date) -> list[SlippedPromise]:
     """Every bill promised more than once, the most moved first."""
     grouped: dict[str, list[promises.PromiseStatus]] = {}

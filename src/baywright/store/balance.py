@@ -1,20 +1,14 @@
-"""What an invoice still owes: the one place that number is computed.
+"""Signed balances, cash receipts, allowances and tax for each invoice.
 
-An invoice is issued once and never edited. Three things move its open balance, and
-they are kept apart because each answers a different question: the total says what
-was billed, a payment says what arrived, a credit says what was taken back. The
-balance is the first minus the other two, and it is computed here rather than in
-each caller, because two places computing "what is open" is two places that can
-disagree - and the one a customer is quoted has to be the one a payment is refused
-against.
-
-The sums are asked of the database, not of a list of rows a caller happened to read:
-a payment recorded after that read would otherwise not count.
+The issued amount stays intact. A cancellation removes a receipt from active
+cash. The other dated entries change the balance in their own direction.
+A negative balance can be refunded or transferred to another invoice.
 """
 
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import dataclass
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
@@ -24,7 +18,7 @@ from baywright.store import invoicing
 def paid_of(tx: Transaction, invoice_id: str) -> Money:
     """The money received against one invoice, which is zero when none has."""
     row: sqlite3.Row | None = tx.query_one(
-        "SELECT COALESCE(SUM(amount_cents), 0) AS total FROM invoice_payment WHERE invoice_id = ?",
+        "SELECT COALESCE(SUM(amount_cents), 0) AS total FROM active_payment WHERE invoice_id = ?",
         (invoice_id,),
     )
     return Money(0 if row is None else int(row["total"]))
@@ -57,15 +51,116 @@ def fees_of(tx: Transaction, invoice_id: str) -> Money:
     return Money(0 if row is None else int(row["total"]))
 
 
-def outstanding_of(tx: Transaction, invoice_id: str) -> Money:
-    """What is still owed: the total plus fees, less everything taken off it."""
-    invoice = invoicing.require(tx, invoice_id)
+@dataclass(slots=True)
+class Totals:
+    """Amounts for one bill or a group. Hold credits separately across bills."""
+
+    invoices: int = 0
+    invoiced: Money = Money(0)
+    paid: Money = Money(0)
+    credited: Money = Money(0)
+    written_off: Money = Money(0)
+    adjustments: Money = Money(0)
+    held_money: Money = Money(0)
+
+    @property
+    def before_payment(self) -> Money:
+        return self.invoiced + self.adjustments - self.credited - self.written_off
+
+    @property
+    def open(self) -> Money:
+        return self.before_payment - self.paid
+
+    def add(self, bill: Totals) -> None:
+        self.invoices += bill.invoices
+        self.invoiced += bill.invoiced
+        self.paid += bill.paid
+        self.credited += bill.credited
+        self.written_off += bill.written_off
+        self.adjustments += bill.adjustments
+        self.held_money += bill.held_money
+
+
+def amounts(tx: Transaction, invoice: invoicing.Invoice) -> Totals:
+    """The one balance used for billing, collections, statements and exports."""
     if invoice.voided_at is not None:
-        # A void invoice was issued in error: it owes nothing, whatever is on it.
-        return Money(0)
-    taken = (
-        paid_of(tx, invoice_id).cents
-        + credited_of(tx, invoice_id).cents
-        + written_off_of(tx, invoice_id).cents
+        return Totals()
+    # A cancelled payment has already left active cash. Transfers have two legs.
+    changes = tx.count(
+        "SELECT COALESCE(SUM(cents),0) FROM action_entry "
+        "WHERE invoice_id=? AND kind <> 'cancel-payment'",
+        (invoice.id,),
     )
-    return Money(invoice.total.cents + fees_of(tx, invoice_id).cents - taken)
+    result = Totals(
+        invoices=1,
+        invoiced=invoice.total,
+        paid=paid_of(tx, invoice.id),
+        credited=credited_of(tx, invoice.id),
+        written_off=written_off_of(tx, invoice.id),
+        adjustments=fees_of(tx, invoice.id) + Money(changes),
+    )
+    result.held_money = Money(max(0, -result.open.cents))
+    return result
+
+
+def outstanding_of(tx: Transaction, invoice_id: str) -> Money:
+    return amounts(tx, invoicing.require(tx, invoice_id)).open
+
+
+def before_payment(tx: Transaction, invoice: invoicing.Invoice) -> Money:
+    return amounts(tx, invoice).before_payment
+
+
+def held_of(tx: Transaction, invoice_id: str) -> Money:
+    """A negative signed balance is money available to return or apply."""
+    return Money(max(0, -outstanding_of(tx, invoice_id).cents))
+
+
+@dataclass(frozen=True, slots=True)
+class Taxable:
+    net: Money
+    tax: Money
+
+    @property
+    def gross(self) -> Money:
+        return self.net + self.tax
+
+
+def billed_net(tx: Transaction, invoice: invoicing.Invoice) -> Money:
+    """Pre-tax value of the bill and later increases, before credit notes."""
+    return invoice.subtotal + Money(
+        tx.count(
+            "SELECT COALESCE(SUM(amount_cents-tax_cents),0) FROM invoice_action "
+            "WHERE kind='debit' AND invoice_id=?",
+            (invoice.id,),
+        )
+    )
+
+
+def billed_gross(tx: Transaction, invoice: invoicing.Invoice) -> Money:
+    """Value including tax, before credit notes."""
+    return invoice.total + Money(
+        tx.count(
+            "SELECT COALESCE(SUM(amount_cents),0) FROM invoice_action "
+            "WHERE kind='debit' AND invoice_id=?",
+            (invoice.id,),
+        )
+    )
+
+
+def taxable(tx: Transaction, invoice: invoicing.Invoice) -> Taxable:
+    """Remaining taxable service. Cash, write-offs and late fees do not change tax."""
+    row = tx.query_one(
+        """
+        SELECT COALESCE(SUM(gross-tax),0) AS net,COALESCE(SUM(tax),0) AS tax FROM (
+        SELECT amount_cents AS gross,tax_cents AS tax FROM invoice_action
+        WHERE kind='debit' AND invoice_id=?
+        UNION ALL SELECT -amount_cents,-tax_cents FROM invoice_credit WHERE invoice_id=?)
+    """,
+        (invoice.id, invoice.id),
+    )
+    if row is None:
+        return Taxable(invoice.subtotal, invoice.tax)
+    return Taxable(
+        Money(invoice.subtotal.cents + int(row["net"])), Money(invoice.tax.cents + int(row["tax"]))
+    )

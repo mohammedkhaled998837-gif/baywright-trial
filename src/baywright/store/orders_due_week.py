@@ -13,10 +13,10 @@ with how many days are left, the soonest first.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Final
 
-from baywright.clock import day_of
+from baywright.clock import SystemClock, day_of
 from baywright.db.connection import Transaction
 from baywright.spec.enums import OrderStatus
 from baywright.store import orders, partners, warehouse
@@ -41,7 +41,7 @@ def orders_due(
 ) -> list[DueOrder]:
     """Every open order due within the next week, the soonest first."""
     offset = warehouse.offset_hours(tx)
-    today = day_of(now or datetime.now(tz=timezone.utc), offset_hours=offset)
+    today = day_of(now or SystemClock().now(), offset_hours=offset)
     horizon = today + timedelta(days=HORIZON_DAYS)
     codes = partners.codes_by_id(tx)
     found = []

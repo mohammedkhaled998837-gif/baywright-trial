@@ -136,7 +136,7 @@ def late_fees_command(
     policy: bool,
 ) -> int:
     """Quote the late fee every overdue bill has earned, or write them to the books."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     basis_points = None if rate_text is None else Money.parse(rate_text, field="rate").cents
     run = app.write(
         late_fees.charge_all,
@@ -238,7 +238,7 @@ def write_off_candidates_command(
     app: AppContext, older_than: int, reason: str, as_of: str | None, record: bool
 ) -> int:
     """Give up on every late bill nothing has been paid against, in one pass."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     database = app.require_database()
     candidates = overdue.write_off_candidates(
         database.read(), as_of=day, older_than_days=older_than

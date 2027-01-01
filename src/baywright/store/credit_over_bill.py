@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import credit_notes, invoicing
+from baywright.store import balance, credit_notes, invoicing
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,12 +42,12 @@ def bills(tx: Transaction) -> list[OverCredited]:
         if invoice.voided_at is not None:
             continue
         customer = invoice.customer_code or invoice.customer_id or "unknown"
-        owners[invoice.id] = (customer, invoice.number, invoice.subtotal.cents)
+        owners[invoice.id] = (customer, invoice.number, balance.billed_net(tx, invoice).cents)
     credited: dict[str, int] = {}
     for credit in credit_notes.credit_notes(tx):
         if credit.invoice_id not in owners:
             continue
-        credited[credit.invoice_id] = credited.get(credit.invoice_id, 0) + credit.amount.cents
+        credited[credit.invoice_id] = credited.get(credit.invoice_id, 0) + credit.net.cents
     found = [
         OverCredited(
             customer=owners[invoice_id][0],

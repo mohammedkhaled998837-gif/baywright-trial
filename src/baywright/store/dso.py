@@ -2,9 +2,8 @@
 
 A balance says how much is owed; it does not say whether the customers are slow. Days
 sales outstanding answers that: for every invoice that has been paid in full, the days
-between the day it was issued and the day the last payment arrived, averaged - and split
-by the month the bill went out, because a trend is what a manager acts on and a single
-average over a year hides it.
+between the day it was issued and the day the last payment arrived. Group those
+intervals by the same service month used in the revenue report.
 
 Only closed invoices are measured. An invoice still open has no answer yet, and counting
 it as "paid today" would flatter the number; counting it as overdue would invent one.
@@ -19,7 +18,7 @@ from datetime import date
 
 from baywright.clock import day_of, from_text
 from baywright.db.connection import Transaction
-from baywright.store import balance, invoicing, warehouse
+from baywright.store import balance, bill_totals, invoicing, warehouse
 
 # One page of invoices is what this reads; a warehouse with more bills wants a window.
 
@@ -48,12 +47,12 @@ class DsoReport:
 def _last_payment(tx: Transaction, invoice_id: str) -> date | None:
     """The day the last money against one invoice arrived, if any did."""
     row = tx.query_one(
-        "SELECT MAX(paid_at) AS last_paid FROM invoice_payment WHERE invoice_id = ?",
+        "SELECT MAX(paid_at) AS last_paid FROM active_payment WHERE invoice_id = ?",
         (invoice_id,),
     )
     if row is None or row["last_paid"] is None:
         return None
-    return from_text(str(row["last_paid"])).date()
+    return warehouse.calendar_day(tx, from_text(str(row["last_paid"])))
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,7 +129,7 @@ def report(tx: Transaction, *, customer: str | None = None) -> DsoReport:
             continue
         issued_on = day_of(from_text(invoice.issued_at), offset_hours=offset)
         days = max(0, (last_paid - issued_on).days)
-        month = f"{issued_on.year:04d}-{issued_on.month:02d}"
+        month = bill_totals.month(invoice)
         per_month.setdefault(month, []).append(days)
         paid_in_full += 1
     months = [

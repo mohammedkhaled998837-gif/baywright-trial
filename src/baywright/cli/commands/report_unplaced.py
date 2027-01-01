@@ -45,7 +45,7 @@ def unplaced_command(
     app: AppContext, as_of: str | None, older_than: int | None, csv_target: str | None
 ) -> int:
     """What is still on the dock, the longest wait first."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(unplaced.report, as_of=day)
     if older_than is not None:
         found = [row for row in found if (row.days_waiting or 0) >= older_than]

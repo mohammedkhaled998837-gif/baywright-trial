@@ -19,6 +19,7 @@ from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.spec.enums import OrderStatus
 from baywright.store import orders, partners, warehouse
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +32,7 @@ class StuckOrder:
     days_stuck: int
 
 
+@historical
 def stuck_orders(tx: Transaction, *, as_of: date) -> list[StuckOrder]:
     """Every picked order that has not shipped, the one waiting longest first."""
     offset = warehouse.offset_hours(tx)

@@ -8,14 +8,14 @@ from typing import TypeVar
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import credit_notes, invoicing
+from baywright.store import balance, credit_notes, invoicing
 
 Row = TypeVar("Row")
 Group = Callable[[invoicing.Invoice], str]
 
 
 def month(invoice: invoicing.Invoice) -> str:
-    return f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
+    return f"{invoice.period_start.year:04d}-{invoice.period_start.month:02d}"
 
 
 def customer(invoice: invoicing.Invoice) -> str:
@@ -91,11 +91,11 @@ def credits_by_month(
             continue
         period = month(invoice)
         periods[invoice_key(invoice)] = period
-        totals[period] = totals.get(period, 0) + invoice.subtotal.cents
+        totals[period] = totals.get(period, 0) + balance.billed_net(tx, invoice).cents
     for credit in credit_notes.credit_notes(tx):
         known = periods.get(credit_key(credit))
         if known is not None:
-            credited[known] = credited.get(known, 0) + credit.amount.cents
+            credited[known] = credited.get(known, 0) + credit.net.cents
     return [
         result(period, Money(cents), Money(credited.get(period, 0)))
         for period, cents in sorted(totals.items())

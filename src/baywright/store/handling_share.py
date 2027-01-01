@@ -27,11 +27,12 @@ class KindShare:
     kind: str
     documents: int
     amount: Money
+    whole: Money = Money(0)
 
     @property
     def share(self) -> int:
         """This kind's part of the handling money, in basis points."""
-        return 0
+        return _share_of(self.amount, self.whole)
 
 
 def shares(tx: Transaction) -> list[tuple[KindShare, int]]:
@@ -43,8 +44,8 @@ def shares(tx: Transaction) -> list[tuple[KindShare, int]]:
         row[1] += charge.amount.cents
     whole = sum_money([Money(counts[1]) for counts in running.values()])
     found = [
-        KindShare(kind=kind, documents=counts[0], amount=Money(counts[1]))
+        KindShare(kind=kind, documents=counts[0], amount=Money(counts[1]), whole=whole)
         for kind, counts in running.items()
     ]
     ranked = sorted(found, key=lambda row: (-row.amount.cents, row.kind))
-    return [(row, _share_of(row.amount, whole)) for row in ranked]
+    return [(row, row.share) for row in ranked]

@@ -16,7 +16,7 @@ from datetime import date
 
 from baywright.clock import from_text
 from baywright.db.connection import Transaction
-from baywright.store import invoicing
+from baywright.store import invoicing, warehouse
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,6 +25,7 @@ class BillingLead:
 
     number: str
     customer: str
+    period_start: date
     period_end: date
     issued_on: date
 
@@ -55,7 +56,8 @@ def bills(tx: Transaction) -> list[BillingLead]:
                 number=invoice.number,
                 customer=invoice.customer_code or "",
                 period_end=invoice.period_end,
-                issued_on=from_text(invoice.issued_at).date(),
+                period_start=invoice.period_start,
+                issued_on=warehouse.calendar_day(tx, from_text(invoice.issued_at)),
             )
         )
     return sorted(found, key=lambda row: (-row.days, row.number))
@@ -65,7 +67,7 @@ def monthly(tx: Transaction) -> list[LeadMonth]:
     """The same bills grouped by the month they billed for, oldest first."""
     months: dict[str, list[int]] = {}
     for row in bills(tx):
-        month = f"{row.period_end.year:04d}-{row.period_end.month:02d}"
+        month = f"{row.period_start.year:04d}-{row.period_start.month:02d}"
         months.setdefault(month, []).append(row.days)
     return [
         LeadMonth(

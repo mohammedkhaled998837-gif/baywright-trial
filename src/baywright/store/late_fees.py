@@ -27,6 +27,7 @@ from baywright.errors import ConflictError
 from baywright.ids import IdFactory
 from baywright.money import Money, Rounding
 from baywright.store import fees, overdue, partners
+from baywright.store.history import historical
 
 BASIS_POINTS: Final[int] = 10_000
 DAYS_IN_A_MONTH: Final[int] = 30
@@ -84,6 +85,7 @@ def fee_for(open_money: Money, *, days_late: int, rate_basis_points: int) -> Mon
     )
 
 
+@historical
 def quote(
     tx: Transaction, *, as_of: date, rate_basis_points: int, grace_days: int
 ) -> list[LateFeeQuote]:
@@ -116,6 +118,7 @@ def quote(
     return sorted(quoted, key=lambda entry: (-entry.fee.cents, entry.number))
 
 
+@historical
 def quote_by_policy(tx: Transaction, *, as_of: date) -> list[LateFeeQuote]:
     """What each overdue bill earned at the rate its own customer was given.
 

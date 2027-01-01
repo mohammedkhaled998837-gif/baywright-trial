@@ -22,6 +22,7 @@ from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
 from baywright.store import payments, warehouse
+from baywright.store.history import historical
 
 BASIS_POINTS: Final[int] = 10_000
 
@@ -36,6 +37,7 @@ class Unreferenced:
     days: int
 
 
+@historical
 def unreferenced(
     tx: Transaction, *, as_of: date, older_than: int | None = None
 ) -> list[Unreferenced]:
@@ -64,6 +66,7 @@ def unreferenced(
     return sorted(found, key=lambda row: (-row.days, row.invoice))
 
 
+@historical
 def share(tx: Transaction, *, as_of: date) -> int:
     """The part of the money received that came without a reference, in basis points."""
     whole = sum_money([payment.amount for payment in payments.payments(tx)])

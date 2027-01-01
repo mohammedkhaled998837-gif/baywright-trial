@@ -38,7 +38,7 @@ def open_days_command(
     app: AppContext, as_of: str | None, customer: str | None, csv_target: str | None
 ) -> int:
     """The money-weighted age of the open book, and the oldest bill in it."""
-    today = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    today = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(open_days.age, as_of=today, customer=customer)
     rows = [[str(found.bills), found.owed.format(), str(found.days), str(found.worst_days)]]
     if csv_target is not None:

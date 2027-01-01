@@ -16,7 +16,7 @@ is blow up.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from pathlib import Path
 
 import click
@@ -25,6 +25,7 @@ import pytest
 from baywright.cli.main import cli
 from baywright.store import items as item_store
 from tests.conftest import CliResult, Invoke
+from tests.desk_day import DESK
 
 INTERNAL = "error [internal]"
 DATE_NAMES = ("from", "to", "expected", "requested", "expires", "on", "since", "until")
@@ -63,12 +64,12 @@ def leaf_commands() -> list[tuple[str, click.Command]]:
 
 def today() -> str:
     """The warehouse's own day, which is when a billable period may end."""
-    return datetime.now(tz=timezone.utc).date().isoformat()
+    return DESK.date().isoformat()
 
 
 def a_date() -> str:
     """A day far enough back that a period ending today has already ended."""
-    return (datetime.now(tz=timezone.utc).date() - timedelta(days=30)).isoformat()
+    return (DESK.date() - timedelta(days=30)).isoformat()
 
 
 def an_existing_path(kind: click.Path, tmp_path: Path) -> str:

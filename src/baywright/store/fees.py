@@ -73,7 +73,10 @@ def charge(
         raise ConflictError("this invoice is void: nothing can be added to it", number=number)
     offset = warehouse.offset_hours(tx)
     issued_on = day_of(from_text(invoice.issued_at), offset_hours=offset)
-    day = issued_on if charged_on is None else charged_on
+    day = day_of(
+        from_text(support.stamp_on(clock, charged_on, field="charged-on", offset_hours=offset)),
+        offset_hours=offset,
+    )
     if day < issued_on:
         raise ConflictError(
             "a fee cannot be charged before the bill was issued",
@@ -107,15 +110,18 @@ def charge(
     return _to_fee(row)
 
 
-def fees(tx: Transaction, *, number: str | None = None, limit: int | None = None) -> list[Fee]:
+def fees(
+    tx: Transaction, *, number: str | None = None, limit: int | None = None, live_only: bool = False
+) -> list[Fee]:
     """Fees newest first, optionally for one invoice."""
     support.check_page_size(limit)
     rows = tx.query_page(
         "SELECT fee.*, invoice.number AS number FROM invoice_fee fee "
         "JOIN invoice ON invoice.id = fee.invoice_id "
-        "WHERE (? IS NULL OR invoice.number = ?) "
+        "WHERE (NOT ? OR invoice.voided_at IS NULL) AND (? IS NULL OR invoice.number = ?) "
         "ORDER BY fee.charged_on DESC, fee.id LIMIT ?",
         (
+            live_only,
             number,
             number,
         ),
@@ -148,7 +154,7 @@ def by_customer(tx: Transaction, *, limit: int | None = None) -> list[CustomerFe
         "fee.reason AS reason FROM invoice_fee fee "
         "JOIN invoice ON invoice.id = fee.invoice_id "
         "LEFT JOIN partner ON partner.id = invoice.customer_id "
-        "ORDER BY fee.charged_on DESC, fee.id LIMIT ?",
+        "WHERE invoice.voided_at IS NULL ORDER BY fee.charged_on DESC, fee.id LIMIT ?",
         (),
         limit=limit,
     )
@@ -211,7 +217,10 @@ def reverse(
             charged=charged.format(),
         )
     issued_on = day_of(from_text(invoice.issued_at), offset_hours=offset)
-    day = issued_on if reversed_on is None else reversed_on
+    day = day_of(
+        from_text(support.stamp_on(clock, reversed_on, field="reversed-on", offset_hours=offset)),
+        offset_hours=offset,
+    )
     if day < issued_on:
         raise ConflictError(
             "a reversal cannot come before the bill was issued",
@@ -249,7 +258,8 @@ def charged_for(tx: Transaction, *, customer: str) -> Money:
     row = tx.query_one(
         "SELECT COALESCE(SUM(fee.amount_cents), 0) AS total FROM invoice_fee fee "
         "JOIN invoice ON invoice.id = fee.invoice_id "
-        "JOIN partner ON partner.id = invoice.customer_id WHERE partner.code = ?",
+        "JOIN partner ON partner.id = invoice.customer_id "
+        "WHERE partner.code = ? AND invoice.voided_at IS NULL",
         (customer,),
     )
     return Money(0 if row is None else int(row["total"]))

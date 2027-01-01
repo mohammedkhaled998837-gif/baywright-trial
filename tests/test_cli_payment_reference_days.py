@@ -16,6 +16,7 @@ def a_payment_in_the_evening(invoke: Invoke, database: Database) -> None:
     issue(invoke, "INV-1")
     invoke("invoice", "pay", "INV-1", "--amount", "2.00")
     with database.transaction() as tx:
+        tx.execute("UPDATE invoice SET issued_at = '2026-03-30T09:00:00.000000+00:00'")
         tx.execute("UPDATE invoice_payment SET paid_at = '2026-03-31T22:30:00.000000+00:00'")
         tx.execute("UPDATE warehouse SET timezone_offset_hours = 3")
 

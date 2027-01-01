@@ -18,12 +18,13 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Final
 
-from baywright.clock import Clock, from_text, to_text
+from baywright.clock import Clock, day_of, from_text, to_text
 from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.ids import IdFactory
 from baywright.money import Money
 from baywright.store import balance, invoicing, support, warehouse
+from baywright.store.history import at_close, historical
 
 PROMISE_PREFIX: Final[str] = "ivp"
 
@@ -85,7 +86,7 @@ def record(
         raise ConflictError("this invoice is void: there is nothing to promise", number=number)
     if balance.outstanding_of(tx, invoice.id).cents <= 0:
         raise ConflictError("this invoice owes nothing: there is nothing to promise", number=number)
-    issued_on = from_text(invoice.issued_at).date()
+    issued_on = day_of(from_text(invoice.issued_at), offset_hours=warehouse.offset_hours(tx))
     if promised_on < issued_on:
         raise ConflictError(
             "a promise cannot come before the bill was issued",
@@ -120,22 +121,15 @@ def record(
     return _to_promise(row)
 
 
-def _paid_by(tx: Transaction, invoice_id: str, day: date) -> bool:
-    """Whether the money for this invoice was all in by the end of that day."""
-    row = tx.query_one(
-        "SELECT MAX(date(paid_at, ?)) AS last_paid FROM invoice_payment WHERE invoice_id = ?",
-        (f"{warehouse.offset_hours(tx):+d} hours", invoice_id),
-    )
-    if row is None or row["last_paid"] is None:
-        return False
-    return str(row["last_paid"]) <= day.isoformat()
-
-
+@historical
 def judge(tx: Transaction, *, promise: Promise, as_of: date) -> PromiseStatus:
     """Judge one promise against the payments on its invoice."""
     owed = balance.outstanding_of(tx, promise.invoice_id)
-    paid_by = _paid_by(tx, promise.invoice_id, promise.promised_on)
-    kept = paid_by and owed.cents <= 0
+    with at_close(tx, min(as_of, promise.promised_on)):
+        kept = (
+            balance.paid_of(tx, promise.invoice_id).cents > 0
+            and balance.outstanding_of(tx, promise.invoice_id).cents <= 0
+        )
     broken = not kept and promise.promised_on < as_of
     late = None if not broken else (as_of - promise.promised_on).days
     return PromiseStatus(
@@ -147,6 +141,7 @@ def judge(tx: Transaction, *, promise: Promise, as_of: date) -> PromiseStatus:
     )
 
 
+@historical
 def record_of(tx: Transaction, *, as_of: date, customer: str) -> PromiseRecord | None:
     """One customer's promise record, or nothing when they never gave a date."""
     for record in reliability(tx, as_of=as_of, customer=customer):
@@ -154,6 +149,7 @@ def record_of(tx: Transaction, *, as_of: date, customer: str) -> PromiseRecord |
     return None
 
 
+@historical
 def standing_by_invoice(
     tx: Transaction, *, as_of: date, limit: int | None = None
 ) -> dict[str, int]:
@@ -170,6 +166,7 @@ def standing_by_invoice(
     return standing
 
 
+@historical
 def standing_dates(tx: Transaction, *, as_of: date, limit: int | None = None) -> dict[str, date]:
     """The latest date still standing per invoice, for a page that shows it in one row.
 
@@ -210,6 +207,7 @@ class PromiseMonth:
     broken_money: Money
 
 
+@historical
 def by_month(tx: Transaction, *, as_of: date, limit: int | None = None) -> list[PromiseMonth]:
     """Promises grouped by the month they were made for, oldest first.
 
@@ -246,6 +244,7 @@ def by_month(tx: Transaction, *, as_of: date, limit: int | None = None) -> list[
     ]
 
 
+@historical
 def reliability(
     tx: Transaction, *, as_of: date, customer: str | None = None, limit: int | None = None
 ) -> list[PromiseRecord]:
@@ -286,6 +285,7 @@ def reliability(
     )
 
 
+@historical
 def promises(
     tx: Transaction,
     *,

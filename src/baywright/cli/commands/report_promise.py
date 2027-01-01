@@ -114,7 +114,7 @@ def promises_command(
     csv_target: str | None,
 ) -> int:
     """How each customer's promises held up: kept, broken and still standing."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     if by_month:
         return _by_month(app, day, csv_target)
     found = app.read(promises.reliability, as_of=day, customer=customer)

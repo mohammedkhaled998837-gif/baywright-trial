@@ -18,6 +18,7 @@ from datetime import date
 from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.store import partners, warehouse
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +58,7 @@ class HoldAgingReport:
         )
 
 
+@historical
 def report(tx: Transaction, *, as_of: date, limit: int | None = None) -> HoldAgingReport:
     """Read the customers held by hand, the oldest hold first."""
     offset = warehouse.offset_hours(tx)

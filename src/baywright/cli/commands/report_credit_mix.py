@@ -38,7 +38,8 @@ def credit_mix_command(app: AppContext, csv_target: str | None) -> int:
         label="reasons",
         document=lambda: {
             "count": len(found),
-            "credited": app.read(credit_mix.billed).format(),
+            "billed": app.read(credit_mix.billed).format(),
+            "credited": format_cents(sum(entry.amount.cents for entry in found)),
             "share_basis_points": app.read(credit_mix.share),
             "reasons": [
                 {

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from tests.conftest import Invoke
+from tests.desk_day import TODAY
 
-TODAY = datetime.now(tz=timezone.utc).date()
 YESTERDAY = TODAY - timedelta(days=1)
 # The period has to cover the instant the test puts the stock away, so it runs to
 # the start of tomorrow rather than the start of today.

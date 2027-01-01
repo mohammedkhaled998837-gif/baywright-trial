@@ -5,7 +5,7 @@ routine. The rate is the question a credit controller is actually asked: a month
 percent of what it billed is a month with a bad debt, and a month that wrote off a tenth is a month
 whose customers were never checked.
 
-The month is the month the bill's period ended in, so the write-off sits against the work it came
+The month is the month the bill's period began in, so the write-off sits against the work it came
 from rather than against the month somebody finally gave up. The share is of what those months
 billed, which is the only denominator the write-off can be compared with.
 """
@@ -52,7 +52,7 @@ def by_month(tx: Transaction) -> list[WriteOffMonth]:
     for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
-        month = f"{invoice.period_end.year:04d}-{invoice.period_end.month:02d}"
+        month = f"{invoice.period_start.year:04d}-{invoice.period_start.month:02d}"
         months[invoice.number] = month
         row = running.setdefault(month, [0, 0])
         row[0] += invoice.subtotal.cents

@@ -18,11 +18,21 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from datetime import date
 
-from baywright.clock import from_text
+from baywright.clock import day_of, from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
 from baywright.spec.enums import PartnerRole
-from baywright.store import balance, chase, forecast, invoicing, overdue, partners, promises
+from baywright.store import (
+    balance,
+    chase,
+    forecast,
+    invoicing,
+    overdue,
+    partners,
+    promises,
+    warehouse,
+)
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +57,7 @@ class Receivables:
     write_off_money: Money
     expected_weeks: int
     expected_money: Money
+    held_money: Money = Money(0)
     fees: list[tuple[str, Money]] = field(default_factory=list)
 
 
@@ -54,7 +65,8 @@ def _fees_by_month(tx: Transaction) -> list[tuple[str, Money]]:
     """Charges added after issue, added up by the month they belong to."""
     rows = tx.query_all(
         "SELECT substr(charged_on, 1, 7) AS month, SUM(amount_cents) AS cents "
-        "FROM invoice_fee GROUP BY month ORDER BY month"
+        "FROM invoice_fee WHERE invoice_id IN (SELECT id FROM invoice WHERE voided_at IS NULL) "
+        "GROUP BY month ORDER BY month"
     )
     return [(str(row["month"]), Money(int(row["cents"]))) for row in rows]
 
@@ -70,8 +82,10 @@ class CustomerBook:
     promised_money: Money
     broken_money: Money
     expected_money: Money = Money(0)
+    held_money: Money = Money(0)
 
 
+@historical
 def one_customer(tx: Transaction, *, as_of: date, customer: str) -> CustomerBook | None:
     """One customer's line of the book, or nothing when they owe nothing."""
     for book in by_customer(tx, as_of=as_of):
@@ -98,6 +112,7 @@ class OpenBill:
     promised_on: date | None
 
 
+@historical
 def open_bills(tx: Transaction, *, as_of: date, limit: int | None = None) -> list[OpenBill]:
     """Every bill still holding money, the latest one first.
 
@@ -111,7 +126,7 @@ def open_bills(tx: Transaction, *, as_of: date, limit: int | None = None) -> lis
         if invoice.voided_at is not None:
             continue
         owed = balance.outstanding_of(tx, invoice.id)
-        if owed.cents <= 0:
+        if owed.cents == 0:
             continue
         due = None if invoice.due_on is None else date.fromisoformat(invoice.due_on)
         late = 0 if due is None else max(0, (as_of - due).days)
@@ -121,7 +136,9 @@ def open_bills(tx: Transaction, *, as_of: date, limit: int | None = None) -> lis
                 customer=invoice.customer_code or "",
                 name=invoice.customer_code or "",
                 currency=invoice.currency,
-                issued_on=from_text(invoice.issued_at).date(),
+                issued_on=day_of(
+                    from_text(invoice.issued_at), offset_hours=warehouse.offset_hours(tx)
+                ),
                 due_on=due,
                 total=invoice.total,
                 paid=balance.paid_of(tx, invoice.id),
@@ -139,6 +156,7 @@ def open_bills(tx: Transaction, *, as_of: date, limit: int | None = None) -> lis
     return sorted(named, key=lambda row: (row.issued_on, row.number), reverse=True)
 
 
+@historical
 def by_customer(tx: Transaction, *, as_of: date, weeks: int = 4) -> list[CustomerBook]:
     """The open book split by customer, the biggest balance first.
 
@@ -150,7 +168,7 @@ def by_customer(tx: Transaction, *, as_of: date, weeks: int = 4) -> list[Custome
         if invoice.voided_at is not None:
             continue
         owed = balance.outstanding_of(tx, invoice.id)
-        if owed.cents <= 0:
+        if owed.cents == 0:
             continue
         open_by.setdefault(invoice.customer_code or "", []).append(owed)
     late_by: dict[str, list[Money]] = {}
@@ -176,6 +194,7 @@ def by_customer(tx: Transaction, *, as_of: date, weeks: int = 4) -> list[Custome
                 customer=code,
                 name=code if found is None else found.name,
                 open_money=sum_money(amounts),
+                held_money=Money(sum(max(0, -a.cents) for a in amounts)),
                 overdue_money=sum_money(late_by.get(code, [])),
                 promised_money=sum_money(
                     [Money(cents) for cents in promised_by.get(code, {}).values()]
@@ -189,6 +208,7 @@ def by_customer(tx: Transaction, *, as_of: date, weeks: int = 4) -> list[Custome
     return sorted(books, key=lambda book: (-book.open_money.cents, book.customer))
 
 
+@historical
 def report(tx: Transaction, *, as_of: date, within_days: int = 14, weeks: int = 4) -> Receivables:
     """Add up the open book, its lateness, the chase and the promises standing on it."""
     open_money: list[Money] = []
@@ -199,11 +219,11 @@ def report(tx: Transaction, *, as_of: date, within_days: int = 14, weeks: int = 
         if invoice.voided_at is not None:
             continue
         owed = balance.outstanding_of(tx, invoice.id)
-        if owed.cents <= 0:
+        if owed.cents == 0:
             continue
-        open_count += 1
+        open_count += int(owed.cents > 0)
         open_money.append(owed)
-        if invoice.disputed_at is not None:
+        if invoice.disputed_at is not None and owed.cents > 0:
             disputed_count += 1
             disputed_money.append(owed)
     late = overdue.overdue(tx, as_of=as_of)
@@ -224,6 +244,7 @@ def report(tx: Transaction, *, as_of: date, within_days: int = 14, weeks: int = 
         as_of=as_of,
         open_invoices=open_count,
         open_money=sum_money(open_money),
+        held_money=Money(sum(max(0, -a.cents) for a in open_money)),
         overdue_invoices=len(late),
         overdue_money=sum_money([entry.open for entry in late]),
         disputed_invoices=disputed_count,

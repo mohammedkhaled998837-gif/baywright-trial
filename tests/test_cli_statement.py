@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from tests.conftest import Invoke
+from tests.desk_day import DESK
 from tests.test_cli_invoice import TOMORROW, YESTERDAY, price_a_period
 
 
@@ -89,7 +90,7 @@ def test_a_windowed_statement_carries_the_balance_forward(invoke: Invoke) -> Non
     price_a_period(invoke)
     issued = issue(invoke, "INV-1")
     invoke("invoice", "pay", "INV-1", "--amount", "2.00")
-    later = (datetime.now(tz=timezone.utc).date() + timedelta(days=1)).isoformat()
+    later = (DESK.date() + timedelta(days=1)).isoformat()
     windowed = json.loads(invoke("--json", "statement", "CUS-1", "--from", later).stdout)
     assert windowed["count"] == 0
     assert isinstance(issued["total"], str)
@@ -109,6 +110,6 @@ def test_a_windowed_statement_shows_only_what_is_inside_it(invoke: Invoke) -> No
     statement = json.loads(invoke("--json", "statement", "CUS-1").stdout)
     first = statement["entries"][0]
     assert first["balance_after"] == issued["total"]
-    today = datetime.now(tz=timezone.utc).date().isoformat()
+    today = DESK.date().isoformat()
     inside = json.loads(invoke("--json", "statement", "CUS-1", "--from", today).stdout)
     assert inside["count"] >= 1

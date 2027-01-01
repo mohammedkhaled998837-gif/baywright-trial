@@ -5,15 +5,17 @@ from __future__ import annotations
 import getpass
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Final, TypeVar
 
 import click
 
-from baywright.clock import Clock, SystemClock
+from baywright.clock import Clock, SystemClock, local_date
 from baywright.config import Config
 from baywright.db.connection import Database
 from baywright.errors import StorageError
 from baywright.ids import IdFactory, UlidFactory
+from baywright.store import warehouse
 
 FALLBACK_ACTOR: Final[str] = "operator"
 
@@ -73,6 +75,11 @@ class AppContext:
                 path=str(self.config.database_path),
                 hint="run 'bay init' first",
             ) from error
+
+    def today(self) -> date:
+        return local_date(
+            self.clock, offset_hours=warehouse.offset_hours(self.require_database().read())
+        )
 
     def page(self, rows: list[Result], *, limit: int) -> list[Result]:
         """Shorten the displayed rows after computing totals on the full set."""

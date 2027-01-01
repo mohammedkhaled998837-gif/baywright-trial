@@ -26,7 +26,7 @@ from baywright.store import customer_lag, warehouse
 PAID: Final[str] = (
     "SELECT bill.number AS number, COALESCE(partner.code, '') AS customer, "
     "bill.issued_at AS issued_at, payment.paid_at AS paid_at, payment.amount_cents AS cents "
-    "FROM invoice_payment payment "
+    "FROM active_payment payment "
     "JOIN invoice bill ON bill.id = payment.invoice_id "
     "LEFT JOIN partner ON partner.id = bill.customer_id "
     "ORDER BY payment.paid_at DESC, bill.number"

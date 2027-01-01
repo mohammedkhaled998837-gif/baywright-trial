@@ -154,7 +154,7 @@ def partner_credit_limit(
 
 def _suggest_limit(app: AppContext, code: str) -> int:
     """Print the limit the customer's own billing supports, writing nothing."""
-    day = app.clock.now().date()
+    day = app.today()
     advice = app.read(exposure.suggest_limit, customer=code, as_of=day)
     if advice is None:
         emit_line(f"{code} has no bills in the window: there is nothing to base a limit on")
@@ -215,7 +215,7 @@ def partner_credit_file(
     app: AppContext, code: str, as_of: str | None, save_path: Path | None
 ) -> int:
     """One customer's credit file: the limit, the money, the promises and the bills."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(credit_file.build, as_of=day, customer=code)
     written = credit_file.lines(found)
     if save_path is not None:
@@ -233,6 +233,7 @@ def partner_credit_file(
                 "headroom": None if found.headroom is None else found.headroom.format(),
                 "over": found.over.format(),
                 "held": found.held,
+                "held_money": found.held_money.format(),
                 "hold_reason": found.hold_reason,
                 "review_on": None if found.review_on is None else found.review_on.isoformat(),
                 "promises": {
@@ -474,8 +475,8 @@ def partner_show(app: AppContext, code: str) -> int:
             ),
             None,
         )
-        exposure_of = exposure.for_customer(database.read(), customer=found.code)
-        today = app.clock.now().date()
+        exposure_of = exposure.hold_for(database.read(), customer=found.code)
+        today = app.today()
         promises_of = promises_store.record_of(database.read(), as_of=today, customer=found.code)
         open_disputes = disputes_store.disputes(database.read(), as_of=today, customer=found.code)
         their_calls = calls_store.calls(database.read(), as_of=today, customer=found.code)
@@ -494,11 +495,13 @@ def partner_show(app: AppContext, code: str) -> int:
                     "credited": account.credited.format(),
                     "written_off": account.written_off.format(),
                     "open": account.open.format(),
+                    "held_money": account.held_money.format(),
+                    "adjustments": account.adjustments.format(),
                     "currency": account.currency,
                     "headroom": None
                     if exposure_of is None or exposure_of.headroom is None
                     else exposure_of.headroom.format(),
-                    "over_limit": None if exposure_of is None else exposure_of.over,
+                    "over_limit": None if exposure_of is None else exposure_of.over_limit,
                     "disputes": len(open_disputes),
                     "calls": len(their_calls),
                     "charged": charged.format(),
@@ -521,6 +524,8 @@ def partner_show(app: AppContext, code: str) -> int:
         f"{account.invoices} invoices, {account.invoiced.format()} invoiced, "
         f"{account.open.format()} {account.currency} open"
     )
+    if account.held_money.cents:
+        emit_line(f"held money {account.held_money.format()}")
     if promises_of is not None:
         emit_line(
             f"promises: {promises_of.kept} kept, {promises_of.broken} broken, "
@@ -536,7 +541,7 @@ def partner_show(app: AppContext, code: str) -> int:
     if last_paid is not None:
         emit_line(f"last payment: {last_paid.isoformat()}")
     if exposure_of is not None and exposure_of.limit is not None:
-        where = "over the limit" if exposure_of.over else "inside the limit"
+        where = "over the limit" if exposure_of.over_limit else "inside the limit"
         headroom = "" if exposure_of.headroom is None else exposure_of.headroom.format()
         emit_line(f"{where} of {exposure_of.limit.format()}, {headroom} of headroom left")
     return 0

@@ -5,7 +5,7 @@ neither says whether the warehouse is getting better at billing. The rate is the
 month that credited back two percent of what it billed is a month that mostly got it right, and a
 month that credited back fifteen is a month the rate card and the work disagreed.
 
-The month is the month the bill's period ended in, so the correction sits against the work it came
+The month is the month the bill's period began in, so the correction sits against the work it came
 from. A credit against a bill that is no longer live is left out, for the same reason its money is.
 """
 

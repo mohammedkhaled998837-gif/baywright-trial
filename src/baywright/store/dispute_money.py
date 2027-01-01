@@ -21,6 +21,7 @@ from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
 from baywright.store import disputes, invoicing
+from baywright.store.history import historical
 
 BASIS_POINTS: Final[int] = 10_000
 
@@ -35,6 +36,7 @@ class CustomerDispute:
     oldest_days: int
 
 
+@historical
 def by_customer(tx: Transaction, *, as_of: date) -> list[CustomerDispute]:
     """Every customer with a bill under dispute, the one holding most money first."""
     running: dict[str, list[int]] = {}
@@ -62,6 +64,7 @@ def owed(tx: Transaction) -> Money:
     )
 
 
+@historical
 def share(tx: Transaction, *, as_of: date) -> int:
     """The part of what is owed that sits under dispute, in basis points."""
     whole = owed(tx)

@@ -13,14 +13,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
 
-from baywright.clock import Clock, from_text, optional_text, to_text
+from baywright.clock import Clock, day_of, from_text, local_date, optional_text, to_text
 from baywright.db.connection import Transaction
 from baywright.errors import ConflictError, InvariantError, NotFoundError
 from baywright.ids import IdFactory
 from baywright.spec.base import validate_spec
 from baywright.spec.enums import LotStatus, PartnerRole, RecordStatus
 from baywright.spec.lot import LotSpec
-from baywright.store import audit, records, support
+from baywright.store import audit, records, support, warehouse
 from baywright.store import items as item_store
 from baywright.store import partners as partner_store
 
@@ -72,6 +72,9 @@ def _to_lot(row: sqlite3.Row) -> Lot:
 
 def create(tx: Transaction, *, ids: IdFactory, clock: Clock, actor: str, spec: LotSpec) -> Lot:
     """Register a lot, refusing a duplicate code for the same item."""
+    offset = warehouse.offset_hours(tx)
+    if day_of(spec.received_at, offset_hours=offset) > local_date(clock, offset_hours=offset):
+        raise ConflictError("a lot received day cannot be in the future", field="received")
     item = item_store.require(tx, spec.item_id)
     if item.status is not RecordStatus.ACTIVE:
         raise InvariantError(

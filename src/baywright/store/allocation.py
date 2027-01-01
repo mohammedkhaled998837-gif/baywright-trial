@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 
-from baywright.clock import Clock
+from baywright.clock import Clock, SystemClock
 from baywright.db.connection import Transaction
 from baywright.ids import IdFactory
 from baywright.quantity import Quantity
@@ -155,7 +155,7 @@ def plan_line(
     this line only offers stock nobody else has taken yet.
     """
     kinds = _kinds(tx) if kinds is None else kinds
-    now = datetime.now(tz=timezone.utc) if now is None else now
+    now = SystemClock().now() if now is None else now
     plan = LinePlan(line_no=line.line_no, item_id=line.item_id, ordered=line.quantity)
     rows = [
         entry
@@ -242,7 +242,7 @@ def plan_order(
         claims = Claims.from_reservations(tx)
     claims.release(order.id)
     kinds = _kinds(tx)
-    now = datetime.now(tz=timezone.utc) if now is None else now
+    now = SystemClock().now() if now is None else now
     for line in orders.lines_of(tx, order.id):
         plan.lines.append(
             plan_line(

@@ -23,7 +23,7 @@ from baywright.store import quarantine
 @click.pass_obj
 def quarantine_command(app: AppContext, as_of: str | None, csv_target: str | None) -> int:
     """The lots held or rejected, with how long and how much."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(quarantine.report, as_of=day)
     return emit_report(
         app,

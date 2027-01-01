@@ -37,7 +37,7 @@ class CreditReason:
 def by_reason(tx: Transaction) -> list[tuple[CreditReason, int]]:
     """Each reason with its part of the credited money, the one that cost most first."""
     running: dict[str, list[int]] = {}
-    for credit in credit_notes.credit_notes(tx):
+    for credit in credit_notes.credit_notes(tx, live_only=True):
         reason = credit.reason.strip() or NO_REASON
         row = running.setdefault(reason, [0, 0])
         row[0] += 1

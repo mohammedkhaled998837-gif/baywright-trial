@@ -17,7 +17,8 @@ from datetime import date
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import ar, disputes, exposure, partners, payments, promises
+from baywright.store import ar, disputes, exposure, partners, payments, promises, warehouse
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +43,7 @@ class CreditFile:
     disputes_money: Money
     last_payment: date | None
     bills: list[ar.OpenBill]
+    held_money: Money = Money(0)
 
     @property
     def held(self) -> bool:
@@ -49,29 +51,26 @@ class CreditFile:
         return self.held_since is not None
 
 
+@historical
 def build(tx: Transaction, *, as_of: date, customer: str, limit: int | None = None) -> CreditFile:
     """Read one customer's credit file, refusing a code nobody has."""
     partner = partners.require_by_code(tx, customer)
     hold = exposure.hold_for(tx, customer=partner.code)
     record = promises.record_of(tx, as_of=as_of, customer=partner.code)
     argued = disputes.disputes(tx, as_of=as_of, customer=partner.code)
-    bills = [
-        bill
-        for bill in ar.open_bills(tx, as_of=as_of, limit=limit)
-        if bill.customer == partner.code
-    ]
+    bills = [bill for bill in ar.open_bills(tx, as_of=as_of) if bill.customer == partner.code]
     return CreditFile(
         as_of=as_of,
         customer=partner.code,
         name=partner.name,
         limit=partner.credit_limit,
         open=hold.open,
-        headroom=None
-        if partner.credit_limit is None
-        else Money(max(partner.credit_limit.cents - hold.open.cents, 0)),
+        headroom=hold.headroom,
         over=hold.over,
         terms_days=partner.payment_terms_days,
-        held_since=None if partner.credit_hold_at is None else partner.credit_hold_at.date(),
+        held_since=None
+        if partner.credit_hold_at is None
+        else warehouse.calendar_day(tx, partner.credit_hold_at),
         hold_reason=partner.credit_hold_reason,
         review_on=partner.credit_hold_review_on,
         promises_kept=0 if record is None else record.kept,
@@ -80,7 +79,8 @@ def build(tx: Transaction, *, as_of: date, customer: str, limit: int | None = No
         disputes_open=len(argued),
         disputes_money=Money(sum(entry.open.cents for entry in argued)),
         last_payment=payments.last_for_customer(tx, customer=partner.code),
-        bills=bills,
+        bills=bills[:limit],
+        held_money=Money(sum(max(0, -bill.outstanding.cents) for bill in bills)),
     )
 
 
@@ -96,6 +96,8 @@ def lines(found: CreditFile) -> list[str]:
         f"over       {found.over.format()}",
         f"terms      {'none' if found.terms_days is None else str(found.terms_days) + ' days'}",
     ]
+    if found.held_money.cents:
+        written.append(f"held money {found.held_money.format()}")
     if found.held:
         since = "" if found.held_since is None else found.held_since.isoformat()
         written.append(f"hold       since {since}: {found.hold_reason or 'no reason recorded'}")

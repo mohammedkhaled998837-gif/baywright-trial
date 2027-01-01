@@ -2,7 +2,7 @@
 
 A dispute total says what is being argued over now; it does not say when the arguments started, and
 a month that produced a fifth of its bills disputed is a month whose work was wrong in a way the
-customers noticed. The month is the month the billed period ended in, which is when the work being
+customers noticed. The month is the month the billed period began in, which is when the work being
 argued about happened, so a run that priced the wrong days shows up in the month it priced rather
 than the month the argument arrived.
 

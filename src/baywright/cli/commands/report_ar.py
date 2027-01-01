@@ -74,7 +74,7 @@ def ar_command(
     csv_target: str | None,
 ) -> int:
     """The open book at a glance: owed, late, unchased, promised and charged."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     if invoices:
         return _open_bills(app, day, csv_target)
     if customer is not None:
@@ -90,6 +90,7 @@ def ar_command(
                 "as_of": found.as_of.isoformat(),
                 "open_invoices": found.open_invoices,
                 "open_money": found.open_money.format(),
+                "held_money": found.held_money.format(),
                 "overdue_invoices": found.overdue_invoices,
                 "overdue_money": found.overdue_money.format(),
                 "disputed_invoices": found.disputed_invoices,
@@ -110,6 +111,8 @@ def ar_command(
         )
         return 0
     emit_line(f"as of {found.as_of.isoformat()}")
+    if found.held_money.cents:
+        emit_line(f"held money {found.held_money.format()}")
     emit_line(f"open      {found.open_invoices} bills, {found.open_money.format()}")
     emit_line(f"late      {found.overdue_invoices} bills, {found.overdue_money.format()}")
     emit_line(f"unchased  {found.unchased_invoices} bills, {found.unchased_money.format()}")
@@ -213,6 +216,7 @@ def _open_bills(app: AppContext, day: date, csv_target: str | None) -> int:
 def _by_customer(app: AppContext, day: date, weeks: int, csv_target: str | None) -> int:
     """The same page, one line per customer."""
     books = app.read(ar.by_customer, as_of=day, weeks=weeks)
+    held = any(b.held_money.cents for b in books)
     rows = [
         [
             book.customer,
@@ -223,11 +227,12 @@ def _by_customer(app: AppContext, day: date, weeks: int, csv_target: str | None)
             book.broken_money.format(),
             book.expected_money.format(),
         ]
+        + ([book.held_money.format()] if held else [])
         for book in books
     ]
     return emit_report(
         app,
-        headers=CUSTOMER_HEADERS,
+        headers=CUSTOMER_HEADERS + (("HELD",) if held else ()),
         rows=rows,
         target=csv_target,
         label="customers",
@@ -239,6 +244,7 @@ def _by_customer(app: AppContext, day: date, weeks: int, csv_target: str | None)
                         "customer": book.customer,
                         "name": book.name,
                         "open": book.open_money.format(),
+                        "held_money": book.held_money.format(),
                         "overdue": book.overdue_money.format(),
                         "promised": book.promised_money.format(),
                         "broken": book.broken_money.format(),
@@ -269,6 +275,8 @@ def _page_csv(app: AppContext, day: date, within_days: int, weeks: int, target: 
         ["expected", str(found.expected_weeks) + " weeks", found.expected_money.format()],
         ["decide", str(found.write_off_candidates), found.write_off_money.format()],
     ]
+    if found.held_money.cents:
+        rows.append(["held money", "", found.held_money.format()])
     rows += [["charged " + month, "", money.format()] for month, money in found.fees]
     return emit_csv(headers=PAGE_HEADERS, rows=rows, target=target, label="the book")
 
@@ -286,6 +294,7 @@ def _one_customer(app: AppContext, day: date, customer: str) -> int:
                 "customer": book.customer,
                 "name": book.name,
                 "open": book.open_money.format(),
+                "held_money": book.held_money.format(),
                 "overdue": book.overdue_money.format(),
                 "promised": book.promised_money.format(),
                 "broken": book.broken_money.format(),
@@ -293,6 +302,8 @@ def _one_customer(app: AppContext, day: date, customer: str) -> int:
         )
         return 0
     emit_line(f"{book.customer} {book.name}")
+    if book.held_money.cents:
+        emit_line(f"held money {book.held_money.format()}")
     emit_line(f"open      {book.open_money.format()}")
     emit_line(f"late      {book.overdue_money.format()}")
     emit_line(f"promised  {book.promised_money.format()}")

@@ -22,6 +22,7 @@ from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.spec.enums import PartnerRole
 from baywright.store import ar, cash, dso, fees, invoicing, partners, reports
+from baywright.store.history import historical
 
 DEFAULT_MONTHS: Final[int] = 12
 
@@ -56,6 +57,7 @@ def _billed_by_customer(tx: Transaction, *, since: date) -> dict[str, Money]:
     return {code: Money(cents) for code, cents in totals.items()}
 
 
+@historical
 def report(tx: Transaction, *, as_of: date, months: int = DEFAULT_MONTHS) -> list[Scorecard]:
     """Every customer with activity in the window, the biggest buyer first."""
     if months < 1:

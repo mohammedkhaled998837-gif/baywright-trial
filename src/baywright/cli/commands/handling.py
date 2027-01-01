@@ -65,6 +65,14 @@ def rate_set_command(
 def rate_list_command(app: AppContext, kind: str | None) -> int:
     """List the handling rates, newest first."""
     database = app.require_database()
+    today = app.today()
+
+    def state(rate: handling.HandlingRate) -> str:
+        if rate.effective_from > today:
+            return "not yet in force"
+        current = handling.rate_on(database.read(), rate.document_kind, today)
+        return "in force" if current and current.id == rate.id else "past"
+
     found = handling.list_rates(database.read(), kind=None if kind is None else HandlingKind(kind))
     if app.json_output:
         emit_json(
@@ -75,6 +83,8 @@ def rate_list_command(app: AppContext, kind: str | None) -> int:
                         "cents_per_unit": rate.cents_per_unit,
                         "currency": rate.currency,
                         "effective_from": rate.effective_from.isoformat(),
+                        "in_force": state(rate) == "in force",
+                        "effect": state(rate),
                     }
                     for rate in found
                 ],
@@ -88,7 +98,7 @@ def rate_list_command(app: AppContext, kind: str | None) -> int:
     for rate in found:
         emit_line(
             f"{rate.document_kind.value}: {Money(rate.cents_per_unit).format()} "
-            f"{rate.currency} per unit from {rate.effective_from.isoformat()}"
+            f"{rate.currency} per unit from {rate.effective_from.isoformat()} ({state(rate)})"
         )
     return 0
 
@@ -110,6 +120,9 @@ def run_command(app: AppContext, period_start: str, period_end: str) -> int:
                 "period_end": end.isoformat(),
                 "charges": [
                     {
+                        "id": charge.id,
+                        "cents_per_unit": charge.cents_per_unit,
+                        "rate_parts": _parts(charge),
                         "document_kind": charge.document_kind.value,
                         "reference_id": charge.reference_id,
                         "quantity": f"{charge.quantity_milli / MILLI:.3f}",
@@ -127,6 +140,8 @@ def run_command(app: AppContext, period_start: str, period_end: str) -> int:
     if not issued:
         emit_line("nothing to bill for this period")
         return 0
+    for charge in issued:
+        _show_rates(charge)
     emit_line(f"{len(issued)} handling charges, total {total.format()} {issued[0].currency}")
     return 0
 
@@ -148,6 +163,9 @@ def show_command(app: AppContext, period_start: str | None, period_end: str | No
             {
                 "charges": [
                     {
+                        "id": charge.id,
+                        "cents_per_unit": charge.cents_per_unit,
+                        "rate_parts": _parts(charge),
                         "document_kind": charge.document_kind.value,
                         "reference_id": charge.reference_id,
                         "quantity": f"{charge.quantity_milli / MILLI:.3f}",
@@ -165,9 +183,25 @@ def show_command(app: AppContext, period_start: str | None, period_end: str | No
         emit_line("no handling charges")
         return 0
     for charge in found:
+        _show_rates(charge)
         emit_line(
             f"{charge.period_start.isoformat()}..{charge.period_end.isoformat()} "
             f"{charge.document_kind.value} {charge.reference_id}: "
             f"{charge.amount.format()} {charge.currency}"
         )
     return 0
+
+
+def _parts(charge: handling.HandlingCharge) -> list[dict[str, int]]:
+    return [
+        {"quantity_milli": q, "cents_per_unit": p}
+        for q, p in charge.rate_parts or ((charge.quantity_milli, charge.cents_per_unit),)
+    ]
+
+
+def _show_rates(charge: handling.HandlingCharge) -> None:
+    for part in _parts(charge):
+        emit_line(
+            f"{charge.id} {part['quantity_milli'] / MILLI:.3f} at "
+            f"{Money(part['cents_per_unit']).format()}"
+        )

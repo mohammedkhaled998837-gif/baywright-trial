@@ -22,8 +22,9 @@ from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.ids import IdFactory
 from baywright.money import Money
-from baywright.store import balance, invoicing, partners, promises, reminders
+from baywright.store import balance, invoicing, partners, promises, reminders, warehouse
 from baywright.store import chase as chase_store
+from baywright.store.history import historical
 
 FRIENDLY: Final[str] = "friendly"
 FIRM: Final[str] = "firm"
@@ -108,6 +109,7 @@ def _body(
     return build(name=name, number=number, owed=owed, currency=currency, due_on=due_on, days=days)
 
 
+@historical
 def choose_tone(tx: Transaction, *, customer: str, as_of: date) -> str:
     """The tone a customer's record has earned: firm once a promise has been missed.
 
@@ -124,6 +126,7 @@ def choose_tone(tx: Transaction, *, customer: str, as_of: date) -> str:
     return FRIENDLY
 
 
+@historical
 def draft(tx: Transaction, *, number: str, as_of: date, tone: str = FRIENDLY) -> Letter:
     """Compose the reminder letter for one invoice, refusing one that should not be sent."""
     if tone == AUTO:
@@ -148,7 +151,7 @@ def draft(tx: Transaction, *, number: str, as_of: date, tone: str = FRIENDLY) ->
     days = _lateness(due_on, as_of)
     code, name = _name_of(tx, invoice.customer_code)
     sent = reminders.reminders(tx, number=number)
-    last = sent[0].sent_at.date() if sent else None
+    last = warehouse.calendar_day(tx, sent[0].sent_at) if sent else None
     body = _body(
         tone=tone,
         name=name,

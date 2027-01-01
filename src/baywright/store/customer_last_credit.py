@@ -35,6 +35,8 @@ def by_customer(tx: Transaction) -> list[CreditSilence]:
     offset = warehouse.offset_hours(tx)
     owners: dict[str, str] = {}
     for invoice in invoicing.list_invoices(tx):
+        if invoice.voided_at is not None:
+            continue
         customer = invoice.customer_code or invoice.customer_id or "unknown"
         owners[invoice.id] = customer
     newest: date | None = None

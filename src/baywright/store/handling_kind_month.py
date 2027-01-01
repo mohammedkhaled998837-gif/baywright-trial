@@ -6,7 +6,7 @@ month to staff: shipments leave the building and have to be picked, receipts arr
 put away. The charges already carry the kind of document and the period they priced, so the split is
 arithmetic over the rows that were billed, and no new record is needed.
 
-The month is the month the priced period ended in, which is the month the work happened.
+The month is the month the priced period began in, which is the month the work happened.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ def by_month(tx: Transaction) -> list[KindMonth]:
     """Every month and kind with a charge in it, oldest month first, the biggest kind first."""
     running: dict[tuple[str, str], list[int]] = {}
     for charge in handling.charges(tx):
-        month = f"{charge.period_end.year:04d}-{charge.period_end.month:02d}"
+        month = f"{charge.period_start.year:04d}-{charge.period_start.month:02d}"
         row = running.setdefault((month, charge.document_kind.value), [0, 0, 0])
         row[0] += 1
         row[1] += charge.quantity_milli

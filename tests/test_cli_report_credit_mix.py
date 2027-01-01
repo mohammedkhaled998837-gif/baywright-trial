@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from pathlib import Path
 
 from tests.conftest import Invoke
+from tests.desk_day import TODAY
 from tests.test_cli_invoice import price_a_period
 
-TODAY = datetime.now(tz=timezone.utc).date()
 YESTERDAY = (TODAY - timedelta(days=1)).isoformat()
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()
 
@@ -60,7 +60,7 @@ def test_the_share_is_the_credits_against_what_was_billed(invoke: Invoke) -> Non
     total = a_bill(invoke)
     invoke("invoice", "credit", "INV-1", "--amount", "4.00", "--reason", "rate corrected")
     report = json.loads(invoke("--json", "report", "credit-mix").stdout)
-    billed = round(float(report["credited"]) * 100)
+    billed = round(float(report["billed"]) * 100)
     assert billed == round(total * 100)
     assert report["share_basis_points"] == round(400 * 10_000 / billed)
 

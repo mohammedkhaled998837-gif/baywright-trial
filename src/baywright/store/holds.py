@@ -20,7 +20,8 @@ from typing import Final
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
 from baywright.spec.enums import PartnerRole
-from baywright.store import exposure, partners, payments
+from baywright.store import exposure, partners, payments, warehouse
+from baywright.store.history import historical
 
 # One page of partners is what this reads; a bigger book wants a window.
 
@@ -77,7 +78,7 @@ def _held(tx: Transaction, *, as_of: date, open_by: dict[str, Money]) -> list[He
     for partner in partners.list_partners(tx, role=PartnerRole.CUSTOMER):
         if partner.credit_hold_at is None:
             continue
-        since = partner.credit_hold_at.date()
+        since = warehouse.calendar_day(tx, partner.credit_hold_at)
         found.append(
             HeldCustomer(
                 customer=partner.code,
@@ -123,6 +124,7 @@ def _suggested(tx: Transaction, *, as_of: date, quiet_days: int) -> list[Suggest
     return sorted(found, key=lambda entry: (-entry.over.cents, entry.customer))
 
 
+@historical
 def report(tx: Transaction, *, as_of: date, quiet_days: int = DEFAULT_QUIET_DAYS) -> HoldReport:
     """Read the holds in force and the ones the book is asking for."""
     open_by = _open_by_customer(tx)

@@ -6,27 +6,28 @@ import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from baywright.clock import FixedClock
 from baywright.db.connection import Database
 from baywright.store import disputes
 from tests.conftest import Invoke, seed_open_order
+from tests.desk_day import TODAY
 
-TODAY = datetime.now(tz=timezone.utc).date()
-YESTERDAY = (TODAY - timedelta(days=1)).isoformat()
-TOMORROW = (TODAY + timedelta(days=1)).isoformat()
 LATER = (TODAY + timedelta(days=30)).isoformat()
 
 
-def an_invoice(invoke: Invoke) -> str:
+def an_invoice(invoke: Invoke, today: date = TODAY) -> str:
     """Issue INV-1 for a priced period and hand back its total."""
+    start = (today - timedelta(days=1)).isoformat()
+    end = (today + timedelta(days=1)).isoformat()
     seed_open_order(invoke)
-    invoke("billing", "rate", "set", "--kind", "pick", "--rate", "1.00", "--from", YESTERDAY)
-    invoke("handling", "rate", "set", "--kind", "receipt", "--rate", "0.10", "--from", YESTERDAY)
-    invoke("handling", "rate", "set", "--kind", "shipment", "--rate", "0.50", "--from", YESTERDAY)
-    invoke("billing", "run", "--from", YESTERDAY, "--to", TOMORROW)
+    invoke("billing", "rate", "set", "--kind", "pick", "--rate", "1.00", "--from", start)
+    invoke("handling", "rate", "set", "--kind", "receipt", "--rate", "0.10", "--from", start)
+    invoke("handling", "rate", "set", "--kind", "shipment", "--rate", "0.50", "--from", start)
+    invoke("billing", "run", "--from", start, "--to", end)
     invoke("pick", "SO-1")
     invoke("pack", "SO-1")
     invoke("ship", "SO-1")
-    invoke("handling", "run", "--from", YESTERDAY, "--to", TOMORROW)
+    invoke("handling", "run", "--from", start, "--to", end)
     issued = json.loads(
         invoke(
             "--json",
@@ -37,9 +38,9 @@ def an_invoice(invoke: Invoke) -> str:
             "--customer",
             "CUS-1",
             "--from",
-            YESTERDAY,
+            start,
             "--to",
-            TOMORROW,
+            end,
         ).stdout
     )
     return str(issued["total"])
@@ -121,13 +122,13 @@ def test_only_the_arguments_nobody_answers_can_be_listed(invoke: Invoke) -> None
 
 
 def test_a_dispute_raised_late_in_the_evening_starts_on_the_warehouse_day(
-    invoke: Invoke, database: Database
+    invoke: Invoke, database: Database, desk_clock: FixedClock
 ) -> None:
     """22:30 UTC is already the next day three hours ahead, so the argument is one day younger."""
-    total = an_invoice(invoke)
+    desk_clock.set(datetime(2026, 3, 1, 22, 30, tzinfo=timezone.utc))
+    total = an_invoice(invoke, desk_clock.now().date())
     invoke("invoice", "dispute", "INV-1", "--reason", "the pallet was short")
     with database.transaction() as tx:
-        tx.execute("UPDATE invoice SET disputed_at = '2026-03-01T22:30:00.000000+00:00'")
         tx.execute("UPDATE warehouse SET timezone_offset_hours = 3")
         rows = disputes.disputes(tx, as_of=date(2026, 3, 5))
     assert total

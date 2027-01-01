@@ -58,7 +58,7 @@ def scorecard_command(
     csv_target: str | None,
 ) -> int:
     """One row per customer: billed, received, orders, fill, days to pay and open money."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(scorecard.report, as_of=day, months=months)
     if customer is not None:
         found = [entry for entry in found if entry.customer == customer]

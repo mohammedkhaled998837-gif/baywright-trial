@@ -37,15 +37,17 @@ def read_csv(text: str, columns: Sequence[str], *, source: str) -> list[tuple[in
     The line number is the row's position in the file counting the header, so an
     error report names the line an editor shows.
     """
-    reader = csv.reader(io.StringIO(text))
+    reader = csv.reader(io.StringIO(text.removeprefix("\ufeff")))
     try:
         header = next(reader)
     except StopIteration as exc:
         raise InputError("the file is empty", source=source) from exc
     cleaned = [column.strip() for column in header]
     if cleaned != list(columns):
+        missing = [col for col in columns if col not in cleaned]
+        detail = f"missing {', '.join(missing)}" if missing else f"expected {', '.join(columns)}"
         raise InputError(
-            "the header does not match this kind of record",
+            f"the header does not match this kind of record, {detail}",
             source=source,
             expected=list(columns),
             found=cleaned,

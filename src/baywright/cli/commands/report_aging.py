@@ -65,7 +65,7 @@ def aging_command(
     csv_target: str | None,
 ) -> int:
     """Report what is still owed, grouped by how long it has been owed."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     edges = aging.BUCKETS if bucket_spec is None else aging.bands_from(bucket_spec)
     database = app.require_database()
     if compare_days is not None:
@@ -82,10 +82,14 @@ def aging_command(
     bands = aging.buckets(
         database.read(), as_of=day, customer=customer, bands=edges, promised=standing
     )
-    headers = (*AGING_HEADERS, "PROMISED") if promised else AGING_HEADERS
+    held = Money(sum(band.held_money.cents for band in bands))
+    headers = (
+        AGING_HEADERS + (("PROMISED",) if promised else ()) + (("HELD",) if held.cents else ())
+    )
     rows = [
         [band.label, str(band.count), band.open.format()]
         + ([band.promised.format()] if promised else [])
+        + ([band.held_money.format()] if held.cents else [])
         for band in bands
     ]
     if csv_target is not None:
@@ -101,6 +105,7 @@ def aging_command(
                         "bucket": band.label,
                         "count": band.count,
                         "open": band.open.format(),
+                        "held_money": band.held_money.format(),
                         "promised": band.promised.format(),
                     }
                     for band in bands
@@ -117,6 +122,7 @@ def aging_command(
                 ],
                 "count": len(found),
                 "open": owed.format(),
+                "held_money": held.format(),
             }
         )
         return 0
@@ -124,6 +130,8 @@ def aging_command(
         emit_line("no invoice owes anything")
         return 0
     emit_line(render_table(headers, rows))
+    if held.cents:
+        emit_line(f"held money {held.format()}")
     emit_line(f"{len(found)} invoices open, {owed.format()} owed as of {day.isoformat()}")
     return 0
 
@@ -187,23 +195,25 @@ def _aging_by_customer(
     """Print the aging report one customer at a time, the biggest debt first."""
     found = aging.by_customer(tx, as_of=day, bands=edges, promised=promised)
     labels = [label for label, _low, _high in edges]
-    headers = ("CUSTOMER", *labels, "TOTAL", "DISPUTED") + (("PROMISED",) if promised else ())
+    held = any(entry.held_money.cents for entry in found)
+    headers = (
+        ("CUSTOMER", *labels, "TOTAL", "DISPUTED")
+        + (("PROMISED",) if promised else ())
+        + (("HELD",) if held else ())
+    )
+    rows = [
+        [
+            entry.customer,
+            *(money.format() for money in entry.amounts),
+            entry.open.format(),
+            entry.disputed.format(),
+        ]
+        + ([entry.promised.format()] if promised else [])
+        + ([entry.held_money.format()] if held else [])
+        for entry in found
+    ]
     if csv_target is not None:
-        return emit_csv(
-            headers=headers,
-            rows=[
-                [
-                    entry.customer,
-                    *(money.format() for money in entry.amounts),
-                    entry.open.format(),
-                    entry.disputed.format(),
-                ]
-                + ([entry.promised.format()] if promised else [])
-                for entry in found
-            ],
-            target=csv_target,
-            label="customers",
-        )
+        return emit_csv(headers=headers, rows=rows, target=csv_target, label="customers")
     if app.json_output:
         emit_json(
             {
@@ -213,6 +223,7 @@ def _aging_by_customer(
                     {
                         "customer": entry.customer,
                         "open": entry.open.format(),
+                        "held_money": entry.held_money.format(),
                         "disputed": entry.disputed.format(),
                         "currency": entry.currency,
                         "buckets": {
@@ -229,15 +240,6 @@ def _aging_by_customer(
     if not found:
         emit_line("no customer owes anything")
         return 0
-    rows = [
-        [
-            entry.customer,
-            *(amount.format() for amount in entry.amounts),
-            entry.open.format(),
-            entry.disputed.format(),
-        ]
-        for entry in found
-    ]
-    emit_line(render_table(("CUSTOMER", *labels, "TOTAL", "DISPUTED"), rows))
+    emit_line(render_table(headers, rows))
     emit_line(f"{len(found)} customers owe money as of {day.isoformat()}")
     return 0

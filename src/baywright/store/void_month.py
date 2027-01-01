@@ -2,7 +2,7 @@
 
 A void rate over the whole book is an average that hides its own history: a bad week followed by
 four good months reads as a healthy book, and a month that suddenly voids a fifth of its bills reads
-as a small rise in a percentage. The month is the month the bill's period ended in, which is when
+as a small rise in a percentage. The month is the month the bill's period began in, which is when
 the work being billed happened, so a run that priced a period too early shows up in the month it
 was billed for rather than the month somebody noticed.
 

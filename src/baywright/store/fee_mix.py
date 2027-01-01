@@ -51,7 +51,7 @@ def by_reason(tx: Transaction) -> list[FeeReason]:
     """Every reason a fee was added for, the most valuable first."""
     live = _live_numbers(tx)
     running: dict[str, list[int]] = {}
-    for fee in fees.fees(tx):
+    for fee in fees.fees(tx, live_only=True):
         if fee.invoice_number not in live:
             continue
         row = running.setdefault(fee.reason, [0, 0])

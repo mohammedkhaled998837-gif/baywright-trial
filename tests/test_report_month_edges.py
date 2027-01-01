@@ -32,9 +32,9 @@ from baywright.store import (
     void_reason,
 )
 from tests.conftest import Invoke
+from tests.desk_day import TODAY
 from tests.test_cli_invoice import price_a_period
 
-TODAY = datetime.now(tz=timezone.utc).date()
 YESTERDAY = (TODAY - timedelta(days=1)).isoformat()
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()
 
@@ -101,7 +101,7 @@ def test_a_payment_against_a_bill_nobody_knows_is_unknown(
     payment = SimpleNamespace(
         invoice_id="INV-GONE",
         amount=Money(500),
-        paid_at=SimpleNamespace(year=2026, month=3),
+        paid_at=datetime(2026, 3, 1, tzinfo=timezone.utc),
     )
     monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [])
     monkeypatch.setattr(payments, "payments", lambda *_a, **_k: [payment])
@@ -150,7 +150,8 @@ def test_the_customers_of_the_month_page_come_out_once(
         customer_id="CUS-1",
         voided_at=None,
         subtotal=Money(900),
-        period_end=date(2026, 3, 1),
+        period_start=date(2026, 3, 1),
+        period_end=date(2026, 4, 1),
     )
     monkeypatch.setattr(invoicing, "list_invoices", lambda *_a, **_k: [invoice, invoice])
     assert bill_customer_month.customers(transaction) == ["CUS-1"]
@@ -163,7 +164,8 @@ def test_the_months_of_the_handling_page_come_out_once(
         document_kind=SimpleNamespace(value="receipt"),
         quantity_milli=1000,
         amount=Money(100),
-        period_end=date(2026, 3, 1),
+        period_start=date(2026, 3, 1),
+        period_end=date(2026, 4, 1),
     )
     monkeypatch.setattr(handling, "charges", lambda *_a, **_k: [charge, charge])
     assert handling_kind_month.months(transaction) == ["2026-03"]

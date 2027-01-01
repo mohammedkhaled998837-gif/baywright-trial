@@ -4,27 +4,28 @@ Storage is billed for time and handling for work. A receipt that was posted and 
 shipment that left are both facts in the ledger, so a handling charge is arithmetic
 over documents rather than a second record of what the warehouse did.
 
-The rate that prices a charge is the one in force on the first day of the period,
-exactly like storage: a tariff change mid-period is a cut-off a customer can check
-against their contract. A document is billed once, and a period that overlaps one
+Each document takes the rate in force on its own warehouse day.
+A document is billed once, and a period that overlaps one
 already billed is refused, because a bill that can be reissued silently is a bill
 nobody can reconcile.
 """
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime
 from typing import Final
 
-from baywright.clock import Clock, to_text
+from baywright.clock import Clock, day_of, day_start, from_text, local_date, to_text
 from baywright.db.connection import Transaction
+from baywright.errors import ConflictError
 from baywright.ids import IdFactory
 from baywright.money import Money
 from baywright.spec.enums import HandlingKind, MoveKind, ReceiptStatus, RecordStatus
 from baywright.spec.handling import HandlingRateSpec
-from baywright.store import support, tariff
+from baywright.store import support, tariff, warehouse
 
 RATE_PREFIX: Final[str] = "hrt"
 CHARGE_PREFIX: Final[str] = "hch"
@@ -65,6 +66,7 @@ class HandlingCharge:
     cents_per_unit: int
     currency: str
     amount: Money
+    rate_parts: tuple[tuple[int, int], ...] = ()
 
 
 def _to_rate(row: sqlite3.Row) -> HandlingRate:
@@ -89,6 +91,7 @@ def _to_charge(row: sqlite3.Row) -> HandlingCharge:
         cents_per_unit=int(row["cents_per_unit"]),
         currency=str(row["currency"]),
         amount=Money(int(row["amount_cents"])),
+        rate_parts=tuple((int(q), int(p)) for q, p in json.loads(row["rate_parts"])),
     )
 
 
@@ -129,11 +132,11 @@ def rate_on(tx: Transaction, kind: HandlingKind, on: date) -> HandlingRate | Non
 
 def _documents(
     tx: Transaction, *, kind: HandlingKind, start: datetime, end: datetime
-) -> list[tuple[str, int]]:
+) -> list[tuple[str, int, datetime]]:
     """Every document of this kind that happened in the window, with its units."""
     if kind is HandlingKind.RECEIPT:
         rows = tx.query_all(
-            "SELECT receipt.id AS id, "
+            "SELECT receipt.id AS id, receipt.posted_at AS stamp, "
             "COALESCE((SELECT SUM(line.quantity_milli) FROM receipt_line line "
             "WHERE line.receipt_id = receipt.id), 0) AS quantity_milli "
             "FROM receipt WHERE receipt.status = ? AND receipt.posted_at >= ? "
@@ -142,12 +145,70 @@ def _documents(
         )
     else:
         rows = tx.query_all(
-            "SELECT reference_id AS id, -SUM(quantity_milli) AS quantity_milli "
+            "SELECT reference_id AS id, MIN(occurred_at) AS stamp, "
+            "-SUM(quantity_milli) AS quantity_milli "
             "FROM stock_move WHERE kind = ? AND reference_type = ? AND occurred_at >= ? "
             "AND occurred_at < ? GROUP BY reference_id ORDER BY reference_id",
             (MoveKind.SHIPMENT.value, SHIPMENT_REFERENCE, to_text(start), to_text(end)),
         )
-    return [(str(row["id"]), int(row["quantity_milli"])) for row in rows if row["quantity_milli"]]
+    return [
+        (str(row["id"]), int(row["quantity_milli"]), from_text(row["stamp"]))
+        for row in rows
+        if row["quantity_milli"]
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class Price:
+    """Keep a single document on the bill, even if its lots arrived at different rates."""
+
+    currency: str
+    parts: tuple[tuple[int, int], ...]
+
+    @property
+    def amount(self) -> Money:
+        return tariff.total_of([tariff.amount(rate, quantity_milli=q) for q, rate in self.parts])
+
+    def encoded(self) -> str:
+        return json.dumps(self.parts)
+
+
+def document_price(
+    tx: Transaction, kind: HandlingKind, reference: str, units: int, stamp: datetime
+) -> Price | None:
+    """Price each receipt lot on its own day, leaving other lots at the posted date."""
+    offset = warehouse.offset_hours(tx)
+    groups = [(stamp, units)]
+    if kind is HandlingKind.RECEIPT:
+        rows = tx.query_all(
+            """SELECT COALESCE(a.arrived_at, r.posted_at) AS stamp, SUM(m.quantity_milli) AS qty
+            FROM stock_move m JOIN receipt r ON r.id=m.reference_id
+            LEFT JOIN lot_start a ON a.lot_id=m.lot_id
+            WHERE m.reference_type='receipt' AND m.reference_id=?
+            GROUP BY stamp ORDER BY stamp""",
+            (reference,),
+        )
+        if rows:
+            groups = [(from_text(r["stamp"]), int(r["qty"])) for r in rows]
+    total = sum(q for _, q in groups)
+    counts: dict[int, int] = {}
+    currency = ""
+    accrued = previous = 0
+    for moment, qty in groups:
+        rate = rate_on(tx, kind, day_of(moment, offset_hours=offset))
+        if rate is None:
+            if len(groups) > 1:
+                raise ConflictError("a receipt lot has no rate for its day", reference=reference)
+            return None
+        if currency and rate.currency != currency:
+            raise ConflictError("the rates for a receipt must use the same currency")
+        currency = rate.currency
+        # A manually corrected document count is shared in the original proportions.
+        accrued += qty
+        through = (units * accrued + total // 2) // total
+        counts[rate.cents_per_unit] = counts.get(rate.cents_per_unit, 0) + through - previous
+        previous = through
+    return Price(currency, tuple((q, p) for p, q in counts.items() if q))
 
 
 def run(
@@ -160,29 +221,30 @@ def run(
     period_end: date,
 ) -> list[HandlingCharge]:
     """Price the handling of one period and issue one charge per document."""
+    offset = warehouse.offset_hours(tx)
     tariff.check_period(
         tx,
         charge_table="handling_charge",
         period_start=period_start,
         period_end=period_end,
-        today=clock.now().date(),
+        today=local_date(clock, offset_hours=offset),
         overlap="this period overlaps one already billed",
     )
-    start = datetime.combine(period_start, time.min, tzinfo=timezone.utc)
-    end = datetime.combine(period_end, time.min, tzinfo=timezone.utc)
+    start = day_start(period_start, offset_hours=offset)
+    end = day_start(period_end, offset_hours=offset)
     issued: list[HandlingCharge] = []
     for kind in (HandlingKind.RECEIPT, HandlingKind.SHIPMENT):
-        rate = rate_on(tx, kind, period_start)
-        if rate is None:
-            continue
-        for reference_id, quantity_milli in _documents(tx, kind=kind, start=start, end=end):
+        for reference_id, quantity_milli, stamp in _documents(tx, kind=kind, start=start, end=end):
+            price = document_price(tx, kind, reference_id, quantity_milli, stamp)
+            if price is None:
+                continue
             billed = tx.query_one(
                 "SELECT id FROM handling_charge WHERE document_kind = ? AND reference_id = ?",
                 (kind.value, reference_id),
             )
             if billed is not None:
                 continue
-            amount = tariff.amount(rate.cents_per_unit, quantity_milli=quantity_milli)
+            amount = price.amount
             charge_id = support.audited_insert(
                 tx,
                 ids=ids,
@@ -196,8 +258,9 @@ def run(
                     "document_kind": kind.value,
                     "reference_id": reference_id,
                     "quantity_milli": quantity_milli,
-                    "cents_per_unit": rate.cents_per_unit,
-                    "currency": rate.currency,
+                    "cents_per_unit": price.parts[0][1],
+                    "currency": price.currency,
+                    "rate_parts": price.encoded(),
                     "amount_cents": amount.cents,
                 },
                 detail={

@@ -14,14 +14,15 @@ opinion is the one a customer would quote back.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Final
 
 from baywright.clock import day_of, from_text
 from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.money import Money
-from baywright.store import invoicing, partners, warehouse
+from baywright.store import balance, invoicing, partners, warehouse
+from baywright.store.history import at_close
 
 ISSUED: Final[str] = "invoice"
 PAID: Final[str] = "payment"
@@ -39,10 +40,6 @@ REDUCTIONS: Final[tuple[tuple[str, str, str], ...]] = (
     (CREDITED, "invoice_credit", "credited_at"),
     (WRITTEN_OFF, "invoice_writeoff", "written_off_at"),
 )
-
-# The charges added after the bill was issued, which push the balance the other way.
-# Kept in their own list so a statement cannot show a bill that grew without saying why.
-ADDITIONS: Final[tuple[tuple[str, str, str], ...]] = ((CHARGED, "invoice_fee", "charged_on"),)
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,28 +76,34 @@ def _reductions(tx: Transaction, invoice_id: str) -> list[tuple[datetime, int, s
     return found
 
 
+def _fee_time(tx: Transaction, stamp: str, charged_on: str) -> datetime:
+    moment = from_text(stamp)
+    day = date.fromisoformat(charged_on)
+    return moment + (day - day_of(moment, offset_hours=warehouse.offset_hours(tx)))
+
+
 def _additions(tx: Transaction, invoice_id: str) -> list[tuple[datetime, int, str, str, int]]:
     """Every charge added after issue against one invoice, with its day."""
-    found: list[tuple[datetime, int, str, str, int]] = []
-    for order, (kind, table, _stamp) in enumerate(ADDITIONS, start=len(REDUCTIONS) + 1):
-        rows = tx.query_all(
-            f"SELECT amount_cents, created_at AS at, reason AS detail "  # noqa: S608 - ours
-            f"FROM {table} WHERE invoice_id = ?",
-            (invoice_id,),
+    found = [
+        (
+            _fee_time(tx, str(row["created_at"]), str(row["charged_on"])),
+            len(REDUCTIONS) + 1,
+            CHARGED,
+            str(row["reason"] or ""),
+            int(row["amount_cents"]),
         )
-        found += [
-            (
-                # Ordered by the moment it was recorded: a charge carries only the day
-                # it belongs to, and a day cannot say where it sits among that day's
-                # movements, which is the one thing a running balance needs.
-                from_text(str(row["at"])),
-                order,
-                kind,
-                str(row["detail"] or ""),
-                int(row["amount_cents"]),
-            )
-            for row in rows
-        ]
+        for row in tx.query_all("SELECT * FROM invoice_fee WHERE invoice_id=?", (invoice_id,))
+    ]
+    found.extend(
+        (
+            from_text(row["occurred_at"]),
+            5,
+            str(row["kind"]),
+            f"{row['id']} {row['reason']}",
+            int(row["cents"]),
+        )
+        for row in tx.query_all("SELECT * FROM action_entry WHERE invoice_id=?", (invoice_id,))
+    )
     return found
 
 
@@ -154,6 +157,7 @@ class CustomerStatement:
     outstanding: Money
     opening: Money = Money(0)
     closing: Money = Money(0)
+    held_money: Money = Money(0)
 
 
 def customer_statement(
@@ -174,6 +178,9 @@ def customer_statement(
     found = partners.find_by_code(tx, customer)
     if found is None:
         raise ConflictError("no partner has that code", customer=customer)
+    if until is not None and tx.report_day is None:
+        with at_close(tx, until - timedelta(days=1)):
+            return customer_statement(tx, customer=customer, since=since, until=until)
     invoices = [
         invoice
         for invoice in invoicing.list_invoices(tx)
@@ -232,4 +239,5 @@ def customer_statement(
         outstanding=Money(running),
         opening=Money(opening),
         closing=Money(closing),
+        held_money=Money(sum(balance.held_of(tx, i.id).cents for i in invoices)),
     )

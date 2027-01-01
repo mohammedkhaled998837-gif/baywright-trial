@@ -9,8 +9,6 @@ reconcile.
 
 from __future__ import annotations
 
-from datetime import date
-
 import click
 
 from baywright.cli.context import AppContext
@@ -26,22 +24,17 @@ from baywright.cli.render.billing_records import (
     tier_dict,
 )
 from baywright.cli.render.labels import label_maps
+from baywright.clock import day_from_text
 from baywright.errors import InputError
 from baywright.money import Money
-from baywright.quantity import Quantity
+from baywright.quantity import Quantity, parse_decimal
 from baywright.spec.base import validate_spec
 from baywright.spec.billing import StorageRateSpec
 from baywright.spec.enums import LocationKind
-from baywright.store import billing
+from baywright.store import billing, corrections
 from baywright.store import items as item_store
 
-
-def day_from_text(text: str, *, field: str) -> date:
-    """Turn a YYYY-MM-DD flag into a calendar date, refusing anything else."""
-    try:
-        return date.fromisoformat(text.strip())
-    except ValueError as exc:
-        raise InputError("date is not in YYYY-MM-DD form", field=field, value=text) from exc
+__all__ = ["billing_group", "day_from_text"]
 
 
 @click.group("billing")
@@ -96,13 +89,21 @@ def rate_set_command(
 def rate_list_command(app: AppContext, kind: str | None) -> int:
     """List the storage rates, newest first."""
     found = app.read(billing.list_rates, kind=None if kind is None else LocationKind(kind))
+    today = app.today()
+
+    def state(rate: billing.StorageRate) -> str:
+        if rate.effective_from > today:
+            return "not yet in force"
+        current = billing.rate_on(app.require_database().read(), rate.location_kind, today)
+        return "in force" if current and current.id == rate.id else "past"
+
     emit_records(
         app,
         found,
         key="rates",
-        headers=RATE_HEADERS,
-        row=rate_row,
-        as_dict=rate_dict,
+        headers=(*RATE_HEADERS, "EFFECT"),
+        row=lambda r: [*rate_row(r), state(r)],
+        as_dict=lambda r: {**rate_dict(r), "effect": state(r), "in_force": state(r) == "in force"},
         empty="no storage rates",
     )
     return 0
@@ -128,8 +129,8 @@ def rate_tier_command(
     app: AppContext, kind: str, effective_from: str, up_to: str | None, rate_text: str
 ) -> int:
     """Price one block of usage differently from the blocks that come after it."""
-    tier = app.write(
-        billing.set_tier,
+    tier, changes = app.write(
+        corrections.set_tier,
         kind=LocationKind(kind),
         effective_from=day_from_text(effective_from, field="from"),
         up_to=None if up_to is None else Quantity.parse(up_to, field="up-to"),
@@ -140,14 +141,18 @@ def rate_tier_command(
         if tier.up_to_milli is None
         else f"the first {Quantity(tier.up_to_milli).format()} unit-days"
     )
+    revised = "".join(
+        f"\n{change.charge} repriced to {change.after.format()}" for change in changes
+    )
     emit_outcome(
         app,
         tier,
         message=(
             f"storage tier for {kind}: {block} at "
-            f"{Money(tier.cents_per_unit_day).format()} {app.config.currency} per unit per day"
+            f"{Money(tier.cents_per_unit_day).format()} {app.config.currency} "
+            f"per unit per day{revised}"
         ),
-        as_dict=tier_dict,
+        as_dict=lambda t: {**tier_dict(t), "repriced": [change.charge for change in changes]},
     )
     return 0
 
@@ -177,6 +182,11 @@ def run_command(app: AppContext, period_start: str, period_end: str) -> int:
     if not issued:
         emit_line("nothing to bill for this period")
         return 0
+    for charge in issued:
+        emit_line(
+            f"{charge.id} {charge.segment_start} to {charge.segment_end} "
+            f"at {Money(charge.cents_per_unit_day).format()} = {charge.amount.format()}"
+        )
     emit_line(f"{len(issued)} charges, total {total.format()} {issued[0].currency}")
     return 0
 
@@ -212,5 +222,55 @@ def show_command(
         ),
         as_dict=charge_dict,
         empty="no storage charges",
+    )
+    return 0
+
+
+@billing_group.command("correct")
+@click.argument("charge")
+@click.option("--quantity")
+@click.option("--start")
+@click.option("--free-days", type=int)
+@click.option("--discount", help="Percentage off storage.")
+@click.option("--minimum")
+@click.option("--reason", required=True)
+@click.pass_obj
+def correct_command(
+    app: AppContext,
+    charge: str,
+    quantity: str | None,
+    start: str | None,
+    free_days: int | None,
+    discount: str | None,
+    minimum: str | None,
+    reason: str,
+) -> int:
+    """Correct the priced service and post its difference if already billed."""
+    points = None
+    if discount is not None:
+        value = parse_decimal(discount, field="discount")
+        if not 0 <= value <= 100 or value * 100 != int(value * 100):
+            raise InputError("discount needs a percent from 0 to 100 with at most two decimals")
+        points = int(value * 100)
+    terms = corrections.Terms(
+        quantity=None if quantity is None else Quantity.parse(quantity),
+        start=None if start is None else day_from_text(start, field="start"),
+        free_days=free_days,
+        discount=points,
+        minimum=None if minimum is None else Money.parse(minimum, field="minimum"),
+    )
+    revised = app.write(corrections.correct, charge=charge, requested=terms, reason=reason)
+    emit_outcome(
+        app,
+        revised,
+        message=f"{charge} now {revised.after.format()}, "
+        f"difference {revised.change.format()} on {revised.invoice or 'unbilled service'}",
+        as_dict=lambda r: {
+            "id": r.charge,
+            "before": r.before.format(),
+            "after": r.after.format(),
+            "difference": r.change.format(),
+            "invoice": r.invoice,
+        },
     )
     return 0

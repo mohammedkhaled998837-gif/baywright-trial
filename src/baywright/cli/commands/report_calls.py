@@ -81,7 +81,7 @@ def calls_command(
     csv_target: str | None,
 ) -> int:
     """Who to ring today: promises falling due, and late bills with none."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(calls.calls, as_of=day, within_days=within_days, customer=customer)
     headers = NUMBERED_HEADERS if numbers else CALL_HEADERS
     rows = [call_row(call, numbers=numbers) for call in found]

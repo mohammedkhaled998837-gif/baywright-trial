@@ -19,6 +19,7 @@ from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.spec.enums import OrderStatus
 from baywright.store import orders, partners, warehouse
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +32,7 @@ class UndatedOrder:
     days_open: int
 
 
+@historical
 def orders_without_a_date(tx: Transaction, *, as_of: date) -> list[UndatedOrder]:
     """Every open order with no requested date, the oldest first."""
     offset = warehouse.offset_hours(tx)

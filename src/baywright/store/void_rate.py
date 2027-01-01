@@ -13,13 +13,11 @@ of the mistake rather than the number of them.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import bill_totals
-
-BASIS_POINTS: Final[int] = 10_000
+from baywright.store.report_shares import share_of
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,7 +34,7 @@ class VoidMonth:
         """The cancelled part of the month's bills, in basis points."""
         if self.issued == 0:
             return 0
-        return round(self.voided * BASIS_POINTS / self.issued)
+        return share_of(self.voided, self.issued)
 
 
 def by_month(tx: Transaction) -> list[VoidMonth]:

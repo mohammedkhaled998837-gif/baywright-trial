@@ -217,7 +217,7 @@ def test_terms_and_a_due_date_are_both_nullable(database: Database) -> None:
             "SELECT version FROM schema_migrations ORDER BY version"
         )
     ]
-    assert versions[-2:] == [28, 29]
+    assert versions[-3:] == [28, 29, 30]
     partner_columns = {
         row["name"] for row in database.read().query_all("PRAGMA table_info(partner)")
     }

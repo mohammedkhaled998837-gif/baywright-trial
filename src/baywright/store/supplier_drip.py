@@ -15,9 +15,10 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Final
 
+from baywright.clock import SystemClock
 from baywright.db.connection import Transaction
 from baywright.store import partners, receiving
 
@@ -40,7 +41,7 @@ def dripping_suppliers(
     now: datetime | None = None,
 ) -> list[DripSupplier]:
     """Every supplier with three or more deliveries in the last week, the busiest first."""
-    moment = now or datetime.now(tz=timezone.utc)
+    moment = now or SystemClock().now()
     since = moment - timedelta(days=WINDOW_DAYS)
     per_supplier: dict[str, int] = defaultdict(int)
     for receipt in receiving.list_receipts(tx):

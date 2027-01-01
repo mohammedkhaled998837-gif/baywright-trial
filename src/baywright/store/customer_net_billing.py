@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import credit_notes, invoicing
+from baywright.store import balance, credit_notes, invoicing
 from baywright.store.report_shares import share_of
 
 _share_of = share_of
@@ -46,13 +46,13 @@ def by_customer(tx: Transaction) -> list[tuple[CustomerNet, int]]:
             continue
         customer = invoice.customer_code or invoice.customer_id or "unknown"
         owners[invoice.id] = customer
-        billed[customer] = billed.get(customer, 0) + invoice.subtotal.cents
+        billed[customer] = billed.get(customer, 0) + balance.billed_net(tx, invoice).cents
     credited: dict[str, int] = {}
     for credit in credit_notes.credit_notes(tx):
         if credit.invoice_id not in owners:
             continue
         customer = owners[credit.invoice_id]
-        credited[customer] = credited.get(customer, 0) + credit.amount.cents
+        credited[customer] = credited.get(customer, 0) + credit.net.cents
     whole = sum(billed.get(customer, 0) - credited.get(customer, 0) for customer in billed)
     found = [
         CustomerNet(

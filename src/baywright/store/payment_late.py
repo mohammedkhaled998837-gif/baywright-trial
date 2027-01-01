@@ -19,11 +19,12 @@ from typing import Final
 from baywright.clock import from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money
+from baywright.store import warehouse
 
 PAID: Final[str] = (
     "SELECT bill.number AS number, COALESCE(partner.code, '') AS customer, "
     "bill.due_on AS due_on, payment.paid_at AS paid_at, payment.amount_cents AS cents "
-    "FROM invoice_payment payment "
+    "FROM active_payment payment "
     "JOIN invoice bill ON bill.id = payment.invoice_id "
     "LEFT JOIN partner ON partner.id = bill.customer_id "
     "WHERE bill.due_on IS NOT NULL "
@@ -65,7 +66,7 @@ def payments(tx: Transaction) -> list[LatePayment]:
             invoice=str(row["number"]),
             customer=str(row["customer"]),
             due_on=date.fromisoformat(str(row["due_on"])),
-            paid_on=from_text(str(row["paid_at"])).date(),
+            paid_on=warehouse.calendar_day(tx, from_text(str(row["paid_at"]))),
             amount=Money(int(row["cents"])),
         )
         for row in rows

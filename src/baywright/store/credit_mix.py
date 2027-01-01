@@ -20,7 +20,7 @@ from typing import Final
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
 from baywright.scaled import Rounding
-from baywright.store import credit_notes, invoicing
+from baywright.store import balance, credit_notes, invoicing
 
 BASIS_POINTS: Final[int] = 10_000
 
@@ -46,7 +46,10 @@ class CreditReason:
 def by_reason(tx: Transaction) -> list[CreditReason]:
     """Every reason a credit has been given for, the most expensive first."""
     running: dict[str, list[int]] = {}
+    live = {i.id for i in invoicing.list_invoices(tx) if i.voided_at is None}
     for credit in credit_notes.credit_notes(tx):
+        if credit.invoice_id not in live:
+            continue
         row = running.setdefault(credit.reason, [0, 0])
         row[0] += 1
         row[1] += credit.amount.cents
@@ -60,7 +63,11 @@ def by_reason(tx: Transaction) -> list[CreditReason]:
 def billed(tx: Transaction) -> Money:
     """What the bills still standing charge, which the credits are a share of."""
     return sum_money(
-        [invoice.subtotal for invoice in invoicing.list_invoices(tx) if invoice.voided_at is None]
+        [
+            balance.billed_gross(tx, invoice)
+            for invoice in invoicing.list_invoices(tx)
+            if invoice.voided_at is None
+        ]
     )
 
 

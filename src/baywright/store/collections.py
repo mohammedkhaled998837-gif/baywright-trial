@@ -50,7 +50,7 @@ class CollectionsReport:
 def _last_payment(tx: Transaction, invoice_id: str, *, offset: int) -> date | None:
     """The warehouse day the last money against one invoice arrived, if any did."""
     row = tx.query_one(
-        "SELECT MAX(paid_at) AS last_paid FROM invoice_payment WHERE invoice_id = ?",
+        "SELECT MAX(paid_at) AS last_paid FROM active_payment WHERE invoice_id = ?",
         (invoice_id,),
     )
     if row is None or row["last_paid"] is None:

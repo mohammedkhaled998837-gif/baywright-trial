@@ -20,6 +20,7 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import LotStatus
 from baywright.store import items, lots, stock, warehouse
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +51,7 @@ class HoldReport:
         return total
 
 
+@historical
 def report(tx: Transaction, *, as_of: date, limit: int | None = None) -> HoldReport:
     """Read the held lots that still hold stock, the oldest hold first."""
     offset = warehouse.offset_hours(tx)

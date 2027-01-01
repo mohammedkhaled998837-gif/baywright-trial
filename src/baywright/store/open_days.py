@@ -19,6 +19,7 @@ from baywright.clock import day_of, from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import balance, invoicing, partners, warehouse
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +32,7 @@ class BookAge:
     worst_days: int
 
 
+@historical
 def age(tx: Transaction, *, as_of: date, customer: str | None = None) -> BookAge:
     """The money-weighted age of the open book as of a day.
 
@@ -42,6 +44,7 @@ def age(tx: Transaction, *, as_of: date, customer: str | None = None) -> BookAge
     bills = 0
     owed_cents = 0
     weighted = 0
+    positive = 0
     worst = 0
     for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
@@ -49,16 +52,17 @@ def age(tx: Transaction, *, as_of: date, customer: str | None = None) -> BookAge
         if code is not None and invoice.customer_code != code:
             continue
         cents = balance.outstanding_of(tx, invoice.id).cents
+        owed_cents += cents
         if cents <= 0:
             continue
         days = max(0, (as_of - day_of(from_text(invoice.issued_at), offset_hours=offset)).days)
         bills += 1
-        owed_cents += cents
+        positive += cents
         weighted += cents * days
         worst = max(worst, days)
     return BookAge(
         bills=bills,
         owed=Money(owed_cents),
-        days=0 if owed_cents == 0 else round(weighted / owed_cents),
+        days=0 if positive == 0 else round(weighted / positive),
         worst_days=worst,
     )

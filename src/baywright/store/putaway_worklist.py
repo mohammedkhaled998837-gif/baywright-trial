@@ -21,6 +21,7 @@ from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, receiving, warehouse
+from baywright.store.history import historical
 
 PLACED: Final[str] = (
     "SELECT COALESCE(SUM(m.quantity_milli), 0) AS placed "
@@ -81,6 +82,7 @@ def _placed_milli(tx: Transaction, item_id: str, lot_code: str | None) -> int:
     return sum(int(row["placed"]) for row in tx.query_all(PLACED, (item_id, lot_code)))
 
 
+@historical
 def worklist(
     tx: Transaction, *, as_of: date, limit: int | None = None, sku: str | None = None
 ) -> Worklist:

@@ -22,7 +22,8 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import MoveKind, RecordStatus
 from baywright.store import items as item_store
-from baywright.store import stock
+from baywright.store import stock, warehouse
+from baywright.store.history import historical
 
 DEFAULT_WINDOW_DAYS: Final[int] = 180
 
@@ -46,12 +47,13 @@ def _last_shipped(tx: Transaction) -> dict[str, date]:
         (MoveKind.SHIPMENT.value,),
     )
     return {
-        str(row["item_id"]): from_text(str(row["last_at"])).date()
+        str(row["item_id"]): warehouse.calendar_day(tx, from_text(str(row["last_at"])))
         for row in rows
         if row["last_at"] is not None
     }
 
 
+@historical
 def report(
     tx: Transaction, *, as_of: date, window_days: int = DEFAULT_WINDOW_DAYS
 ) -> list[SlowItem]:

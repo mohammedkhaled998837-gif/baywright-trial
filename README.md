@@ -440,6 +440,45 @@ Every command accepts `--json` for machine-readable output and returns a
 documented exit status: `0` when the question was answered, `1` for a negative
 or partial answer, `2` when the input or environment could not be used.
 
+## Correcting a paid storage bill
+
+Suppose customer C1 stored ten units in a pick location throughout November.
+The period includes 1 November and ends just before 1 December. At 0.11 per
+unit-day for fourteen days and 0.20 for sixteen, the bill is 47.40 before
+tax and 54.04 with 14% tax.
+
+```bash
+bay billing rate set --kind pick --rate 0.11 --from 2026-11-01
+bay billing rate set --kind pick --rate 0.20 --from 2026-11-15
+bay billing run --from 2026-11-01 --to 2026-12-01
+bay invoice issue --number I1 --customer C1 --from 2026-11-01 --to 2026-12-01 --tax-percent 14
+bay invoice pay I1 --amount 54.04 --reference T1
+bay invoice credit I1 --amount 12 --includes-tax --reason "Service overcharge"
+bay invoice show I1
+bay invoice refund I1 --amount 12 --reason "Returned to customer"
+bay invoice statement I1
+```
+
+The credit leaves 12.00 held for C1. The refund returns the balance to 0.00.
+To use that money on a later bill instead, run
+`bay invoice apply I1 --to I2 --amount 12` before refunding it.
+To reverse a receipt or refund, use its ID with
+`bay invoice cancel ENTRY_ID --reason "Wrong amount"`. A cancellation
+keeps the original entry and takes effect on its own day.
+
+For a count error, use the charge ID printed by the run. For example,
+`bay billing correct CHARGE_ID --quantity 8 --reason "Count checked"`
+changes ten units to eight across both rates. This reduces the bill by
+9.48 plus 1.33 tax. Use this command on its own for that correction.
+It already posts the difference on a live invoice. Before issue it
+changes the unbilled price directly.
+
+Service reports group a period by its first day. Cash movements use the
+warehouse day they happened. A negative balance means money held for
+the customer. Use `bay report aging --as-of 2026-12-01` for the closing
+position on that day. An event entered with an earlier effective date
+counts from that date.
+
 ## Data model
 
 The ledger is the core. Every quantity that enters, moves inside, or leaves the

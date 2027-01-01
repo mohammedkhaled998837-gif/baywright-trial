@@ -14,10 +14,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.scaled import Rounding
-from baywright.store import payments
+from baywright.store import payments, warehouse
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,9 +41,11 @@ class PaidMonth:
 
 def by_month(tx: Transaction) -> list[PaidMonth]:
     """Every month with a payment in it, oldest month first."""
+    offset = warehouse.offset_hours(tx)
     running: dict[str, list[int]] = {}
     for payment in payments.payments(tx):
-        month = f"{payment.paid_at.year:04d}-{payment.paid_at.month:02d}"
+        local_day = day_of(payment.paid_at, offset_hours=offset)
+        month = f"{local_day.year:04d}-{local_day.month:02d}"
         row = running.setdefault(month, [0, 0])
         row[0] += 1
         row[1] += payment.amount.cents

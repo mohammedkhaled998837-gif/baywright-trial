@@ -30,7 +30,7 @@ from baywright.store import place_age
 @click.pass_obj
 def place_age_command(app: AppContext, days: int, as_of: str | None, csv_target: str | None) -> int:
     """Which places hold stock older than the mark, the oldest first."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(place_age.report, as_of=day, days=days)
     return emit_report(
         app,

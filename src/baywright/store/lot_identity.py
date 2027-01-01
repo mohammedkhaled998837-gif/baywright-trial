@@ -17,13 +17,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
 
-from baywright.clock import Clock, to_text
+from baywright.clock import Clock, day_of, local_date, to_text
 from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.ids import IdFactory
 from baywright.spec.base import validate_spec
 from baywright.spec.lot import LotSpec
-from baywright.store import audit, lots, support
+from baywright.store import audit, corrections, lots, support, warehouse
 
 MAX_ROWS: Final[int] = 500
 
@@ -35,6 +35,7 @@ class LotIdentityChange:
     code: str
     field: str
     after: str
+    changes: tuple[corrections.Revision, ...] = ()
 
 
 def set_code(
@@ -96,6 +97,9 @@ def set_received(
 ) -> LotIdentityChange:
     """Record the day a lot actually arrived."""
     current = lots.require(tx, lot_id)
+    offset = warehouse.offset_hours(tx)
+    if day_of(received_at, offset_hours=offset) > local_date(clock, offset_hours=offset):
+        raise ConflictError("a lot received day cannot be in the future", field="received")
     spec = validate_spec(
         LotSpec,
         code=current.code,
@@ -127,6 +131,17 @@ def set_received(
             "after": to_text(spec.received_at),
         },
     )
+    revised = corrections.received(
+        tx,
+        ids=ids,
+        clock=clock,
+        actor=actor,
+        lot_id=lot_id,
+        day=day_of(received_at, offset_hours=offset),
+    )
     return LotIdentityChange(
-        code=current.code, field="received", after=spec.received_at.date().isoformat()
+        code=current.code,
+        field="received",
+        after=day_of(spec.received_at, offset_hours=offset).isoformat(),
+        changes=tuple(revised),
     )

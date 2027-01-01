@@ -19,6 +19,7 @@ from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, lots, partners, stock, warehouse
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +40,7 @@ class LotDetail:
     places: int
 
 
+@historical
 def detail(tx: Transaction, *, reference: str, as_of: date) -> LotDetail:
     """The full record of one lot, named by its identifier or by its code."""
     offset = warehouse.offset_hours(tx)

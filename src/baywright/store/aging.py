@@ -23,6 +23,7 @@ from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.money import Money
 from baywright.store import balance, invoicing, warehouse
+from baywright.store.history import historical
 
 Bands = tuple[tuple[str, int, int | None], ...]
 
@@ -91,6 +92,7 @@ class AgingBucket:
     currency: str
     open: Money
     promised: Money = Money(0)
+    held_money: Money = Money(0)
 
 
 def label_for(days: int, bands: Bands = BUCKETS) -> str:
@@ -101,6 +103,7 @@ def label_for(days: int, bands: Bands = BUCKETS) -> str:
     return bands[0][0]
 
 
+@historical
 def open_invoices(
     tx: Transaction, *, as_of: date, customer: str | None = None
 ) -> list[OpenInvoice]:
@@ -116,7 +119,7 @@ def open_invoices(
         if customer is not None and invoice.customer_code != customer:
             continue
         open_money = balance.outstanding_of(tx, invoice.id)
-        if open_money.cents <= 0:
+        if open_money.cents == 0:
             continue
         issued_on = day_of(from_text(invoice.issued_at), offset_hours=offset)
         found.append(
@@ -133,6 +136,7 @@ def open_invoices(
     return found
 
 
+@historical
 def buckets(
     tx: Transaction,
     *,
@@ -146,12 +150,13 @@ def buckets(
     ``promised`` carries the open cents per invoice that a customer has given a date for,
     so a band can say how much of its money is expected on a promise rather than on hope.
     """
-    totals: dict[str, list[int]] = {label: [0, 0, 0] for label, _low, _high in bands}
+    totals: dict[str, list[int]] = {label: [0, 0, 0, 0] for label, _low, _high in bands}
     currency = ""
     for invoice in open_invoices(tx, as_of=as_of, customer=customer):
         band = label_for(invoice.days_open, bands)
         totals[band][0] += 1
         totals[band][1] += invoice.open.cents
+        totals[band][3] += max(0, -invoice.open.cents)
         if promised is not None:
             totals[band][2] += promised.get(invoice.number, 0)
         currency = currency or invoice.currency
@@ -162,8 +167,9 @@ def buckets(
             currency=currency,
             open=Money(cents),
             promised=Money(on_promise),
+            held_money=Money(held),
         )
-        for label, (count, cents, on_promise) in totals.items()
+        for label, (count, cents, on_promise, held) in totals.items()
     )
 
 
@@ -181,6 +187,7 @@ class BandShift:
         return Money(self.after.cents - self.before.cents)
 
 
+@historical
 def shift(
     tx: Transaction,
     *,
@@ -222,8 +229,10 @@ class CustomerAging:
     open: Money
     disputed: Money = Money(0)
     promised: Money = Money(0)
+    held_money: Money = Money(0)
 
 
+@historical
 def by_customer(
     tx: Transaction,
     *,
@@ -242,8 +251,9 @@ def by_customer(
     totals: dict[str, list[int]] = {}
     currency = ""
     for invoice in open_invoices(tx, as_of=as_of):
-        row = totals.setdefault(invoice.customer, [0] * (len(labels) + 3))
+        row = totals.setdefault(invoice.customer, [0] * (len(labels) + 4))
         row[labels.index(label_for(invoice.days_open, bands))] += invoice.open.cents
+        row[-4] += max(0, -invoice.open.cents)
         row[-3] += invoice.open.cents
         if invoice.disputed:
             row[-2] += invoice.open.cents
@@ -257,6 +267,7 @@ def by_customer(
             counts=tuple(values[: len(labels)]),
             amounts=tuple(Money(cents) for cents in values[: len(labels)]),
             open=Money(values[-3]),
+            held_money=Money(values[-4]),
             disputed=Money(values[-2]),
             promised=Money(values[-1]),
         )

@@ -20,6 +20,7 @@ from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import locations, stock, warehouse
+from baywright.store.history import historical
 
 DEFAULT_DAYS: Final[int] = 90
 
@@ -51,6 +52,7 @@ class AgeByPlace:
         return total
 
 
+@historical
 def report(
     tx: Transaction, *, as_of: date, days: int = DEFAULT_DAYS, limit: int | None = None
 ) -> AgeByPlace:

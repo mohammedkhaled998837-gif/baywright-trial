@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
-from baywright.store import invoicing, payments
+from baywright.store import balance, invoicing, payments
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +40,7 @@ def bills(tx: Transaction) -> list[OverpaidBill]:
         if invoice.voided_at is not None:
             continue
         customer = invoice.customer_code or invoice.customer_id or "unknown"
-        owners[invoice.id] = (customer, invoice.number, invoice.total.cents)
+        owners[invoice.id] = (customer, invoice.number, balance.before_payment(tx, invoice).cents)
     received: dict[str, int] = {}
     for payment in payments.payments(tx):
         if payment.invoice_id not in owners:

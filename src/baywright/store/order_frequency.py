@@ -18,7 +18,8 @@ from typing import Final
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import PartnerRole
-from baywright.store import orders, partners
+from baywright.store import orders, partners, warehouse
+from baywright.store.history import historical
 
 DEFAULT_WINDOW_DAYS: Final[int] = 90
 
@@ -41,6 +42,7 @@ class CustomerFrequency:
         return Quantity(self.quantity.milli // self.orders)
 
 
+@historical
 def report(
     tx: Transaction, *, as_of: date, window_days: int = DEFAULT_WINDOW_DAYS
 ) -> list[CustomerFrequency]:
@@ -49,7 +51,7 @@ def report(
     codes = partners.codes_by_id(tx)
     buckets: dict[str, dict[str, object]] = {}
     for order in orders.list_orders(tx):
-        day = order.created_at.date()
+        day = warehouse.calendar_day(tx, order.created_at)
         if day.toordinal() < since:
             continue
         code = codes.get(order.customer_id)

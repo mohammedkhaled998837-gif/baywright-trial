@@ -20,6 +20,7 @@ from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import expiry_soon, partners
 from baywright.store import lots as lot_store
+from baywright.store.history import historical
 
 UNKNOWN: Final[str] = "no supplier"
 
@@ -51,6 +52,7 @@ class ExpiryBySupplier:
         return total
 
 
+@historical
 def report(
     tx: Transaction,
     *,

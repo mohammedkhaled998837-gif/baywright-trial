@@ -43,7 +43,7 @@ def draft_receipts_command(
     app: AppContext, as_of: str | None, older_than: int | None, csv_target: str | None
 ) -> int:
     """Which deliveries were opened and never posted, the oldest first."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(draft_receipts.report, as_of=day)
     if older_than is not None:
         found = [row for row in found if row.days_open >= older_than]

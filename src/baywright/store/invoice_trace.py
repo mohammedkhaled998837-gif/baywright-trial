@@ -17,6 +17,7 @@ from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.money import Money
+from baywright.store import balance as balances
 from baywright.store import invoicing, support
 
 MAX_ROWS: Final[int] = 500
@@ -52,6 +53,7 @@ def trace(tx: Transaction, *, number: str) -> BillTrace:
         "UNION ALL "
         "SELECT credited_at AS at, 'credit' AS kind, -amount_cents AS cents, reason AS reference "
         "FROM invoice_credit WHERE invoice_id = ? "
+        "UNION ALL SELECT occurred_at,kind,cents,reason FROM action_entry WHERE invoice_id=? "
         "ORDER BY at"
     )
     entries = tuple(
@@ -61,7 +63,7 @@ def trace(tx: Transaction, *, number: str) -> BillTrace:
             amount=Money(int(row["cents"])),
             reference=str(row["reference"]),
         )
-        for row in tx.query_all(statement, (invoice.id, invoice.id))
+        for row in tx.query_all(statement, (invoice.id, invoice.id, invoice.id))
     )
-    balance = Money(invoice.total.cents - sum(entry.amount.cents for entry in entries))
+    balance = balances.outstanding_of(tx, invoice.id)
     return BillTrace(number=invoice.number, total=invoice.total, entries=entries, balance=balance)

@@ -106,3 +106,14 @@ def from_text(text: str) -> datetime:
 def optional_text(value: datetime | None) -> str | None:
     """Render a timestamp for storage, keeping an absent one absent."""
     return None if value is None else to_text(value)
+
+
+def day_from_text(text: str, *, field: str) -> date:
+    """Require the calendar spelling, including the two hyphens."""
+    try:
+        day = date.fromisoformat(text)
+    except ValueError as exc:
+        raise InputError("date is not in YYYY-MM-DD form", field=field, value=text) from exc
+    if day.isoformat() != text:
+        raise InputError("date is not in YYYY-MM-DD form", field=field, value=text)
+    return day

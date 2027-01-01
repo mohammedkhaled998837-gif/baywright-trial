@@ -11,11 +11,7 @@ twice, and a period that has not finished yet would bill days the warehouse has
 not held stock for, so both are refused. A day starts at the warehouse's own
 offset, not at UTC: the facility closes its books on its own midnight.
 
-The rate that prices a charge is the one in force on the first day of the period.
-A tariff that changes mid-period is therefore a mid-period cut-off, which is what
-a customer can check against their contract; the alternative - pricing each day
-at whatever rate applied that day - produces a total nobody can recompute from
-the invoice.
+Each change of tariff starts a new line within the same billing period.
 
 Only placed stock is billed. Stock that has been received but not put away is
 sitting on the dock, which is not a storage location and has no rate.
@@ -25,11 +21,11 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Final
 
-from baywright.clock import Clock, from_text, to_text
+from baywright.clock import Clock, day_start, from_text, local_date, to_text
 from baywright.db.connection import Transaction
 from baywright.errors import ConflictError, NotFoundError
 from baywright.ids import IdFactory
@@ -87,6 +83,9 @@ class StorageCharge:
     amount: Money
     owner_id: str | None = None
     owner: str | None = None
+    segment_start: date | None = None
+    segment_end: date | None = None
+    rate_id: str | None = None
 
 
 def _row_of(tx: Transaction, table: str, identifier: str, entity: str) -> sqlite3.Row:
@@ -122,6 +121,9 @@ def _to_charge(row: sqlite3.Row) -> StorageCharge:
         amount=Money(int(row["amount_cents"])),
         owner_id=support.text_or_none(row["owner_id"]),
         owner=support.text_or_none(row["owner"]),
+        segment_start=date.fromisoformat(str(row["segment_start"] or row["period_start"])),
+        segment_end=date.fromisoformat(str(row["segment_end"] or row["period_end"])),
+        rate_id=support.text_or_none(row["rate_id"]),
     )
 
 
@@ -214,17 +216,6 @@ def rate_on(tx: Transaction, kind: LocationKind, on: date) -> StorageRate | None
     return None if row is None else _to_rate(row)
 
 
-def _offset(tx: Transaction) -> timedelta:
-    """How far the warehouse's own day sits from UTC."""
-    record = warehouse_store.get(tx)
-    return timedelta(hours=0 if record is None else record.timezone_offset_hours)
-
-
-def _day_start(moment: date, *, offset: timedelta = timedelta(0)) -> datetime:
-    """The instant the warehouse's day begins, in UTC."""
-    return datetime.combine(moment, time.min, tzinfo=timezone.utc) - offset
-
-
 HeldKey = tuple[str, str, str | None, str | None]
 
 
@@ -238,7 +229,14 @@ def _held_key(row: sqlite3.Row) -> HeldKey:
     )
 
 
-def _quantity_days(tx: Transaction, *, start: datetime, end: datetime) -> dict[HeldKey, int]:
+def quantity_days(
+    tx: Transaction,
+    *,
+    start: datetime,
+    end: datetime,
+    adjusted: HeldKey | None = None,
+    arrival: datetime | None = None,
+) -> dict[HeldKey, int]:
     """Milli-unit-days each placed (location, item, lot, owner) held over the window.
 
     Accrued in milli-unit-seconds so a move halfway through a day is exact, then
@@ -246,10 +244,29 @@ def _quantity_days(tx: Transaction, *, start: datetime, end: datetime) -> dict[H
     balance; moves inside it stop the clock, apply, and restart it.
     """
     rows = tx.query_all(
-        "SELECT location_id, item_id, lot_id, owner_id, occurred_at, quantity_milli "
-        "FROM stock_move WHERE location_id IS NOT NULL AND occurred_at < ? "
-        "ORDER BY occurred_at, id",
-        (to_text(end),),
+        """
+        WITH placements AS (
+            SELECT id, ROW_NUMBER() OVER (
+                PARTITION BY location_id,item_id,lot_id,owner_id ORDER BY occurred_at,id
+            ) AS position
+            FROM stock_move WHERE quantity_milli>0 AND location_id IS NOT NULL
+        ), movements AS (
+            SELECT m.location_id,m.item_id,m.lot_id,m.owner_id,m.quantity_milli,m.id,
+                   CASE WHEN p.position=1
+                        THEN COALESCE(CASE WHEN m.location_id=? AND m.item_id=? AND m.lot_id IS ?
+                                  AND m.owner_id IS ? THEN ? END, a.arrived_at, m.occurred_at)
+                        ELSE m.occurred_at END AS effective
+            FROM stock_move m LEFT JOIN placements p ON p.id=m.id
+            LEFT JOIN lot_start a ON a.lot_id=m.lot_id AND m.reference_type='putaway'
+            WHERE m.location_id IS NOT NULL
+        )
+        SELECT *,effective AS occurred_at FROM movements WHERE effective < ? ORDER BY effective,id
+        """,
+        (
+            *(adjusted or (None, None, None, None)),
+            None if arrival is None else to_text(arrival),
+            to_text(end),
+        ),
     )
     held: dict[HeldKey, int] = {}
     since: dict[HeldKey, datetime] = {}
@@ -271,15 +288,31 @@ def _quantity_days(tx: Transaction, *, start: datetime, end: datetime) -> dict[H
     for key, quantity in held.items():
         previous = since.get(key, start)
         accrued[key] = accrued.get(key, 0) + quantity * int((end - previous).total_seconds())
-    return {
-        key: whole_units(
-            Decimal(seconds) / Decimal(SECONDS_PER_DAY),
-            scale=1,
-            rounding=Rounding.HALF_UP,
-            field="quantity_days",
-        )
-        for key, seconds in accrued.items()
-    }
+    return {key: milli_days(seconds) for key, seconds in accrued.items()}
+
+
+def milli_days(milli_seconds: int) -> int:
+    """Round the accrued milli-unit-seconds once, at the end of each rate span."""
+    return whole_units(
+        Decimal(milli_seconds) / Decimal(SECONDS_PER_DAY),
+        scale=1,
+        rounding=Rounding.HALF_UP,
+        field="quantity_days",
+    )
+
+
+def first_placement(tx: Transaction, key: HeldKey) -> datetime | None:
+    """The first units on the shelf determine when a free period can begin."""
+    row = tx.query_one(
+        """
+        SELECT COALESCE(a.arrived_at,m.occurred_at) AS stamp
+        FROM stock_move m LEFT JOIN lot_start a ON a.lot_id=m.lot_id AND m.reference_type='putaway'
+        WHERE m.location_id=? AND m.item_id=? AND m.lot_id IS ? AND m.owner_id IS ?
+        AND quantity_milli>0 ORDER BY m.occurred_at,m.id LIMIT 1
+    """,
+        key,
+    )
+    return None if row is None else from_text(row["stamp"])
 
 
 def run(
@@ -292,72 +325,133 @@ def run(
     period_end: date,
 ) -> list[StorageCharge]:
     """Price the storage held over a period and issue one charge per owner, place, item and lot."""
-    offset = _offset(tx)
+    offset = warehouse_store.offset_hours(tx)
     tariff.check_period(
         tx,
         charge_table="storage_charge",
         period_start=period_start,
         period_end=period_end,
-        today=(clock.now() + offset).date(),
+        today=local_date(clock, offset_hours=offset),
         overlap="this period is already billed",
     )
     kinds = {
         str(row["id"]): LocationKind(str(row["kind"]))
         for row in tx.query_all("SELECT id, kind FROM location")
     }
-    days = (period_end - period_start).days
-    held = _quantity_days(
-        tx,
-        start=_day_start(period_start, offset=offset),
-        end=_day_start(period_end, offset=offset),
-    )
     issued: list[StorageCharge] = []
-    for location_id, item_id, lot_id, owner_id in sorted(
-        held, key=lambda key: tuple(value or "" for value in key)
-    ):
-        quantity_days = held[location_id, item_id, lot_id, owner_id]
-        if quantity_days <= 0:
-            continue
-        kind = kinds.get(location_id)
-        rate = None if kind is None else rate_on(tx, kind, period_start)
-        if rate is None:
-            continue
-        amount = price_of(
-            quantity_days_milli=quantity_days,
-            cents_per_unit_day=rate.cents_per_unit_day,
-            tiers=tiers_of(tx, rate.id),
-        )
-        charge_id = support.audited_insert(
-            tx,
-            ids=ids,
-            clock=clock,
-            actor=actor,
-            table="storage_charge",
-            prefix=CHARGE_PREFIX,
-            values={
-                "period_start": period_start.isoformat(),
-                "period_end": period_end.isoformat(),
-                "days": days,
-                "location_id": location_id,
-                "item_id": item_id,
-                "lot_id": lot_id,
-                "owner_id": owner_id,
-                "quantity_days_milli": quantity_days,
-                "cents_per_unit_day": rate.cents_per_unit_day,
-                "currency": rate.currency,
-                "amount_cents": amount.cents,
-            },
-            detail={
-                "period_start": period_start.isoformat(),
-                "period_end": period_end.isoformat(),
-                "location_id": location_id,
-                "owner_id": owner_id,
-                "amount": amount.format(),
-                "currency": rate.currency,
-            },
-        )
-        issued.append(require_charge(tx, charge_id))
+    for kind in sorted(set(kinds.values()), key=lambda k: k.value):
+        spans = segments(tx, kind, period_start, period_end)
+        usage = [
+            quantity_days(
+                tx,
+                start=day_start(start, offset_hours=offset),
+                end=day_start(end, offset_hours=offset),
+            )
+            for start, end, _ in spans
+        ]
+        # Keep the other rate spans for a priced stock line, even when its
+        # first day is later corrected across a tariff boundary.
+        keys = {
+            key
+            for held in usage
+            for key, value in held.items()
+            if value > 0 and kinds.get(key[0]) == kind
+        }
+        for (start, end, rate), held in zip(spans, usage, strict=True):
+            issued.extend(
+                save_charge(
+                    tx,
+                    ids=ids,
+                    clock=clock,
+                    actor=actor,
+                    period_start=period_start,
+                    period_end=period_end,
+                    start=start,
+                    end=end,
+                    rate=rate,
+                    key=key,
+                    quantity_days=max(0, held.get(key, 0)),
+                )
+                for key in sorted(keys, key=lambda k: tuple(value or "" for value in k))
+            )
     return issued
+
+
+def segments(
+    tx: Transaction, kind: LocationKind, start: date, end: date
+) -> list[tuple[date, date, StorageRate]]:
+    """Partition a half-open service period only at changes for this location kind."""
+    boundaries = [
+        start,
+        *sorted(
+            r.effective_from
+            for r in list_rates(tx, kind=kind)
+            if r.status == RecordStatus.ACTIVE and start < r.effective_from < end
+        ),
+        end,
+    ]
+    result = []
+    for left, right in zip(boundaries[:-1], boundaries[1:], strict=True):
+        rate = rate_on(tx, kind, left)
+        if rate is not None:
+            result.append((left, right, rate))
+    return result
+
+
+def save_charge(
+    tx: Transaction,
+    *,
+    ids: IdFactory,
+    clock: Clock,
+    actor: str,
+    period_start: date,
+    period_end: date,
+    start: date,
+    end: date,
+    rate: StorageRate,
+    key: HeldKey,
+    quantity_days: int,
+) -> StorageCharge:
+    location_id, item_id, lot_id, owner_id = key
+    days = (end - start).days
+    amount = price_of(
+        quantity_days_milli=quantity_days,
+        cents_per_unit_day=rate.cents_per_unit_day,
+        tiers=tiers_of(tx, rate.id),
+    )
+    charge_id = support.audited_insert(
+        tx,
+        ids=ids,
+        clock=clock,
+        actor=actor,
+        table="storage_charge",
+        prefix=CHARGE_PREFIX,
+        values={
+            "period_start": period_start.isoformat(),
+            "period_end": period_end.isoformat(),
+            "days": days,
+            "segment_start": start.isoformat(),
+            "segment_end": end.isoformat(),
+            "rate_id": rate.id,
+            "location_id": location_id,
+            "item_id": item_id,
+            "lot_id": lot_id,
+            "owner_id": owner_id,
+            "quantity_days_milli": quantity_days,
+            "cents_per_unit_day": rate.cents_per_unit_day,
+            "currency": rate.currency,
+            "amount_cents": amount.cents,
+        },
+        detail={
+            "period_start": period_start.isoformat(),
+            "period_end": period_end.isoformat(),
+            "location_id": location_id,
+            "owner_id": owner_id,
+            "amount": amount.format(),
+            "currency": rate.currency,
+        },
+    )
+    return require_charge(tx, charge_id)
 
 
 CHARGES = (
@@ -384,7 +478,7 @@ def charges(
     support.check_page_size(limit)
     rows = tx.query_page(
         CHARGES + " WHERE (? IS NULL OR period_start = ?) AND (? IS NULL OR period_end = ?) "
-        "ORDER BY period_start DESC, location_id, item_id LIMIT ?",
+        "ORDER BY period_start DESC, location_id, item_id, segment_start LIMIT ?",
         (
             None if period_start is None else period_start.isoformat(),
             None if period_start is None else period_start.isoformat(),

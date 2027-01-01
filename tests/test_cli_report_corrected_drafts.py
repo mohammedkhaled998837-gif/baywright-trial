@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from tests.conftest import Invoke, seed_open_order
+from tests.desk_day import DESK
 
-SOON = (datetime.now(tz=timezone.utc).date() + timedelta(days=5)).isoformat()
+SOON = (DESK.date() + timedelta(days=5)).isoformat()
 
 
 def test_a_corrected_receipt_appears(invoke: Invoke) -> None:

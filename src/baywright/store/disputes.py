@@ -20,6 +20,7 @@ from baywright.clock import day_of, from_text
 from baywright.db.connection import Transaction
 from baywright.money import Money
 from baywright.store import balance, invoicing, warehouse
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +36,7 @@ class DisputedInvoice:
     reason: str
 
 
+@historical
 def disputes(
     tx: Transaction, *, as_of: date, customer: str | None = None, older_than: int | None = None
 ) -> list[DisputedInvoice]:

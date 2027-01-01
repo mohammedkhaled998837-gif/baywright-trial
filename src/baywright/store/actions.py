@@ -1,0 +1,174 @@
+"""Cash returned, transferred or reversed. Each action is an immutable ledger entry."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+
+from baywright.clock import Clock, day_of, from_text
+from baywright.db.connection import Transaction
+from baywright.errors import ConflictError
+from baywright.ids import IdFactory
+from baywright.money import Money
+from baywright.store import balance, invoicing, support, warehouse
+from baywright.store.history import at_close
+
+
+@dataclass(frozen=True, slots=True)
+class Action:
+    id: str
+    number: str
+    kind: str
+    amount: Money
+    at: str
+    reason: str
+
+
+def record(
+    tx: Transaction,
+    *,
+    ids: IdFactory,
+    clock: Clock,
+    actor: str,
+    invoice: invoicing.Invoice,
+    kind: str,
+    amount: Money,
+    reason: str,
+    stamp: str,
+    target_id: str | None = None,
+    payment_id: str | None = None,
+    refund_id: str | None = None,
+    tax: Money | None = None,
+) -> Action:
+    if not reason.strip():
+        raise ConflictError(f"a {kind} needs a reason")
+    if amount.cents <= 0:
+        raise ConflictError("the amount must be more than zero")
+    identifier = support.audited_insert(
+        tx,
+        ids=ids,
+        clock=clock,
+        actor=actor,
+        table="invoice_action",
+        prefix="act",
+        values={
+            "invoice_id": invoice.id,
+            "amount_cents": amount.cents,
+            "tax_cents": 0 if tax is None else tax.cents,
+            "kind": kind,
+            "reason": reason.strip(),
+            "occurred_at": stamp,
+            "payment_id": payment_id,
+            "refund_id": refund_id,
+            "target_id": target_id,
+        },
+        detail={
+            "invoice": invoice.number,
+            "kind": kind,
+            "amount": amount.format(),
+            "reason": reason.strip(),
+            "target": target_id,
+            "payment": payment_id,
+            "refund": refund_id,
+        },
+    )
+    return Action(identifier, invoice.number, kind, amount, stamp, reason.strip())
+
+
+def cancel(
+    tx: Transaction,
+    *,
+    ids: IdFactory,
+    clock: Clock,
+    actor: str,
+    entry: str,
+    reason: str,
+    on: date | None = None,
+) -> Action:
+    row = tx.query_one(
+        """
+        SELECT i.number,p.amount_cents,p.paid_at AS stamp,'payment' AS kind
+        FROM invoice_payment p JOIN invoice i ON i.id=p.invoice_id WHERE p.id=?
+        UNION ALL
+        SELECT i.number,a.amount_cents,a.occurred_at,'refund'
+        FROM invoice_action a JOIN invoice i ON i.id=a.invoice_id
+        WHERE a.id=? AND a.kind='refund'""",
+        (entry, entry),
+    )
+    if row is None:
+        raise ConflictError("no payment or refund has that ID", entry=entry)
+    if tx.query_one(
+        "SELECT id FROM invoice_action WHERE payment_id=? OR refund_id=?", (entry, entry)
+    ):
+        raise ConflictError("this entry is already cancelled", entry=entry)
+    offset = warehouse.offset_hours(tx)
+    stamp = support.stamp_on(clock, on, field="cancelled-on", offset_hours=offset)
+    if day_of(from_text(stamp), offset_hours=offset) < day_of(
+        from_text(row["stamp"]), offset_hours=offset
+    ):
+        raise ConflictError("a cancellation cannot come before the entry it cancels")
+    invoice = invoicing.require_live(tx, row["number"], purpose="cannot cancel an entry")
+    payment = row["kind"] == "payment"
+    return record(
+        tx,
+        ids=ids,
+        clock=clock,
+        actor=actor,
+        invoice=invoice,
+        kind="cancel-" + str(row["kind"]),
+        amount=Money(int(row["amount_cents"])),
+        reason=reason,
+        stamp=max(stamp, str(row["stamp"])),
+        payment_id=entry if payment else None,
+        refund_id=None if payment else entry,
+    )
+
+
+def spend(
+    tx: Transaction,
+    *,
+    ids: IdFactory,
+    clock: Clock,
+    actor: str,
+    number: str,
+    amount: Money,
+    reason: str,
+    on: date | None = None,
+    target: str | None = None,
+) -> Action:
+    source = invoicing.require_live(tx, number, purpose="no money is held")
+    offset = warehouse.offset_hours(tx)
+    stamp = support.stamp_on(clock, on, field="on", offset_hours=offset)
+    available = balance.held_of(tx, source.id)
+    if on is not None:
+        with at_close(tx, on):
+            earlier = (
+                balance.held_of(tx, source.id) if invoicing.find_by_number(tx, number) else Money(0)
+            )
+        available = Money(min(available.cents, earlier.cents))
+    if amount.cents > available.cents:
+        raise ConflictError(f"only {available.format()} is held on {number}")
+    destination = None
+    if target is not None:
+        other = invoicing.require_live(tx, target, purpose="cannot apply money here")
+        if (
+            other.customer_id != source.customer_id
+            or not source.customer_id
+            or other.currency != source.currency
+        ):
+            raise ConflictError("both bills must have the same customer and currency")
+        if amount.cents > balance.outstanding_of(tx, other.id).cents:
+            raise ConflictError("that exceeds the target invoice balance")
+        destination = other.id
+    return record(
+        tx,
+        ids=ids,
+        clock=clock,
+        actor=actor,
+        invoice=source,
+        kind="refund" if target is None else "apply",
+        amount=amount,
+        reason=reason,
+        stamp=stamp,
+        target_id=destination,
+    )

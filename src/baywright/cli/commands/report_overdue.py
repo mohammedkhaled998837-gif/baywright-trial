@@ -40,7 +40,7 @@ def overdue_command(
     app: AppContext, as_of: str | None, candidate_days: int | None, csv_target: str | None
 ) -> int:
     """Report the bills past the day they were due."""
-    day = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    day = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     database = app.require_database()
     if candidate_days is not None:
         found = overdue.write_off_candidates(

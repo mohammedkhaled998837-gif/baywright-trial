@@ -27,6 +27,7 @@ from baywright.ids import IdFactory
 from baywright.money import sum_money
 from baywright.store import ar, calls, dunning, holds, late_fees, overdue
 from baywright.store import chase as chase_store
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +62,7 @@ def _letters(tx: Transaction, *, as_of: date, within_days: int) -> list[dunning.
     return [letter for letter in drafted if letter is not None]
 
 
+@historical
 def prepare(tx: Transaction, *, as_of: date, within_days: int = 14, weeks: int = 4) -> Brief:
     """Read the book, draft the letters and quote the fees, writing nothing."""
     quotes = late_fees.quote_by_policy(tx, as_of=as_of)

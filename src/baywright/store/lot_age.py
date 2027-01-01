@@ -19,6 +19,7 @@ from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, lots, stock, warehouse
+from baywright.store.history import historical
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +54,7 @@ class AgesByLot:
         return sum(1 for row in self.rows if row.days_left is None)
 
 
+@historical
 def report(
     tx: Transaction, *, as_of: date, limit: int | None = None, sku: str | None = None
 ) -> AgesByLot:

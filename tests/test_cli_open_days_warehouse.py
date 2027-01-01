@@ -31,6 +31,8 @@ def test_the_page_can_be_narrowed_to_one_customer(invoke: Invoke, database: Data
     """The collector's question is about one account, and another code is a different book."""
     a_bill_issued_in_the_evening(invoke, database)
     invoke("partner", "add", "--code", "CUS-2", "--name", "Other Cafe", "--role", "customer")
+    with database.transaction() as tx:
+        tx.execute("UPDATE partner SET created_at='2026-03-30T12:00:00.000000+00:00'")
     mine = json.loads(
         invoke(
             "--json", "report", "open-days", "--as-of", "2026-04-10", "--customer", "CUS-1"

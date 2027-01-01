@@ -16,9 +16,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final
 
+from baywright.clock import day_of
 from baywright.db.connection import Transaction
 from baywright.money import Money, sum_money
-from baywright.store import payments
+from baywright.store import payments, warehouse
 from baywright.store.report_shares import money_share as _share_of
 
 DAYS: Final[tuple[str, ...]] = (
@@ -43,9 +44,11 @@ class DayMoney:
 
 def by_day(tx: Transaction) -> list[tuple[DayMoney, int]]:
     """Each weekday with money on it, Monday first, with its part of the money received."""
+    offset = warehouse.offset_hours(tx)
     running: dict[str, list[int]] = {}
     for payment in payments.payments(tx):
-        day = DAYS[payment.paid_at.weekday()]
+        local_day = day_of(payment.paid_at, offset_hours=offset)
+        day = DAYS[local_day.weekday()]
         row = running.setdefault(day, [0, 0])
         row[0] += 1
         row[1] += payment.amount.cents

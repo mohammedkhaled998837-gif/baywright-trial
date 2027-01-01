@@ -20,6 +20,7 @@ from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.money import Money
 from baywright.store import balance, invoicing
+from baywright.store.history import historical
 
 PAST_DUE: str = "past due"
 
@@ -54,6 +55,7 @@ class CustomerForecast:
     due: Money
 
 
+@historical
 def by_customer(tx: Transaction, *, as_of: date, weeks: int = 4) -> list[CustomerForecast]:
     """Expected receipts per customer inside the window, the biggest first.
 
@@ -87,6 +89,7 @@ def by_customer(tx: Transaction, *, as_of: date, weeks: int = 4) -> list[Custome
     )
 
 
+@historical
 def by_week(tx: Transaction, *, as_of: date, weeks: int = 4) -> Forecast:
     """Expected receipts for the next ``weeks`` weeks, starting from ``as_of``."""
     if weeks < 1:

@@ -19,6 +19,7 @@ from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.money import Money
 from baywright.store import balance, invoicing
+from baywright.store.history import historical
 
 # One page of invoices is what this reads; a bigger book wants a window.
 
@@ -36,6 +37,7 @@ class OverdueInvoice:
     disputed: bool
 
 
+@historical
 def overdue(tx: Transaction, *, as_of: date) -> list[OverdueInvoice]:
     """Every open bill whose due date has passed, the latest one first."""
     found: list[OverdueInvoice] = []
@@ -63,6 +65,7 @@ def overdue(tx: Transaction, *, as_of: date) -> list[OverdueInvoice]:
     return sorted(found, key=lambda entry: (-entry.days_overdue, entry.number))
 
 
+@historical
 def write_off_candidates(
     tx: Transaction, *, as_of: date, older_than_days: int = 90
 ) -> list[OverdueInvoice]:
@@ -81,7 +84,7 @@ def write_off_candidates(
             continue
         if (
             tx.query_one(
-                "SELECT 1 FROM invoice_payment p JOIN invoice i ON i.id = p.invoice_id "
+                "SELECT 1 FROM active_payment p JOIN invoice i ON i.id = p.invoice_id "
                 "WHERE i.number = ? LIMIT 1",
                 (entry.number,),
             )

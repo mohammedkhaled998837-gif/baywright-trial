@@ -32,7 +32,7 @@ def payment_reference_command(
     app: AppContext, as_of: str | None, older_than: int | None, csv_target: str | None
 ) -> int:
     """The payments that came in without a reference to match them by."""
-    today = app.clock.now().date() if as_of is None else day_from_text(as_of, field="as-of")
+    today = app.today() if as_of is None else day_from_text(as_of, field="as-of")
     found = app.read(payment_reference.unreferenced, as_of=today, older_than=older_than)
 
     def closing() -> str:
