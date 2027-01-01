@@ -164,10 +164,20 @@ def _check_constant(
         f"{local(left)} to {local(right)}: {Quantity(units).format()}"
         for left, right, units in spans
     )
-    delta = Quantity(quantity.milli - spans[0][2])
+    held = {units for _, _, units in spans if units}
+    difference, explanation = "DIFFERENCE", ""
+    if len(held) == 1:
+        difference = Quantity(quantity.milli - held.pop()).format()
+    else:
+        # Only the clerk knows which of these quantities the count belongs to.
+        explanation = (
+            "DIFFERENCE is the counted quantity minus the quantity above "
+            "for the stretch that was counted: "
+        )
     raise ConflictError(
         f"stock changed during this period ({details})",
-        hint=f"bay billing correct {charge} --by {delta.format()} --reason {shlex.quote(reason)}",
+        hint=f"{explanation}bay billing correct {charge} --by {difference} "
+        f"--reason {shlex.quote(reason)}",
     )
 
 

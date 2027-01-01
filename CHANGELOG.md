@@ -8,8 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [0.105.0] - 2027-01-01
 
-- Correct changing stock by difference, assign posted receipts, count by owner
-  and return picked orders to shelves under the usual placement rules.
+- Correct changing stock by the difference from the stretch that was counted,
+  assign posted receipts, count by owner and return picked orders to shelves
+  under the usual placement rules.
 - Find missing rates, price skipped work and issue supplemental bills.
 - Show held money separately, check repeat credits and refunds, and require
   release of manual credit holds. Expired lots cannot ship.

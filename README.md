@@ -489,7 +489,8 @@ changes ten units to eight across both rates. This reduces the bill by
 It already posts the difference on a live invoice. Before issue it
 changes the unbilled price directly.
 
-When stock changed, read the quantities in the refusal and run
+When stock changed, the refusal lists the quantity of each stretch. Take
+the stretch that was counted, subtract its quantity from the count and run
 `bay billing correct CHARGE_ID --by -1 --reason "Count checked"`.
 The difference replaces the previous difference. It affects only occupied
 stretches and stops at zero units. Use `--by 0` to restore ledger quantities.

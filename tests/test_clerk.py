@@ -87,6 +87,31 @@ def test_correct_empty_stretch(invoke: Invoke, desk_clock: FixedClock) -> None:
     assert snapshot(invoke, "2027-04-01") == before
 
 
+def test_a_count_on_rising_stock_gets_no_ready_number(
+    invoke: Invoke, desk_clock: FixedClock
+) -> None:
+    day(desk_clock, 3, 1)
+    _warehouse(invoke)
+    _receive(invoke, "C1", "100")
+    rate(invoke, "pick", "0.10")
+    day(desk_clock, 3, 11)
+    _ok(invoke, "count", "open", "--number", "K", "--location", "R1")
+    _ok(invoke, "count", "record", "K", *BOLT, "--counted", "160")
+    _ok(invoke, "count", "post", "K")
+    day(desk_clock, 4, 1)
+    # 100 * 10 days * 0.10 + 160 * 21 days * 0.10 = 100 + 336.
+    charge = result(invoke, "billing", "run", *MARCH)["charges"][0]
+    assert charge["amount"] == "436.00"
+    cmd = ("billing", "correct", charge["id"])
+    refusal = invoke(*cmd, "--quantity", "150", "--reason", "recount").stderr
+    assert ": 100" in refusal
+    assert ": 160" in refusal
+    assert "counted quantity minus" in refusal
+    assert "bay " + " ".join((*cmd, "--by", "DIFFERENCE", "--reason", "recount")) in refusal
+    # 150 were counted where the book says 160. Ten fewer on all 31 days: 31.00 less.
+    assert result(invoke, *cmd, "--by", "-10", "--reason", "recount")["after"] == "405.00"
+
+
 def stock_at(invoke: Invoke, place: str) -> dict[str, str]:
     rows = result(invoke, "stock", "on-hand", "--location", place)["stock"]
     return {row["owner"]: row["quantity"] for row in rows}
