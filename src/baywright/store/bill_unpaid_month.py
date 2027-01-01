@@ -31,11 +31,12 @@ class UnpaidMonth:
     month: str
     billed: Money
     paid: Money
+    held_money: Money = Money(0)
 
     @property
     def unpaid(self) -> Money:
         """What is still owed on that month's bills."""
-        return Money(self.billed.cents - self.paid.cents)
+        return self.billed - self.paid + self.held_money
 
     @property
     def share_basis_points(self) -> int:
@@ -53,16 +54,12 @@ class UnpaidMonth:
 
 def by_month(tx: Transaction) -> list[UnpaidMonth]:
     """Every month with a live bill in it, oldest month first."""
-    billed: dict[str, int] = {}
-    paid: dict[str, int] = {}
+    totals: dict[str, balance.Totals] = {}
     for invoice in invoicing.list_invoices(tx):
-        if invoice.voided_at is not None:
-            continue
-        month = f"{invoice.period_start.year:04d}-{invoice.period_start.month:02d}"
-        amounts = balance.amounts(tx, invoice)
-        billed[month] = billed.get(month, 0) + amounts.before_payment.cents
-        paid[month] = paid.get(month, 0) + amounts.paid.cents
+        if invoice.voided_at is None:
+            month = invoice.period_start.strftime("%Y-%m")
+            totals.setdefault(month, balance.Totals()).add(balance.amounts(tx, invoice))
     return [
-        UnpaidMonth(month=month, billed=Money(cents), paid=Money(paid.get(month, 0)))
-        for month, cents in sorted(billed.items())
+        UnpaidMonth(month, row.before_payment, row.paid, row.held_money)
+        for month, row in sorted(totals.items())
     ]

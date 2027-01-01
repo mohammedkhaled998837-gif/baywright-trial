@@ -31,7 +31,7 @@ from baywright.quantity import Quantity
 from baywright.spec.base import validate_spec
 from baywright.spec.count import CountSpec
 from baywright.spec.enums import CountStatus
-from baywright.store import counting
+from baywright.store import counting, partners
 from baywright.store import items as item_store
 from baywright.store import locations as location_store
 from baywright.store import lots as lot_store
@@ -72,6 +72,7 @@ def _record(
     item_sku: str,
     lot_code: str | None,
     counted: int,
+    customer: str | None,
 ) -> counting.CycleCountLine:
     """Record one counted quantity against the line this item and lot occupy."""
     count = counting.require_by_number(tx, number)
@@ -84,6 +85,7 @@ def _record(
         item_sku=item_sku,
         lot_code=lot_code,
         counted_milli=counted,
+        customer=customer,
     )
 
 
@@ -135,10 +137,16 @@ def count_open(app: AppContext, number: str, location_code: str, note: str | Non
 @click.argument("number")
 @ITEM_OPTION
 @LOT_OPTION
+@click.option("--customer", help="Owner code or unassigned for a shared balance.")
 @click.option("--counted", required=True, help="Quantity found, for example 9 or 8.5.")
 @click.pass_obj
 def count_record(
-    app: AppContext, number: str, item_sku: str, lot_code: str | None, counted: str
+    app: AppContext,
+    number: str,
+    item_sku: str,
+    lot_code: str | None,
+    counted: str,
+    customer: str | None,
 ) -> int:
     """Record what was found on one line of a count."""
     line = app.write(
@@ -146,6 +154,7 @@ def count_record(
         number=number,
         item_sku=item_sku,
         lot_code=lot_code,
+        customer=customer,
         counted=counted_from_text(counted),
     )
     found = Quantity(line.counted_milli or 0)
@@ -198,6 +207,11 @@ def count_show(app: AppContext, number: str) -> int:
     location = location_store.require(database.read(), count.location_id)
     skus = item_store.skus_by_id(database.read())
     lots = {lot.id: lot.code for lot in lot_store.list_lots(database.read())}
+    owners = partners.codes_by_id(database.read())
+
+    def owner(line: counting.CycleCountLine) -> str:
+        return owners.get(line.owner_id or "", "unassigned")
+
     return show_document(
         app,
         key="count",
@@ -207,9 +221,12 @@ def count_show(app: AppContext, number: str) -> int:
         line_headers=COUNT_LINE_HEADERS,
         lines=lines,
         line_row=lambda line: count_line_row(
-            line, item_label=skus.get(line.item_id), lot_label=lots.get(line.lot_id or "")
+            line,
+            owner=owner(line),
+            item_label=skus.get(line.item_id),
+            lot_label=lots.get(line.lot_id or ""),
         ),
-        line_dict=count_line_dict,
+        line_dict=lambda line: {**count_line_dict(line), "owner": owner(line)},
     )
 
 

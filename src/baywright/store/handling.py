@@ -5,9 +5,8 @@ shipment that left are both facts in the ledger, so a handling charge is arithme
 over documents rather than a second record of what the warehouse did.
 
 Each document takes the rate in force on its own warehouse day.
-A document is billed once, and a period that overlaps one
-already billed is refused, because a bill that can be reissued silently is a bill
-nobody can reconcile.
+Each document can be priced once. An exact retry can pick up documents that
+were waiting for rates.
 """
 
 from __future__ import annotations
@@ -174,7 +173,13 @@ class Price:
 
 
 def document_price(
-    tx: Transaction, kind: HandlingKind, reference: str, units: int, stamp: datetime
+    tx: Transaction,
+    kind: HandlingKind,
+    reference: str,
+    units: int,
+    stamp: datetime,
+    *,
+    unrated: list[int] | None = None,
 ) -> Price | None:
     """Price each receipt lot on its own day, leaving other lots at the posted date."""
     offset = warehouse.offset_hours(tx)
@@ -197,9 +202,10 @@ def document_price(
     for moment, qty in groups:
         rate = rate_on(tx, kind, day_of(moment, offset_hours=offset))
         if rate is None:
-            if len(groups) > 1:
-                raise ConflictError("a receipt lot has no rate for its day", reference=reference)
-            return None
+            if unrated is None:
+                return None
+            unrated.append(qty)
+            continue
         if currency and rate.currency != currency:
             raise ConflictError("the rates for a receipt must use the same currency")
         currency = rate.currency
@@ -208,6 +214,8 @@ def document_price(
         through = (units * accrued + total // 2) // total
         counts[rate.cents_per_unit] = counts.get(rate.cents_per_unit, 0) + through - previous
         previous = through
+    if unrated:
+        return None
     return Price(currency, tuple((q, p) for p, q in counts.items() if q))
 
 
@@ -222,7 +230,7 @@ def run(
 ) -> list[HandlingCharge]:
     """Price the handling of one period and issue one charge per document."""
     offset = warehouse.offset_hours(tx)
-    tariff.check_period(
+    retry = tariff.check_period(
         tx,
         charge_table="handling_charge",
         period_start=period_start,
@@ -233,16 +241,26 @@ def run(
     start = day_start(period_start, offset_hours=offset)
     end = day_start(period_end, offset_hours=offset)
     issued: list[HandlingCharge] = []
+    totals: dict[tuple[str, str], int] = {}
     for kind in (HandlingKind.RECEIPT, HandlingKind.SHIPMENT):
         for reference_id, quantity_milli, stamp in _documents(tx, kind=kind, start=start, end=end):
-            price = document_price(tx, kind, reference_id, quantity_milli, stamp)
-            if price is None:
-                continue
             billed = tx.query_one(
                 "SELECT id FROM handling_charge WHERE document_kind = ? AND reference_id = ?",
                 (kind.value, reference_id),
             )
             if billed is not None:
+                continue
+            unrated: list[int] = []
+            price = document_price(tx, kind, reference_id, quantity_milli, stamp, unrated=unrated)
+            if price is None:
+                owner = tx.query_one(
+                    """SELECT p.code FROM receipt r JOIN partner p ON p.id=r.customer_id
+                       WHERE r.id=? UNION ALL SELECT p.code FROM outbound_order o
+                       JOIN partner p ON p.id=o.customer_id WHERE o.id=?""",
+                    (reference_id, reference_id),
+                )
+                key = kind.value, "unassigned" if owner is None else owner["code"]
+                totals[key] = totals.get(key, 0) + sum(unrated)
                 continue
             amount = price.amount
             charge_id = support.audited_insert(
@@ -280,6 +298,13 @@ def run(
                     )
                 )
             )
+    missing = [
+        tariff.missing_rate("handling", doc, customer, qty, period_start, period_end)
+        for (doc, customer), qty in sorted(totals.items())
+    ]
+    if retry and not issued and not missing:
+        raise ConflictError("this period overlaps one already billed")
+    tariff.save_run(tx, clock, "handling", period_start, period_end, missing)
     return issued
 
 
@@ -294,12 +319,10 @@ def charges(
     support.check_page_size(limit)
     rows = tx.query_page(
         "SELECT * FROM handling_charge "
-        "WHERE (? IS NULL OR period_start = ?) AND (? IS NULL OR period_end = ?) "
+        "WHERE (?1 IS NULL OR period_start = ?1) AND (?2 IS NULL OR period_end = ?2) "
         "ORDER BY period_start DESC, document_kind, reference_id LIMIT ?",
         (
             None if period_start is None else period_start.isoformat(),
-            None if period_start is None else period_start.isoformat(),
-            None if period_end is None else period_end.isoformat(),
             None if period_end is None else period_end.isoformat(),
         ),
         limit=limit,

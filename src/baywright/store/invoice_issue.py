@@ -13,6 +13,7 @@ nobody can argue with.
 
 from __future__ import annotations
 
+import shlex
 from datetime import date, timedelta
 
 from baywright.clock import Clock, local_date, to_text
@@ -22,7 +23,7 @@ from baywright.ids import IdFactory
 from baywright.money import Money
 from baywright.scaled import Rounding
 from baywright.spec.enums import PartnerRole
-from baywright.store import invoicing, partners, support, warehouse
+from baywright.store import invoicing, partners, support, tariff, warehouse
 from baywright.store.invoicing import INVOICE_PREFIX, LINE_PREFIX, Invoice
 
 
@@ -63,7 +64,8 @@ def _refuse_an_impossible_issue(
     period_start: date,
     period_end: date,
     tax_basis_points: int,
-    customer_id: str,
+    payer: partners.Partner,
+    supplement: bool,
 ) -> None:
     """Everything that has to be true before a bill may be written."""
     if not 0 <= tax_basis_points <= 10_000:
@@ -82,12 +84,19 @@ def _refuse_an_impossible_issue(
     existing = tx.query_one(
         "SELECT number FROM invoice WHERE voided_at IS NULL "
         "AND period_start = ? AND period_end = ? AND customer_id = ?",
-        (period_start.isoformat(), period_end.isoformat(), customer_id),
+        (period_start.isoformat(), period_end.isoformat(), payer.id),
     )
-    if existing is not None:
+    if existing is not None and not supplement:
+        tax = f" --tax-percent {Money(tax_basis_points).format()}" if tax_basis_points else ""
+        command = (
+            f"bay invoice issue --number {shlex.quote(number)} "
+            f"--customer {shlex.quote(payer.code)} "
+            f"--from {period_start} --to {period_end}{tax} --supplement"
+        )
         raise ConflictError(
             "this period is already invoiced",
-            hint=f"To replace it, run invoice void {existing['number']} --reason REASON first",
+            hint=f"To replace it, run invoice void {existing['number']} --reason REASON first. "
+            f"For additional charges use {command}",
             number=str(existing["number"]),
             period_start=period_start.isoformat(),
             period_end=period_end.isoformat(),
@@ -133,7 +142,8 @@ def _sources_for(
             "there is nothing to invoice for this period",
             period_start=period_start.isoformat(),
             period_end=period_end.isoformat(),
-            hint="run the storage and handling billing for this period first",
+            hint=" | ".join(tariff.not_run(tx, period_start, period_end))
+            or "check report unbilled for missing rates or owners",
         )
     return sources
 
@@ -190,6 +200,7 @@ def issue(
     period_end: date,
     tax_basis_points: int = 0,
     customer: str,
+    supplement: bool = False,
 ) -> Invoice:
     """Issue one invoice for a period, collecting the charges already stored.
 
@@ -209,7 +220,8 @@ def issue(
         period_start=period_start,
         period_end=period_end,
         tax_basis_points=tax_basis_points,
-        customer_id=payer.id,
+        payer=payer,
+        supplement=supplement,
     )
     sources = _sources_for(
         tx, period_start=period_start, period_end=period_end, customer_id=payer.id

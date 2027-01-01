@@ -16,16 +16,13 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timedelta
-from typing import Final
+from datetime import date, datetime, timedelta
 
-from baywright.clock import from_text, to_text
+from baywright.clock import expiry_day, from_text
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import LotStatus
-from baywright.store import support
-
-SECONDS_PER_DAY: Final[int] = 86400
+from baywright.store import support, warehouse
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,9 +46,8 @@ class ExpiringStock:
         return self.days_left < 0
 
 
-def _to_row(row: sqlite3.Row, now: datetime) -> ExpiringStock:
+def _to_row(row: sqlite3.Row, today: date, offset: int) -> ExpiringStock:
     expires_at = from_text(str(row["expires_at"]))
-    seconds = (expires_at - now).total_seconds()
     return ExpiringStock(
         item_id=str(row["item_id"]),
         item_sku=str(row["item_sku"]),
@@ -61,7 +57,7 @@ def _to_row(row: sqlite3.Row, now: datetime) -> ExpiringStock:
         location_code=support.text_or_none(row["location_code"]),
         quantity=Quantity(int(row["quantity_milli"])),
         expires_at=expires_at,
-        days_left=int(seconds // SECONDS_PER_DAY),
+        days_left=(expiry_day(expires_at, offset_hours=offset) - today).days,
         lot_status=None if row["lot_status"] is None else LotStatus(str(row["lot_status"])),
     )
 
@@ -77,7 +73,9 @@ def expiring(
 ) -> list[ExpiringStock]:
     """Stock whose lot expires within ``days`` days of ``now``, soonest first."""
     support.check_page_size(limit)
-    horizon = to_text(now + timedelta(days=days))
+    offset = warehouse.offset_hours(tx)
+    today = warehouse.calendar_day(tx, now)
+    horizon = (today + timedelta(days=days)).isoformat()
     rows = tx.query_page(
         "SELECT held.item_id AS item_id, item.sku AS item_sku, held.lot_id AS lot_id, "
         "lot.code AS lot_code, held.location_id AS location_id, "
@@ -86,7 +84,7 @@ def expiring(
         "FROM stock_on_hand held JOIN item ON item.id = held.item_id "
         "LEFT JOIN lot ON lot.id = held.lot_id "
         "LEFT JOIN location ON location.id = held.location_id "
-        "WHERE held.expires_at IS NOT NULL AND held.expires_at <= ? "
+        "WHERE held.expires_at IS NOT NULL AND substr(held.expires_at,1,10) <= ? "
         "AND (? IS NULL OR held.item_id = ?) "
         "AND (? IS NULL OR held.location_id = ?) "
         "ORDER BY held.expires_at, item.sku, lot.code LIMIT ?",
@@ -99,7 +97,7 @@ def expiring(
         ),
         limit=limit,
     )
-    return [_to_row(row, now) for row in rows]
+    return [_to_row(row, today, offset) for row in rows]
 
 
 def total_of(rows: list[ExpiringStock]) -> Quantity:

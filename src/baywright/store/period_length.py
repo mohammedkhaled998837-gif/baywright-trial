@@ -6,8 +6,7 @@ because a run was missed, carries a month's worth of rates over a different numb
 customer billed every eleven days is billed more often than one billed every thirty-one, and the
 only place that shows is the length of the periods themselves.
 
-The days are inclusive of both ends, because a period that starts and ends on the same day is one
-day of storage and not none.
+The end day isn't counted: it is the first day of the next period, as on the bill itself.
 """
 
 from __future__ import annotations
@@ -43,7 +42,7 @@ def by_customer(tx: Transaction) -> list[CustomerPeriods]:
         if invoice.voided_at is not None:
             continue
         customer = invoice.customer_code or invoice.customer_id or "unknown"
-        days = (invoice.period_end - invoice.period_start).days + 1
+        days = invoice.days
         row = running.setdefault(customer, [0, 0, 0])
         row[0] += 1
         row[1] += days

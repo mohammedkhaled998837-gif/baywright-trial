@@ -58,6 +58,7 @@ def build(tx: Transaction, *, as_of: date, customer: str, limit: int | None = No
     hold = exposure.hold_for(tx, customer=partner.code)
     record = promises.record_of(tx, as_of=as_of, customer=partner.code)
     argued = disputes.disputes(tx, as_of=as_of, customer=partner.code)
+    book = ar.one_customer(tx, as_of=as_of, customer=partner.code)
     bills = [bill for bill in ar.open_bills(tx, as_of=as_of) if bill.customer == partner.code]
     return CreditFile(
         as_of=as_of,
@@ -80,7 +81,7 @@ def build(tx: Transaction, *, as_of: date, customer: str, limit: int | None = No
         disputes_money=Money(sum(entry.open.cents for entry in argued)),
         last_payment=payments.last_for_customer(tx, customer=partner.code),
         bills=bills[:limit],
-        held_money=Money(sum(max(0, -bill.outstanding.cents) for bill in bills)),
+        held_money=Money(0) if book is None else book.held_money,
     )
 
 

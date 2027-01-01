@@ -1,6 +1,6 @@
 """Cycle counts: what the shelf holds, checked against what the ledger says.
 
-Opening a count snapshots the location: one line per item and lot the ledger
+Opening a count snapshots the location: one line per item, lot and owner the ledger
 reports there, carrying the expected quantity. The counter then records what they
 actually found, line by line. Posting turns every difference into one correction
 in the stock ledger, which is the only place a quantity lives - so after a count
@@ -32,7 +32,7 @@ from baywright.ids import IdFactory
 from baywright.quantity import Quantity
 from baywright.spec.count import CountSpec
 from baywright.spec.enums import CountStatus, MoveKind
-from baywright.store import audit, records, stock, support
+from baywright.store import audit, partners, putaway, records, stock, support
 from baywright.store import items as item_store
 from baywright.store import locations as location_store
 from baywright.store import lots as lot_store
@@ -67,6 +67,7 @@ class CycleCountLine:
     lot_id: str | None
     expected_milli: int
     counted_milli: int | None
+    owner_id: str | None = None
 
     @property
     def variance_milli(self) -> int | None:
@@ -101,6 +102,7 @@ def _to_line(row: sqlite3.Row) -> CycleCountLine:
         line_no=int(row["line_no"]),
         item_id=str(row["item_id"]),
         lot_id=support.text_or_none(row["lot_id"]),
+        owner_id=support.text_or_none(row["owner_id"]),
         expected_milli=int(row["expected_milli"]),
         counted_milli=support.integer_or_none(row["counted_milli"]),
     )
@@ -122,13 +124,11 @@ require_by_number = _RECORDS.require_by_code
 lines_of = _LINES.lines_of
 
 
-def _balances(tx: Transaction, location_id: str) -> dict[tuple[str, str | None], int]:
-    """A physical count has one line per item and lot, including shared lots."""
-    totals: dict[tuple[str, str | None], int] = {}
-    for row in stock.on_hand(tx, location_id=location_id):
-        key = (row.item_id, row.lot_id)
-        totals[key] = totals.get(key, 0) + row.quantity.milli
-    return totals
+def _balances(tx: Transaction, location_id: str) -> dict[tuple[str, str | None, str | None], int]:
+    return {
+        (row.item_id, row.lot_id, row.owner_id): row.quantity.milli
+        for row in stock.on_hand(tx, location_id=location_id)
+    }
 
 
 def open_count(
@@ -152,7 +152,7 @@ def open_count(
         },
         detail={"number": spec.number, "location_code": location.code},
     )
-    for (item_id, lot_id), expected in _balances(tx, location.id).items():
+    for (item_id, lot_id, owner_id), expected in _balances(tx, location.id).items():
         if expected <= 0:
             continue
         _LINES.add_line(
@@ -167,6 +167,7 @@ def open_count(
                 "item_id": item_id,
                 "lot_id": lot_id,
                 "expected_milli": expected,
+                "owner_id": owner_id,
                 "counted_milli": None,
             },
             detail={"count": count.number, "item_id": item_id},
@@ -175,7 +176,12 @@ def open_count(
 
 
 def line_for(
-    tx: Transaction, *, count_id: str, item_sku: str, lot_code: str | None
+    tx: Transaction,
+    *,
+    count_id: str,
+    item_sku: str,
+    lot_code: str | None,
+    customer: str | None = None,
 ) -> CycleCountLine:
     """The line this item and lot occupy on the count, or a typed not-found error."""
     item = item_store.require_by_sku(tx, item_sku)
@@ -186,9 +192,22 @@ def line_for(
     )
     if lot_code is not None and lot is None:
         raise NotFoundError("no lot of this item has that code", lot=lot_code, item=item.sku)
-    for line in lines_of(tx, count_id):
-        if line.item_id == item.id and line.lot_id == (None if lot is None else lot.id):
-            return line
+    matches = [
+        line
+        for line in lines_of(tx, count_id)
+        if line.item_id == item.id and line.lot_id == (None if lot is None else lot.id)
+    ]
+    if customer is not None:
+        owner_id = None if customer == "unassigned" else partners.require_by_code(tx, customer).id
+        matches = [line for line in matches if line.owner_id == owner_id]
+    if len(matches) > 1:
+        codes = partners.codes_by_id(tx)
+        choices = ", ".join(codes.get(line.owner_id or "", "unassigned") for line in matches)
+        raise ConflictError(
+            f"more than one owner for this count line, specify --customer ({choices})"
+        )
+    if matches:
+        return matches[0]
     raise NotFoundError(
         "that item is not on this count", item=item.sku, count_id=count_id, lot=lot_code
     )
@@ -204,6 +223,7 @@ def record(
     item_sku: str,
     lot_code: str | None,
     counted_milli: int,
+    customer: str | None = None,
 ) -> CycleCountLine:
     """Record what the counter found on one line of a draft count."""
     count = require(tx, count_id)
@@ -213,7 +233,7 @@ def record(
             status=count.status.value,
             count_id=count.id,
         )
-    line = line_for(tx, count_id=count.id, item_sku=item_sku, lot_code=lot_code)
+    line = line_for(tx, count_id=count.id, item_sku=item_sku, lot_code=lot_code, customer=customer)
     support.set_column(
         tx,
         table="cycle_count_line",
@@ -286,13 +306,29 @@ def post(tx: Transaction, *, ids: IdFactory, clock: Clock, actor: str, count_id:
     current = _balances(tx, count.location_id)
     corrections = 0
     drifted = 0
-    for line in lines:
-        here = current.get((line.item_id, line.lot_id), 0)
+    # Make room for surpluses with the shortages on this same count first.
+    location = location_store.require(tx, count.location_id)
+
+    def difference(line: CycleCountLine) -> int:
+        return (line.counted_milli or 0) - current.get(
+            (line.item_id, line.lot_id, line.owner_id), 0
+        )
+
+    for line in sorted(lines, key=difference):
+        here = current.get((line.item_id, line.lot_id, line.owner_id), 0)
         if here != line.expected_milli:
             drifted += 1
-        variance = (line.counted_milli or 0) - here
+        variance = difference(line)
         if variance == 0:
             continue
+        if variance > 0 and location.kind.stores_stock:
+            putaway.target_for(
+                tx,
+                item_id=line.item_id,
+                lot_id=line.lot_id,
+                quantity=Quantity(variance),
+                location_id=location.id,
+            )
         stock.record(
             tx,
             ids=ids,
@@ -304,9 +340,7 @@ def post(tx: Transaction, *, ids: IdFactory, clock: Clock, actor: str, count_id:
                 quantity=Quantity(variance),
                 reference_type=REFERENCE,
                 reference_id=count.id,
-                owner_id=stock.source_owner(
-                    tx, item_id=line.item_id, lot_id=line.lot_id, location_id=count.location_id
-                ),
+                owner_id=line.owner_id,
                 lot_id=line.lot_id,
                 location_id=count.location_id,
                 note=f"count {count.number} line {line.line_no}",

@@ -18,13 +18,15 @@ def bill_month_open_command(app: AppContext, csv_target: str | None) -> int:
     """What each month of billing still owes, oldest month first."""
     found = app.read(bill_month_open.by_month)
 
+    held = any(r.held_money.cents for r in found)
+
     def closing() -> str:
         owed = sum(entry.open.cents for entry in found)
         return f"{len(found)} months, {format_cents(owed)} still owed from them"
 
     return emit_report(
         app,
-        headers=("MONTH", "BILLS", "BILLED", "OPEN", "COLLECTED %"),
+        headers=("MONTH", "BILLS", "BILLED", "OPEN", "COLLECTED %") + (("HELD",) if held else ()),
         rows=[
             [
                 entry.month,
@@ -33,6 +35,7 @@ def bill_month_open_command(app: AppContext, csv_target: str | None) -> int:
                 entry.open.format(),
                 percent(entry.collected),
             ]
+            + ([entry.held_money.format()] if held else [])
             for entry in found
         ],
         target=csv_target,
@@ -46,6 +49,7 @@ def bill_month_open_command(app: AppContext, csv_target: str | None) -> int:
                     "bills": entry.bills,
                     "billed": entry.billed.format(),
                     "open": entry.open.format(),
+                    "held_money": entry.held_money.format(),
                     "collected_basis_points": entry.collected,
                 }
                 for entry in found

@@ -16,7 +16,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
 
-from baywright.clock import SystemClock, day_of
+from baywright.clock import SystemClock, day_of, expiry_day
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.spec.enums import LotStatus
@@ -44,7 +44,7 @@ def expired_available(
     available = {
         lot.id: lot
         for lot in lots.list_lots(tx, status=LotStatus.AVAILABLE)
-        if lot.expires_at is not None and day_of(lot.expires_at, offset_hours=offset) < today
+        if lot.expires_at is not None and expiry_day(lot.expires_at, offset_hours=offset) < today
     }
     if not available:
         return []
@@ -59,7 +59,7 @@ def expired_available(
             sku=skus.get(lot.item_id, lot.item_id),
             expired_on=""
             if lot.expires_at is None
-            else day_of(lot.expires_at, offset_hours=offset).isoformat(),
+            else expiry_day(lot.expires_at, offset_hours=offset).isoformat(),
             quantity=Quantity(units[lot_id]),
         )
         for lot_id, lot in available.items()

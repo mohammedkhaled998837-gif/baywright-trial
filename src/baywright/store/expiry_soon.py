@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Final
 
-from baywright.clock import day_of
+from baywright.clock import expiry_day
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, locations, stock, warehouse
@@ -73,7 +73,7 @@ def report(
     for entry in stock.on_hand(tx, limit=limit):
         if entry.expires_at is None or entry.quantity.milli <= 0:
             continue
-        expires_on = day_of(entry.expires_at, offset_hours=offset)
+        expires_on = expiry_day(entry.expires_at, offset_hours=offset)
         left = (expires_on - as_of).days
         if left < 0 or left > within_days:
             continue

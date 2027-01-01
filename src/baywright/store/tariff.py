@@ -10,16 +10,18 @@ with a rate that was not in force when it started.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Final
 
-from baywright.clock import Clock
+from baywright.clock import Clock, to_text
 from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.ids import IdFactory
 from baywright.money import Money
+from baywright.quantity import Quantity
 from baywright.scaled import Rounding
 from baywright.spec.enums import RecordStatus
 from baywright.store import support
@@ -112,6 +114,77 @@ def rates(
     )
 
 
+def save_run(
+    tx: Transaction,
+    clock: Clock,
+    source: str,
+    start: date,
+    end: date,
+    missing: list[dict[str, str]],
+) -> None:
+    tx.execute(
+        "INSERT INTO pricing_run VALUES(NULL,?,?,?,?,?)",
+        (source, start.isoformat(), end.isoformat(), to_text(clock.now()), json.dumps(missing)),
+    )
+
+
+def gaps(
+    tx: Transaction, source: str | None = None, start: date | None = None, end: date | None = None
+) -> list[dict[str, str]]:
+    """Only the latest run for each window can have work left to price."""
+    rows = tx.query_all(
+        """
+        SELECT missing FROM pricing_run WHERE id IN (
+          SELECT MAX(id) FROM pricing_run
+          WHERE source=COALESCE(?,source) AND period_start=COALESCE(?,period_start)
+            AND period_end=COALESCE(?,period_end) GROUP BY source,period_start,period_end)
+        ORDER BY period_start,source
+    """,
+        (
+            source,
+            None if start is None else start.isoformat(),
+            None if end is None else end.isoformat(),
+        ),
+    )
+    return [gap for row in rows for gap in json.loads(row["missing"])]
+
+
+def missing_rate(
+    source: str, kind: str, customer: str | None, units: int, start: date, end: date
+) -> dict[str, str]:
+    return {
+        "source": source,
+        "kind": kind,
+        "customer": customer or "unassigned",
+        "quantity": Quantity(units).format(),
+        "unit": "unit-days" if source == "storage" else "units",
+        "period_start": start.isoformat(),
+        "period_end": end.isoformat(),
+    }
+
+
+def warning(gap: dict[str, str]) -> str:
+    return (
+        f"no {gap['source']} rate for {gap['kind']}, {gap['customer']}: "
+        f"{gap['quantity']} {gap['unit']}"
+    )
+
+
+def not_run(tx: Transaction, start: date, end: date) -> list[str]:
+    found = {
+        row["source"]
+        for row in tx.query_all(
+            "SELECT source FROM pricing_run WHERE period_start=? AND period_end=?",
+            (start.isoformat(), end.isoformat()),
+        )
+    }
+    return [
+        f"{source} was not run: bay {command} run --from {start} --to {end}"
+        for source, command in (("storage", "billing"), ("handling", "handling"))
+        if source not in found
+    ]
+
+
 def check_period(
     tx: Transaction,
     *,
@@ -120,8 +193,8 @@ def check_period(
     period_end: date,
     today: date,
     overlap: str,
-) -> None:
-    """Refuse a period that ends in the future or overlaps one already billed."""
+) -> bool:
+    """Refuse overlapping windows. An exact retry can fill only missing work."""
     if period_end <= period_start:
         raise ConflictError(
             "the period has to end after it starts",
@@ -142,6 +215,11 @@ def check_period(
         (period_end.isoformat(), period_start.isoformat()),
     )
     if billed is not None:
+        if (
+            billed["period_start"] == period_start.isoformat()
+            and billed["period_end"] == period_end.isoformat()
+        ):
+            return True
         raise ConflictError(
             overlap,
             period_start=period_start.isoformat(),
@@ -149,6 +227,7 @@ def check_period(
             billed_from=str(billed["period_start"]),
             billed_to=str(billed["period_end"]),
         )
+    return False
 
 
 def amount(cents_per_unit: int, *, quantity_milli: int) -> Money:

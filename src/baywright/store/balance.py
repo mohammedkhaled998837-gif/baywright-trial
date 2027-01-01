@@ -69,7 +69,7 @@ class Totals:
 
     @property
     def open(self) -> Money:
-        return self.before_payment - self.paid
+        return self.before_payment - self.paid + self.held_money
 
     def add(self, bill: Totals) -> None:
         self.invoices += bill.invoices
@@ -99,7 +99,7 @@ def amounts(tx: Transaction, invoice: invoicing.Invoice) -> Totals:
         written_off=written_off_of(tx, invoice.id),
         adjustments=fees_of(tx, invoice.id) + Money(changes),
     )
-    result.held_money = Money(max(0, -result.open.cents))
+    result.held_money = Money(max(0, result.paid.cents - result.before_payment.cents))
     return result
 
 
@@ -113,7 +113,7 @@ def before_payment(tx: Transaction, invoice: invoicing.Invoice) -> Money:
 
 def held_of(tx: Transaction, invoice_id: str) -> Money:
     """A negative signed balance is money available to return or apply."""
-    return Money(max(0, -outstanding_of(tx, invoice_id).cents))
+    return amounts(tx, invoicing.require(tx, invoice_id)).held_money
 
 
 @dataclass(frozen=True, slots=True)

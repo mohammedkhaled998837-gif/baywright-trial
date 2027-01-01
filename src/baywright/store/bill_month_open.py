@@ -31,6 +31,7 @@ class MonthOpen:
     bills: int
     billed: Money
     open: Money
+    held_money: Money = Money(0)
 
     @property
     def collected(self) -> int:
@@ -53,17 +54,19 @@ def by_month(tx: Transaction) -> list[MonthOpen]:
         if invoice.voided_at is not None:
             continue
         month = f"{invoice.period_start.year:04d}-{invoice.period_start.month:02d}"
-        row = running.setdefault(month, [0, 0, 0])
+        row = running.setdefault(month, [0, 0, 0, 0])
         row[0] += 1
         amounts = balance.amounts(tx, invoice)
         row[1] += amounts.before_payment.cents
         row[2] += amounts.open.cents
+        row[3] += amounts.held_money.cents
     return [
         MonthOpen(
             month=month,
             bills=counts[0],
             billed=Money(counts[1]),
             open=Money(counts[2]),
+            held_money=Money(counts[3]),
         )
         for month, counts in sorted(running.items())
     ]

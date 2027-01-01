@@ -260,17 +260,6 @@ def version_problems(root: Path, version: str) -> list[str]:
     return problems
 
 
-def gate_failures(shell: Shell, root: Path, gates: Sequence[Gate] | None = None) -> list[str]:
-    """Every gate that did not pass, with the tail of its output."""
-    failures: list[str] = []
-    for gate in gates if gates is not None else gates_for(root):
-        status, output = shell.run(gate.command, root)
-        if status != 0:
-            tail = "\n".join(output.splitlines()[-5:])
-            failures.append(f"{gate.name} failed ({' '.join(gate.command)})\n{tail}")
-    return failures
-
-
 def gate_log_path(root: Path) -> Path:
     """Where the gate log lives: inside `.git`, so it is never committed."""
     return root / ".git" / GATE_LOG

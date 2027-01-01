@@ -23,15 +23,15 @@ same carton and hand the picker a shelf balance that goes negative.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from enum import Enum
 
-from baywright.clock import Clock, SystemClock
+from baywright.clock import Clock, SystemClock, expiry_day
 from baywright.db.connection import Transaction
 from baywright.ids import IdFactory
 from baywright.quantity import Quantity
 from baywright.spec.enums import LocationKind, LotStatus, OrderStatus
-from baywright.store import audit, orders, stock, support
+from baywright.store import audit, orders, stock, support, warehouse
 
 LATEST: datetime = datetime.max.replace(tzinfo=timezone.utc)
 
@@ -128,7 +128,9 @@ def _kinds(tx: Transaction) -> dict[str, LocationKind]:
 PICKABLE: frozenset[LocationKind] = frozenset({LocationKind.PICK, LocationKind.BULK})
 
 
-def _available(entry: stock.OnHand, *, kinds: dict[str, LocationKind], now: datetime) -> bool:
+def _available(
+    entry: stock.OnHand, *, kinds: dict[str, LocationKind], today: date, offset: int
+) -> bool:
     """Whether this on-hand row is stock a picker can actually reach."""
     if not entry.is_placed or not entry.quantity.is_positive():
         return False
@@ -136,7 +138,7 @@ def _available(entry: stock.OnHand, *, kinds: dict[str, LocationKind], now: date
         return False
     if kinds.get(str(entry.location_id)) not in PICKABLE:
         return False
-    return entry.expires_at is None or entry.expires_at >= now
+    return entry.expires_at is None or expiry_day(entry.expires_at, offset_hours=offset) >= today
 
 
 def plan_line(
@@ -156,11 +158,13 @@ def plan_line(
     """
     kinds = _kinds(tx) if kinds is None else kinds
     now = SystemClock().now() if now is None else now
+    offset = warehouse.offset_hours(tx)
+    today = warehouse.calendar_day(tx, now)
     plan = LinePlan(line_no=line.line_no, item_id=line.item_id, ordered=line.quantity)
     rows = [
         entry
         for entry in stock.on_hand(tx, item_id=line.item_id, owner_id=owner_id)
-        if _available(entry, kinds=kinds, now=now)
+        if _available(entry, kinds=kinds, today=today, offset=offset)
     ]
     rows.sort(key=lambda entry: _sort_key(entry, strategy))
     remaining = line.quantity.milli

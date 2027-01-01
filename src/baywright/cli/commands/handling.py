@@ -1,9 +1,8 @@
 """Commands for handling charges: the work of receiving and shipping, priced.
 
 A handling tariff is dated like the storage tariff, and a run prices one period
-from the documents the ledger already holds. Running the same period twice is
-refused, and a document is billed once, so the bill can be traced to the receipt
-or the shipment that caused it.
+from the documents the ledger already holds. A retry of the same
+window can fill gaps. Each document is billed once.
 """
 
 from __future__ import annotations
@@ -12,7 +11,9 @@ import click
 
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.context import AppContext
+from baywright.cli.options import PERIOD_END, PERIOD_START, RATE_CURRENCY, RATE_FROM
 from baywright.cli.render import emit_json, emit_line
+from baywright.cli.render.billing_records import emit_run, handling_dict, rate_effects, show_rates
 from baywright.money import Money
 from baywright.spec.base import validate_spec
 from baywright.spec.enums import HandlingKind
@@ -20,7 +21,6 @@ from baywright.spec.handling import HandlingRateSpec
 from baywright.store import handling
 
 KINDS = [kind.value for kind in HandlingKind]
-MILLI = 1000
 
 
 @click.group("handling")
@@ -36,8 +36,8 @@ def handling_rate_group() -> None:
 @handling_rate_group.command("set")
 @click.option("--kind", type=click.Choice(KINDS), required=True, help="receipt or shipment.")
 @click.option("--rate", "rate_text", required=True, help="Per unit, for example 0.25.")
-@click.option("--currency", default=None, help="Three-letter currency. Default: configured one.")
-@click.option("--from", "effective_from", required=True, help="Day the rate starts, YYYY-MM-DD.")
+@RATE_CURRENCY
+@RATE_FROM
 @click.pass_obj
 def rate_set_command(
     app: AppContext, kind: str, rate_text: str, currency: str | None, effective_from: str
@@ -65,15 +65,8 @@ def rate_set_command(
 def rate_list_command(app: AppContext, kind: str | None) -> int:
     """List the handling rates, newest first."""
     database = app.require_database()
-    today = app.today()
-
-    def state(rate: handling.HandlingRate) -> str:
-        if rate.effective_from > today:
-            return "not yet in force"
-        current = handling.rate_on(database.read(), rate.document_kind, today)
-        return "in force" if current and current.id == rate.id else "past"
-
     found = handling.list_rates(database.read(), kind=None if kind is None else HandlingKind(kind))
+    effects = rate_effects(app, found)
     if app.json_output:
         emit_json(
             {
@@ -83,8 +76,8 @@ def rate_list_command(app: AppContext, kind: str | None) -> int:
                         "cents_per_unit": rate.cents_per_unit,
                         "currency": rate.currency,
                         "effective_from": rate.effective_from.isoformat(),
-                        "in_force": state(rate) == "in force",
-                        "effect": state(rate),
+                        "in_force": effects[rate.id] == "in force",
+                        "effect": effects[rate.id],
                     }
                     for rate in found
                 ],
@@ -98,52 +91,21 @@ def rate_list_command(app: AppContext, kind: str | None) -> int:
     for rate in found:
         emit_line(
             f"{rate.document_kind.value}: {Money(rate.cents_per_unit).format()} "
-            f"{rate.currency} per unit from {rate.effective_from.isoformat()} ({state(rate)})"
+            f"{rate.currency} per unit from {rate.effective_from.isoformat()} ({effects[rate.id]})"
         )
     return 0
 
 
 @handling_group.command("run")
-@click.option("--from", "period_start", required=True, help="First day billed, YYYY-MM-DD.")
-@click.option("--to", "period_end", required=True, help="Day the period ends, YYYY-MM-DD.")
+@PERIOD_START
+@PERIOD_END
 @click.pass_obj
 def run_command(app: AppContext, period_start: str, period_end: str) -> int:
     """Price the handling of one period and issue the charges."""
     start = day_from_text(period_start, field="from")
     end = day_from_text(period_end, field="to")
     issued = app.write(handling.run, period_start=start, period_end=end)
-    total = handling.total_of(issued)
-    if app.json_output:
-        emit_json(
-            {
-                "period_start": start.isoformat(),
-                "period_end": end.isoformat(),
-                "charges": [
-                    {
-                        "id": charge.id,
-                        "cents_per_unit": charge.cents_per_unit,
-                        "rate_parts": _parts(charge),
-                        "document_kind": charge.document_kind.value,
-                        "reference_id": charge.reference_id,
-                        "quantity": f"{charge.quantity_milli / MILLI:.3f}",
-                        "amount": charge.amount.format(),
-                        "currency": charge.currency,
-                    }
-                    for charge in issued
-                ],
-                "count": len(issued),
-                "total": total.format(),
-                "currency": issued[0].currency if issued else app.config.currency,
-            }
-        )
-        return 0
-    if not issued:
-        emit_line("nothing to bill for this period")
-        return 0
-    for charge in issued:
-        _show_rates(charge)
-    emit_line(f"{len(issued)} handling charges, total {total.format()} {issued[0].currency}")
-    return 0
+    return emit_run(app, "handling", start, end, issued, handling.total_of(issued))
 
 
 @handling_group.command("show")
@@ -163,13 +125,7 @@ def show_command(app: AppContext, period_start: str | None, period_end: str | No
             {
                 "charges": [
                     {
-                        "id": charge.id,
-                        "cents_per_unit": charge.cents_per_unit,
-                        "rate_parts": _parts(charge),
-                        "document_kind": charge.document_kind.value,
-                        "reference_id": charge.reference_id,
-                        "quantity": f"{charge.quantity_milli / MILLI:.3f}",
-                        "amount": charge.amount.format(),
+                        **handling_dict(charge),
                         "period_start": charge.period_start.isoformat(),
                         "period_end": charge.period_end.isoformat(),
                     }
@@ -183,25 +139,10 @@ def show_command(app: AppContext, period_start: str | None, period_end: str | No
         emit_line("no handling charges")
         return 0
     for charge in found:
-        _show_rates(charge)
+        show_rates(charge)
         emit_line(
             f"{charge.period_start.isoformat()}..{charge.period_end.isoformat()} "
             f"{charge.document_kind.value} {charge.reference_id}: "
             f"{charge.amount.format()} {charge.currency}"
         )
     return 0
-
-
-def _parts(charge: handling.HandlingCharge) -> list[dict[str, int]]:
-    return [
-        {"quantity_milli": q, "cents_per_unit": p}
-        for q, p in charge.rate_parts or ((charge.quantity_milli, charge.cents_per_unit),)
-    ]
-
-
-def _show_rates(charge: handling.HandlingCharge) -> None:
-    for part in _parts(charge):
-        emit_line(
-            f"{charge.id} {part['quantity_milli'] / MILLI:.3f} at "
-            f"{Money(part['cents_per_unit']).format()}"
-        )

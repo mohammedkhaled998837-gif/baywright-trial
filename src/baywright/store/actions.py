@@ -180,6 +180,37 @@ def cancel(
     )
 
 
+def check_repeat(
+    tx: Transaction,
+    *,
+    kind: str,
+    invoice: invoicing.Invoice,
+    amount: Money,
+    reason: str,
+    stamp: str,
+) -> None:
+    """Compare the entered amount and warehouse day, ignoring cancelled refunds."""
+    rows = tx.query_all(
+        """
+        SELECT credited_at AS stamp FROM invoice_credit
+        WHERE ?='credit' AND invoice_id=? AND reason=?
+          AND amount_cents-CASE WHEN includes_tax THEN 0 ELSE tax_cents END=?
+        UNION ALL
+        SELECT a.occurred_at FROM invoice_action a
+        WHERE ?1='refund' AND a.invoice_id=?2 AND a.reason=?3 AND a.amount_cents=?4
+          AND a.kind='refund' AND NOT EXISTS (SELECT 1 FROM invoice_action r WHERE r.refund_id=a.id)
+    """,
+        (kind, invoice.id, reason.strip(), amount.cents),
+    )
+    offset = warehouse.offset_hours(tx)
+    day = day_of(from_text(stamp), offset_hours=offset)
+    if any(day_of(from_text(r["stamp"]), offset_hours=offset) == day for r in rows):
+        raise ConflictError(
+            f"this {kind} is already recorded on {day} for {invoice.number}",
+            hint=f"use --separate for a separate {kind}",
+        )
+
+
 def spend(
     tx: Transaction,
     *,
@@ -191,10 +222,13 @@ def spend(
     reason: str,
     on: date | None = None,
     target: str | None = None,
+    separate: bool = False,
 ) -> Action:
     source = invoicing.require_live(tx, number, purpose="no money is held")
     offset = warehouse.offset_hours(tx)
     stamp = support.stamp_on(clock, on, field="on", offset_hours=offset)
+    if target is None and not separate:
+        check_repeat(tx, kind="refund", invoice=source, amount=amount, reason=reason, stamp=stamp)
     available = balance.held_of(tx, source.id)
     if on is not None:
         with at_close(tx, on):

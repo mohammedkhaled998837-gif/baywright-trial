@@ -7,7 +7,8 @@ The bills carry the days they cover and the money they came to, so the days and 
 are arithmetic over rows already on the record.
 
 The month is the month the billed period began in, which is the month the work happened. The
-money is the subtotal, before tax, because tax is not earned by the shelf.
+money is the subtotal, before tax, because tax is not earned by the shelf. A supplement adds
+money to a period and no days.
 """
 
 from __future__ import annotations
@@ -28,14 +29,15 @@ class DaysMonth:
     bills: int
     days: int
     charged: Money
+    periods: int = 0
 
     @property
     def average_days(self) -> int:
-        """How many days one bill of that month covered on average, to the nearest day."""
-        if self.bills == 0:
+        """How many days one billed period of that month covered on average, to the nearest day."""
+        if self.periods == 0:
             return 0
-        whole, remainder = divmod(self.days, self.bills)
-        return whole + 1 if remainder * 2 >= self.bills else whole
+        whole, remainder = divmod(self.days, self.periods)
+        return whole + 1 if remainder * 2 >= self.periods else whole
 
     @property
     def per_day(self) -> Money:
@@ -50,16 +52,26 @@ class DaysMonth:
 def by_month(tx: Transaction) -> list[DaysMonth]:
     """Every month with a live bill in it, oldest month first."""
     running: dict[str, list[int]] = {}
+    seen = set()
     for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
         month = f"{invoice.period_start.year:04d}-{invoice.period_start.month:02d}"
-        days = (invoice.period_end - invoice.period_start).days + 1
-        row = running.setdefault(month, [0, 0, 0])
+        row = running.setdefault(month, [0, 0, 0, 0])
         row[0] += 1
-        row[1] += days
         row[2] += invoice.subtotal.cents
+        period = (invoice.customer_id, invoice.period_start, invoice.period_end)
+        if period not in seen:
+            seen.add(period)
+            row[1] += invoice.days
+            row[3] += 1
     return [
-        DaysMonth(month=month, bills=counts[0], days=counts[1], charged=Money(counts[2]))
+        DaysMonth(
+            month=month,
+            bills=counts[0],
+            days=counts[1],
+            charged=Money(counts[2]),
+            periods=counts[3],
+        )
         for month, counts in sorted(running.items())
     ]

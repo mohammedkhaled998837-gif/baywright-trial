@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 from tests.conftest import Invoke
@@ -12,11 +12,11 @@ from tests.test_cli_invoice import price_a_period
 
 YESTERDAY = (TODAY - timedelta(days=1)).isoformat()
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()
-PERIOD_DAYS = 3
+PERIOD_DAYS = 2  # Yesterday and today. The next bill starts with tomorrow.
 
 
 def a_bill(invoke: Invoke) -> None:
-    """A priced period, invoiced over three days."""
+    """A priced period, invoiced over two days."""
     price_a_period(invoke)
     invoke(
         "invoice",
@@ -32,7 +32,7 @@ def a_bill(invoke: Invoke) -> None:
     )
 
 
-def test_a_bill_of_three_days_counts_three_days(invoke: Invoke) -> None:
+def test_a_bill_of_two_days_counts_two_days(invoke: Invoke) -> None:
     a_bill(invoke)
     report = json.loads(invoke("--json", "report", "period-length").stdout)
     assert report["count"] == 1
@@ -44,13 +44,12 @@ def test_a_bill_of_three_days_counts_three_days(invoke: Invoke) -> None:
     assert row["longest"] == PERIOD_DAYS
 
 
-def test_both_ends_of_the_period_are_counted(invoke: Invoke) -> None:
+def test_the_days_are_those_on_the_bill(invoke: Invoke) -> None:
     a_bill(invoke)
     report = json.loads(invoke("--json", "report", "period-length").stdout)
-    assert (
-        report["customers"][0]["days"]
-        == (TODAY - datetime.fromisoformat(YESTERDAY).date()).days + 2
-    )
+    bill = json.loads(invoke("--json", "invoice", "show", "INV-1").stdout)
+    start, end = (date.fromisoformat(bill[key]) for key in ("period_start", "period_end"))
+    assert report["customers"][0]["days"] == (end - start).days
 
 
 def test_a_voided_bill_is_not_a_period(invoke: Invoke) -> None:

@@ -35,7 +35,6 @@ try:  # pragma: no cover - the extra is installed only where reporting is used
 except ModuleNotFoundError:  # pragma: no cover - base install
     sentry_sdk = None
 
-TELEMETRY_AVAILABLE: Final[bool] = sentry_sdk is not None
 ERROR_LOG_NAME: Final[str] = "errors.log"
 DEFAULT_DATA_DIR: Final[str] = "var"
 

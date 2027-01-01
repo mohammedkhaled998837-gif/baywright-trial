@@ -80,6 +80,17 @@ def day_of(moment: datetime, *, offset_hours: int = 0) -> date:
     return (ensure_utc(moment) + timedelta(hours=offset_hours)).date()
 
 
+LAST_MOMENT = time(23, 59, 59)
+
+
+def expiry_day(moment: datetime, *, offset_hours: int) -> date:
+    """CLI date labels use 23:59:59 UTC. Exact timestamps use the warehouse calendar."""
+    utc = ensure_utc(moment)
+    if utc.time() == LAST_MOMENT:
+        return utc.date()
+    return day_of(utc, offset_hours=offset_hours)
+
+
 def day_start(day: date, *, offset_hours: int = 0) -> datetime:
     """The instant a warehouse day begins, in UTC.
 

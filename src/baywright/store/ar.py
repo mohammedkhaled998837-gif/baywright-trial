@@ -163,14 +163,13 @@ def by_customer(tx: Transaction, *, as_of: date, weeks: int = 4) -> list[Custome
     Same rules as the page above: every open bill counts, disputed or not, and a bill
     appears once in the promised column however many instalments it was split into.
     """
-    open_by: dict[str, list[Money]] = {}
+    open_by: dict[str, balance.Totals] = {}
     for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
-        owed = balance.outstanding_of(tx, invoice.id)
-        if owed.cents == 0:
-            continue
-        open_by.setdefault(invoice.customer_code or "", []).append(owed)
+        amounts = balance.amounts(tx, invoice)
+        if amounts.open.cents or amounts.held_money.cents:
+            open_by.setdefault(invoice.customer_code or "", balance.Totals()).add(amounts)
     late_by: dict[str, list[Money]] = {}
     for entry in overdue.overdue(tx, as_of=as_of):
         late_by.setdefault(entry.customer, []).append(entry.open)
@@ -193,8 +192,8 @@ def by_customer(tx: Transaction, *, as_of: date, weeks: int = 4) -> list[Custome
             CustomerBook(
                 customer=code,
                 name=code if found is None else found.name,
-                open_money=sum_money(amounts),
-                held_money=Money(sum(max(0, -a.cents) for a in amounts)),
+                open_money=amounts.open,
+                held_money=amounts.held_money,
                 overdue_money=sum_money(late_by.get(code, [])),
                 promised_money=sum_money(
                     [Money(cents) for cents in promised_by.get(code, {}).values()]
@@ -211,18 +210,17 @@ def by_customer(tx: Transaction, *, as_of: date, weeks: int = 4) -> list[Custome
 @historical
 def report(tx: Transaction, *, as_of: date, within_days: int = 14, weeks: int = 4) -> Receivables:
     """Add up the open book, its lateness, the chase and the promises standing on it."""
-    open_money: list[Money] = []
+    total = balance.Totals()
     open_count = 0
     disputed_money: list[Money] = []
     disputed_count = 0
     for invoice in invoicing.list_invoices(tx):
         if invoice.voided_at is not None:
             continue
-        owed = balance.outstanding_of(tx, invoice.id)
-        if owed.cents == 0:
-            continue
+        bill = balance.amounts(tx, invoice)
+        total.add(bill)
+        owed = bill.open
         open_count += int(owed.cents > 0)
-        open_money.append(owed)
         if invoice.disputed_at is not None and owed.cents > 0:
             disputed_count += 1
             disputed_money.append(owed)
@@ -243,8 +241,8 @@ def report(tx: Transaction, *, as_of: date, within_days: int = 14, weeks: int = 
     return Receivables(
         as_of=as_of,
         open_invoices=open_count,
-        open_money=sum_money(open_money),
-        held_money=Money(sum(max(0, -a.cents) for a in open_money)),
+        open_money=total.open,
+        held_money=total.held_money,
         overdue_invoices=len(late),
         overdue_money=sum_money([entry.open for entry in late]),
         disputed_invoices=disputed_count,

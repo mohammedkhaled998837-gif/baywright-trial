@@ -12,6 +12,7 @@ ledger, so the operator gets a refusal that names the missing step instead.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import date
@@ -22,6 +23,7 @@ from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.ids import IdFactory
 from baywright.money import Money
+from baywright.quantity import Quantity
 from baywright.store import audit, balance, support
 
 INVOICE_PREFIX: Final[str] = "inv"
@@ -61,6 +63,11 @@ class Invoice:
     disputed_at: str | None = None
     dispute_reason: str | None = None
     due_on: str | None = None
+
+    @property
+    def days(self) -> int:
+        """The days it charges. The end day belongs to the next period."""
+        return (self.period_end - self.period_start).days
 
 
 def _to_invoice(row: sqlite3.Row, lines: tuple[InvoiceLine, ...] = ()) -> Invoice:
@@ -449,3 +456,46 @@ def billed_source_ids(tx: Transaction, *, source: str | None = None) -> set[str]
         (source, source),
     )
     return {str(row["source_id"]) for row in rows}
+
+
+def line_details(tx: Transaction, line: InvoiceLine) -> dict[str, str]:
+    """Describe the current service alongside the amount on the issued line."""
+    if line.source == "storage":
+        row = tx.query_one(
+            """SELECT c.*,i.sku,l.code FROM storage_charge c JOIN item i
+            ON i.id=c.item_id JOIN location l ON l.id=c.location_id WHERE c.id=?""",
+            (line.source_id,),
+        )
+        if row is None:
+            return {}
+        return {
+            "item": row["sku"],
+            "place": row["code"],
+            "days": str(row["days"]),
+            "from": row["segment_start"] or row["period_start"],
+            "to": row["segment_end"] or row["period_end"],
+            "quantity_days": Quantity(row["quantity_days_milli"]).format(),
+            "rate": Money(row["cents_per_unit_day"]).format(),
+            "current": Money(row["amount_cents"]).format(),
+        }
+    row = tx.query_one(
+        """SELECT h.*,COALESCE(r.number,o.number) AS number,
+           GROUP_CONCAT(DISTINCT i.sku) AS items,GROUP_CONCAT(DISTINCT l.code) AS places
+           FROM handling_charge h LEFT JOIN receipt r ON r.id=h.reference_id
+           LEFT JOIN outbound_order o ON o.id=h.reference_id
+           LEFT JOIN stock_move m ON m.reference_id=h.reference_id AND m.kind=h.document_kind
+           LEFT JOIN item i ON i.id=m.item_id LEFT JOIN location l ON l.id=m.location_id
+           WHERE h.id=? GROUP BY h.id""",
+        (line.source_id,),
+    )
+    if row is None:
+        return {}
+    rates = json.loads(row["rate_parts"]) or [(row["quantity_milli"], row["cents_per_unit"])]
+    return {
+        "item": row["items"] or "",
+        "place": row["places"] or "dock",
+        "document": row["number"] or row["reference_id"],
+        "quantity": Quantity(row["quantity_milli"]).format(),
+        "rate": ", ".join(f"{Quantity(q).format()} x {Money(rate).format()}" for q, rate in rates),
+        "current": Money(row["amount_cents"]).format(),
+    }

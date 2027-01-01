@@ -74,6 +74,29 @@ def _held_at(rows: list[stock.OnHand]) -> set[tuple[str, str | None]]:
     return {(entry.item_id, entry.lot_id) for entry in rows if entry.quantity.is_positive()}
 
 
+def _refusal(
+    place: location_store.Location,
+    *,
+    rows: list[stock.OnHand],
+    item: item_store.Item,
+    lot_id: str | None,
+    quantity: Quantity,
+) -> str:
+    """Why this place cannot take the quantity, or nothing when it can."""
+    if place.status is not RecordStatus.ACTIVE:
+        return "it is not in use"
+    if not place.kind.stores_stock:
+        return "it is not a storage place"
+    if not place.accepts(item.storage_requirement):
+        return f"{item.sku} needs {item.storage_requirement.value} storage"
+    room = Quantity(place.capacity.milli - sum(entry.quantity.milli for entry in rows))
+    if room.milli < quantity.milli:
+        return f"it has room for {room.format()}"
+    if not _fits(place, here=_held_at(rows), item_id=item.id, lot_id=lot_id):
+        return "it does not take another item or lot beside what it holds"
+    return ""
+
+
 def _fits(
     place: location_store.Location,
     *,
@@ -105,16 +128,12 @@ def candidates(
     placed = stock.by_location(tx)
     found: list[Candidate] = []
     for place in location_store.list_locations(tx, status=RecordStatus.ACTIVE, limit=limit):
-        if not place.kind.stores_stock or not place.accepts(item.storage_requirement):
-            continue
         rows = placed.get(place.id, [])
+        if _refusal(place, rows=rows, item=item, lot_id=lot_id, quantity=quantity):
+            continue
         used = Quantity(sum(entry.quantity.milli for entry in rows))
         remaining = Quantity(place.capacity.milli - used.milli)
-        if remaining.milli < quantity.milli:
-            continue
         lots_here = _held_at(rows)
-        if not _fits(place, here=lots_here, item_id=item_id, lot_id=lot_id):
-            continue
         found.append(
             Candidate(
                 location=place,
@@ -151,7 +170,7 @@ def _check_it_can_be_placed(
         )
 
 
-def _target_for(
+def target_for(
     tx: Transaction,
     *,
     item_id: str,
@@ -172,13 +191,16 @@ def _target_for(
             )
         return ranked[0].location
     target = location_store.require(tx, location_id)
-    allowed = {
-        candidate.location.id
-        for candidate in candidates(tx, item_id=item_id, quantity=quantity, lot_id=lot_id)
-    }
-    if target.id not in allowed:
+    reason = _refusal(
+        target,
+        rows=stock.by_location(tx).get(target.id, []),
+        item=item_store.require(tx, item_id),
+        lot_id=lot_id,
+        quantity=quantity,
+    )
+    if reason:
         raise ConflictError(
-            "that location cannot take this quantity",
+            f"{target.code} cannot take this quantity: {reason}",
             location_id=target.id,
             quantity=quantity.format(),
         )
@@ -243,7 +265,7 @@ def place(
     _check_it_can_be_placed(
         tx, item_id=item_id, quantity=quantity, lot_id=lot_id, owner_id=owner_id
     )
-    target = _target_for(
+    target = target_for(
         tx, item_id=item_id, quantity=quantity, lot_id=lot_id, location_id=location_id
     )
     # A putaway is a transfer, not a second receipt: the stock leaves the dock and

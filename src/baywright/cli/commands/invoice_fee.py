@@ -14,7 +14,7 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.invoice import invoice_group
 from baywright.cli.context import AppContext
-from baywright.cli.options import CSV_OPTION, LIMIT_OPTION
+from baywright.cli.options import CSV_OPTION, LIMIT_OPTION, SEPARATE_ENTRY
 from baywright.cli.render import emit_csv, emit_json, emit_line, render_table
 from baywright.money import Money
 from baywright.store import balance, credit_notes, fees, late_fees, overdue, writeoff
@@ -247,7 +247,8 @@ def uncharge_command(
         emit_json({**fee_dict(fee), "outstanding": outstanding.format()})
         return 0
     emit_line(
-        f"took {fee.amount.format()} {fee.currency} back off {fee.invoice_number} for "
+        f"took {Money(abs(fee.amount.cents)).format()} {fee.currency} back off "
+        f"{fee.invoice_number} for "
         f"{fee.reason} ({_tax_label(fee)}), {outstanding.format()} now open"
     )
     return 0
@@ -305,13 +306,20 @@ def write_off_candidates_command(
 @click.option("--amount", "amount_text", required=True, help="Credit to apply, for example 120.00.")
 @click.option("--reason", required=True, help="Why the money is being taken off, kept with it.")
 @click.option("--credited-on", "credited_on", default=None, help="Day of the credit, YYYY-MM-DD.")
+@SEPARATE_ENTRY
 @click.pass_obj
 def credit_batch_command(
-    app: AppContext, customer: str, amount_text: str, reason: str, credited_on: str | None
+    app: AppContext,
+    customer: str,
+    amount_text: str,
+    reason: str,
+    credited_on: str | None,
+    separate: bool,
 ) -> int:
     """Take one credit off a customer's open bills, oldest first."""
     written = app.write(
         credit_notes.apply_credit,
+        separate=separate,
         customer=customer,
         amount=Money.parse(amount_text, field="amount"),
         reason=reason,

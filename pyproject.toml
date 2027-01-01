@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "baywright"
-version = "0.104.0"
+version = "0.105.0"
 description = "Warehouse operations engine: receiving, slotting, allocation, waves, shipping and storage billing."
 readme = "README.md"
 requires-python = ">=3.10"

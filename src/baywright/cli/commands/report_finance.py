@@ -82,6 +82,8 @@ def revenue_command(
                     for month in months
                 ],
                 "count": len(months),
+                "open": Money(sum(m.open.cents for m in months)).format(),
+                "held_money": Money(sum(m.held_money.cents for m in months)).format(),
                 "customer": customer,
             }
         ),
@@ -138,6 +140,7 @@ def balances_command(app: AppContext, csv_target: str | None) -> int:
                 ],
                 "count": len(found),
                 "open": Money(sum(entry.open.cents for entry in found)).format(),
+                "held_money": Money(sum(entry.held_money.cents for entry in found)).format(),
             }
         ),
         empty="no customer has been invoiced",

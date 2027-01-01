@@ -21,7 +21,7 @@ from baywright.errors import ConflictError
 from baywright.ids import IdFactory
 from baywright.quantity import Quantity
 from baywright.spec.enums import MoveKind
-from baywright.store import locations, stock
+from baywright.store import locations, putaway, stock
 
 REFERENCE: Final[str] = "transfer"
 
@@ -48,6 +48,7 @@ def transfer(
     source_code: str,
     target_code: str,
     lot_id: str | None = None,
+    infer_lot: bool = True,
     owner_id: str | None = None,
     note: str | None = None,
 ) -> Transfer:
@@ -58,12 +59,17 @@ def transfer(
     target = locations.require_by_code(tx, target_code)
     if source.id == target.id:
         raise ConflictError("a transfer needs two different locations", code=source_code)
-    lot_id = stock.source_lot(
-        tx, item_id=item_id, location_id=source.id, lot_id=lot_id, owner_id=owner_id
-    )
+    if infer_lot:
+        lot_id = stock.source_lot(
+            tx, item_id=item_id, location_id=source.id, lot_id=lot_id, owner_id=owner_id
+        )
     owner_id = stock.source_owner(
         tx, item_id=item_id, lot_id=lot_id, location_id=source.id, owner_id=owner_id
     )
+    if target.kind.stores_stock:
+        putaway.target_for(
+            tx, item_id=item_id, lot_id=lot_id, quantity=quantity, location_id=target.id
+        )
     for place_id, signed in ((source.id, -quantity.milli), (target.id, quantity.milli)):
         stock.record(
             tx,

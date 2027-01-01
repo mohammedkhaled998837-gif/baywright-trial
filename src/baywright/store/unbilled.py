@@ -31,6 +31,7 @@ class Unbilled:
     period_end: date
     amount: Money
     currency: str
+    problem: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +43,25 @@ class UnbilledPeriod:
     kind: str
     charges: int
     amount: Money
+
+
+def _owner_hint(numbers: list[str]) -> str:
+    commands = ", ".join(
+        f"bay receipt assign {number} --customer CODE" for number in numbers or ["NUMBER"]
+    )
+    return f"no customer, unassigned stock: {commands}"
+
+
+def _storage_hint(tx: Transaction, charge: billing.StorageCharge) -> str:
+    if charge.owner_id:
+        return ""
+    rows = tx.query_all(
+        """SELECT DISTINCT r.number FROM receipt r JOIN stock_move m
+        ON m.reference_type='receipt' AND m.reference_id=r.id
+        WHERE m.item_id=? AND m.lot_id IS ? AND r.customer_id IS NULL ORDER BY r.number""",
+        (charge.item_id, charge.lot_id),
+    )
+    return _owner_hint([r["number"] for r in rows])
 
 
 def charges(tx: Transaction) -> list[Unbilled]:
@@ -59,14 +79,19 @@ def charges(tx: Transaction) -> list[Unbilled]:
                 period_end=rented.period_end,
                 amount=rented.amount,
                 currency=rented.currency,
+                problem=_storage_hint(tx, rented),
             )
         )
     for worked in handling.charges(tx):
         if worked.id in billed:
             continue
+        receipt = tx.query_one(
+            "SELECT number FROM receipt WHERE id=? AND customer_id IS NULL", (worked.reference_id,)
+        )
         found.append(
             Unbilled(
                 kind="handling",
+                problem="" if receipt is None else _owner_hint([receipt["number"]]),
                 charge_id=worked.id,
                 period_start=worked.period_start,
                 period_end=worked.period_end,

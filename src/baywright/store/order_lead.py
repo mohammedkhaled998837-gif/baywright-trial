@@ -12,15 +12,12 @@ too late, it is an order nobody has committed to a day for.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
 
 from baywright.db.connection import Transaction
 from baywright.store import orders
 from baywright.store.report_shares import share_of
 
 _share_of = share_of
-
-SHORT_NOTICE_DAYS: Final[int] = 1
 
 
 @dataclass(frozen=True, slots=True)

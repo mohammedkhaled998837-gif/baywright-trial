@@ -11,7 +11,7 @@ from baywright.quantity import Quantity
 from baywright.store.counting import CycleCount, CycleCountLine
 
 COUNT_HEADERS = ("NUMBER", "LOCATION", "STATUS", "POSTED")
-COUNT_LINE_HEADERS = ("LINE", "ITEM", "LOT", "EXPECTED", "COUNTED", "VARIANCE")
+COUNT_LINE_HEADERS = ("LINE", "ITEM", "LOT", "OWNER", "EXPECTED", "COUNTED", "VARIANCE")
 
 
 def count_dict(count: CycleCount) -> dict[str, object]:
@@ -43,6 +43,7 @@ def count_line_dict(line: CycleCountLine) -> dict[str, object]:
         "line_no": line.line_no,
         "item_id": line.item_id,
         "lot_id": line.lot_id,
+        "owner_id": line.owner_id,
         "expected": Quantity(line.expected_milli).format(),
         "counted": None if line.counted_milli is None else Quantity(line.counted_milli).format(),
         "variance": None if variance is None else Quantity(variance).format(),
@@ -50,7 +51,11 @@ def count_line_dict(line: CycleCountLine) -> dict[str, object]:
 
 
 def count_line_row(
-    line: CycleCountLine, *, item_label: str | None = None, lot_label: str | None = None
+    line: CycleCountLine,
+    *,
+    item_label: str | None = None,
+    lot_label: str | None = None,
+    owner: str = "unassigned",
 ) -> list[str]:
     """One cycle count line as a table row: expected, counted, and the difference."""
     variance = line.variance_milli
@@ -58,6 +63,7 @@ def count_line_row(
         str(line.line_no),
         item_label or line.item_id,
         lot_label or "",
+        owner,
         Quantity(line.expected_milli).format(),
         "" if line.counted_milli is None else Quantity(line.counted_milli).format(),
         "" if variance is None else Quantity(variance).format(),

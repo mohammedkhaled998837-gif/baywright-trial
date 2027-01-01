@@ -262,7 +262,7 @@ def collect_functions(paths: list[Path], root: Path) -> list[Function]:
             tree = ast.parse(path.read_text(encoding="utf-8"))
         except (SyntaxError, UnicodeDecodeError):
             continue
-        relative = str(path.relative_to(root))
+        relative = path.relative_to(root).as_posix()
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -281,13 +281,21 @@ def collect_functions(paths: list[Path], root: Path) -> list[Function]:
 
 
 def measure_near_duplicates(functions: list[Function], report: Report) -> None:
-    for index, left in enumerate(functions):
-        for right in functions[index + 1 :]:
+    for index, right in enumerate(functions):
+        # Reuse the index of the second sequence without reversing either side.
+        matcher = SequenceMatcher(None, (), right.tokens, autojunk=False)
+        for left in functions[:index]:
             if left.path == right.path and left.qualname == right.qualname:
                 continue
-            if abs(len(left.tokens) - len(right.tokens)) > max(len(left.tokens), len(right.tokens)):
+            # Both quick ratios are upper bounds on the same comparison.
+            # Skip only pairs that cannot reach the reporting threshold.
+            matcher.set_seq1(left.tokens)
+            if (
+                matcher.real_quick_ratio() < NEAR_DUPLICATE_THRESHOLD
+                or matcher.quick_ratio() < NEAR_DUPLICATE_THRESHOLD
+            ):
                 continue
-            similarity = SequenceMatcher(None, left.tokens, right.tokens, autojunk=False).ratio()
+            similarity = matcher.ratio()
             if similarity >= NEAR_DUPLICATE_THRESHOLD:
                 report.near_duplicates.append((left, right, similarity))
 
@@ -296,7 +304,7 @@ def measure(root: Path) -> Report:
     """Run every measurement over the repository at ``root``."""
     paths = python_files(root)
     sources = {
-        str(path.relative_to(root)): logical_lines(path.read_text(encoding="utf-8"))
+        path.relative_to(root).as_posix(): logical_lines(path.read_text(encoding="utf-8"))
         for path in paths
     }
     report = Report(files=len(paths))

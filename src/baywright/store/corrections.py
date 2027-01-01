@@ -8,8 +8,9 @@ their terms are the starting point for the next correction.
 from __future__ import annotations
 
 import json
+import shlex
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from baywright.clock import Clock, day_start, from_text, local_date, to_text
 from baywright.db.connection import Transaction
@@ -39,7 +40,11 @@ class Terms:
     discount: int | None = None
     minimum: Money | None = None
 
+    by: Quantity | None = None
+
     def validate(self, today: date) -> None:
+        if self.by is not None and self.quantity is not None:
+            raise ConflictError("choose either --by or --quantity")
         if self.quantity is not None and self.quantity.milli < 0:
             raise ConflictError("quantity cannot be negative")
         if self.start is not None and self.start > today:
@@ -67,9 +72,10 @@ class Revision:
 def _terms(tx: Transaction, anchor: str, requested: Terms) -> Terms:
     row = tx.query_one(
         """
-        INSERT INTO storage_terms VALUES (?,?,?,COALESCE(?4,0),COALESCE(?5,0),COALESCE(?6,0))
+        INSERT INTO storage_terms VALUES (?,?,?,COALESCE(?4,0),COALESCE(?5,0),COALESCE(?6,0),?7)
         ON CONFLICT(charge_id) DO UPDATE SET
-        quantity_milli=COALESCE(excluded.quantity_milli,quantity_milli),
+        quantity_milli=CASE WHEN ?7 IS NULL THEN COALESCE(?2,quantity_milli) END,
+        by_milli=CASE WHEN ?2 IS NULL THEN COALESCE(?7,by_milli) END,
         starts_on=COALESCE(excluded.starts_on,starts_on),
         free_days=COALESCE(?4,free_days),discount_points=COALESCE(?5,discount_points),
         minimum_cents=COALESCE(?6,minimum_cents)
@@ -81,6 +87,7 @@ def _terms(tx: Transaction, anchor: str, requested: Terms) -> Terms:
             requested.free_days,
             requested.discount,
             None if requested.minimum is None else requested.minimum.cents,
+            None if requested.by is None else requested.by.milli,
         ),
     )
     if row is None:
@@ -91,6 +98,7 @@ def _terms(tx: Transaction, anchor: str, requested: Terms) -> Terms:
         row["free_days"],
         row["discount_points"],
         Money(row["minimum_cents"]),
+        None if row["by_milli"] is None else Quantity(row["by_milli"]),
     )
 
 
@@ -100,7 +108,7 @@ def _usage(tx: Transaction, line: billing.StorageCharge, terms: Terms) -> int:
     offset = warehouse.offset_hours(tx)
     key = (line.location_id, line.item_id, line.lot_id, line.owner_id)
     arrival = day_start(terms.start, offset_hours=offset) if terms.start else None
-    placement = arrival or billing.first_placement(tx, key)
+    placement = arrival or billing.first_placement(tx, key, line)
     if terms.free_days:
         start = (
             max(line.period_start, warehouse.calendar_day(tx, placement))
@@ -122,8 +130,45 @@ def _usage(tx: Transaction, line: billing.StorageCharge, terms: Terms) -> int:
         end=day_start(end, offset_hours=offset),
         adjusted=key,
         arrival=arrival,
+        receipt_id=line.receipt_id,
+        priced_at=line.created_at,
+        by=0 if terms.by is None else terms.by.milli,
     )
     return max(0, held.get(key, 0))
+
+
+def _check_constant(
+    tx: Transaction, line: billing.StorageCharge, charge: str, quantity: Quantity, reason: str
+) -> None:
+    offset = warehouse.offset_hours(tx)
+    key = (line.location_id, line.item_id, line.lot_id, line.owner_id)
+    spans = billing.stretches(
+        tx,
+        start=day_start(line.period_start, offset_hours=offset),
+        end=day_start(line.period_end, offset_hours=offset),
+        receipt_id=line.receipt_id,
+        priced_at=line.created_at,
+    ).get(key, [])
+    # An initial empty interval before first placement is already excluded by _usage.
+    if spans and spans[0][2] == 0:
+        first = billing.first_placement(tx, key, line)
+        if first is not None and first >= spans[0][0]:
+            spans = spans[1:]
+    if len({units for _, _, units in spans}) <= 1:
+        return
+
+    def local(stamp: datetime) -> str:
+        return (stamp + timedelta(hours=offset)).strftime("%Y-%m-%d %H:%M")
+
+    details = ", ".join(
+        f"{local(left)} to {local(right)}: {Quantity(units).format()}"
+        for left, right, units in spans
+    )
+    delta = Quantity(quantity.milli - spans[0][2])
+    raise ConflictError(
+        f"stock changed during this period ({details})",
+        hint=f"bay billing correct {charge} --by {delta.format()} --reason {shlex.quote(reason)}",
+    )
 
 
 def _group(tx: Transaction, charge: str) -> list[billing.StorageCharge]:
@@ -133,7 +178,7 @@ def _group(tx: Transaction, charge: str) -> list[billing.StorageCharge]:
         ON s.period_start=original.period_start AND s.period_end=original.period_end
         AND s.location_id=original.location_id AND s.item_id=original.item_id
         AND s.lot_id IS original.lot_id AND s.owner_id IS original.owner_id
-        WHERE original.id=? ORDER BY s.segment_start,s.id""",
+        AND s.receipt_id=original.receipt_id WHERE original.id=? ORDER BY s.segment_start,s.id""",
         (charge,),
     )
     return [billing.require_charge(tx, r["id"]) for r in rows]
@@ -142,8 +187,16 @@ def _group(tx: Transaction, charge: str) -> list[billing.StorageCharge]:
 def _storage(
     tx: Transaction, lines: list[billing.StorageCharge], requested: Terms, stamp: str
 ) -> Money:
-    terms = _terms(tx, lines[0].id, requested)
-    if requested.quantity is None and requested.start is None and requested.free_days is None:
+    # The earliest priced span remains the anchor if a missing earlier
+    # rate is supplied after the first run.
+    anchor = min(lines, key=lambda line: line.created_at)
+    terms = _terms(tx, anchor.id, requested)
+    if (
+        requested.by is None
+        and requested.quantity is None
+        and requested.start is None
+        and requested.free_days is None
+    ):
         usage = [line.quantity_days_milli for line in lines]
     else:
         usage = [_usage(tx, line, terms) for line in lines]
@@ -178,6 +231,8 @@ def _handling(
     row = tx.query_one("SELECT * FROM handling_charge WHERE id=?", (charge,))
     if row is None:
         raise ConflictError("no charge has that ID", charge=charge)
+    if terms.by is not None:
+        raise ConflictError("--by applies only to storage")
     if any(option is not None for option in (terms.free_days, terms.discount, terms.minimum)):
         raise ConflictError("free days, discount and minimum apply to storage charges")
     units = row["quantity_milli"] if terms.quantity is None else terms.quantity.milli
@@ -227,6 +282,7 @@ def _post(
             amount=Money(-delta.cents),
             reason=reason,
             includes_tax=False,
+            separate=True,
         )
     elif delta.cents > 0:
         current = balance.service(tx, invoice)
@@ -267,24 +323,39 @@ def correct(
     stamp = to_text(clock.now())
     lines = _group(tx, charge)
     if lines:
+        if requested.quantity is not None:
+            _check_constant(tx, lines[0], charge, requested.quantity, reason)
         before = billing.total_of(lines)
         after = _storage(tx, lines, requested, stamp)
+        deltas = {
+            line.id: billing.require_charge(tx, line.id).amount - line.amount for line in lines
+        }
     else:
         before, after = _handling(tx, charge, requested, stamp, received_lot=received_lot)
-    bill = tx.query_one(
-        """SELECT i.number FROM invoice_line l JOIN invoice i ON i.id=l.invoice_id
-        WHERE l.source_id=? AND i.voided_at IS NULL""",
-        (charge,),
-    )
-    number = None if bill is None else str(bill["number"])
-    if number:
+        deltas = {charge: after - before}
+    # A missing tariff can leave spans of the same usage on different bills.
+    # Combine changes once per bill so each gets its own correct tax rounding.
+    bills: dict[str, Money] = {}
+    number = None
+    for source, delta in deltas.items():
+        bill = tx.query_one(
+            """SELECT i.number FROM invoice_line l JOIN invoice i ON i.id=l.invoice_id
+              WHERE l.source_id=? AND i.voided_at IS NULL""",
+            (source,),
+        )
+        if bill:
+            code = str(bill["number"])
+            if source == charge:
+                number = code
+            bills[code] = bills.get(code, Money(0)) + delta
+    for code, delta in bills.items():
         _post(
             tx,
             ids=ids,
             clock=clock,
             actor=actor,
-            invoice=invoicing.require_by_number(tx, number),
-            delta=after - before,
+            invoice=invoicing.require_by_number(tx, code),
+            delta=delta,
             reason=reason,
         )
     audit.record(
@@ -320,11 +391,11 @@ def received(
     rows = tx.query_all(
         """
         SELECT MIN(s.id) AS id FROM storage_charge s WHERE s.lot_id=?
-        AND (SELECT m.reference_type FROM stock_move m
+        AND (SELECT m.reference_type FROM owned_move m
              WHERE m.location_id=s.location_id AND m.item_id=s.item_id
                AND m.lot_id=s.lot_id AND m.owner_id IS s.owner_id AND m.quantity_milli>0
              ORDER BY m.occurred_at,m.id LIMIT 1)='putaway'
-        GROUP BY period_start,period_end,location_id,item_id,owner_id
+        GROUP BY period_start,period_end,location_id,item_id,owner_id,receipt_id
         UNION ALL SELECT DISTINCT h.id FROM handling_charge h JOIN stock_move m
         ON h.document_kind='receipt' AND m.reference_type='receipt'
         AND m.reference_id=h.reference_id

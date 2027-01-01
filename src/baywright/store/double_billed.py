@@ -5,7 +5,8 @@ looks at one bill at a time so it cannot see it. The overlap is in the periods t
 two live bills for one customer whose periods share a day are either a duplicate or a bill that
 should have been voided before the second was issued.
 
-An overlap of one day counts, because two bills that both charge the first of March charge it twice.
+A period runs up to its end day, which the next bill starts with. Consecutive months share nothing,
+and one day charged by both bills counts.
 Voided bills are left out: a voided duplicate has already been unsaid and listing it would bury the
 one still owed.
 """
@@ -46,6 +47,19 @@ def overlapping(tx: Transaction) -> list[DoubleBill]:
         ordered = sorted(bills, key=lambda bill: (bill.period_start, bill.number))
         for index, first in enumerate(ordered):
             for second in ordered[index + 1 :]:
+                # A supplement covers the identical window but different charges.
+                if (
+                    first.period_start == second.period_start
+                    and first.period_end == second.period_end
+                ):
+                    sources = tx.query_all(
+                        """SELECT l.source,l.source_id,COUNT(*) AS times
+                           FROM invoice_line l JOIN invoice i ON i.id=l.invoice_id
+                           WHERE i.number IN (?,?) GROUP BY l.source,l.source_id""",
+                        (first.number, second.number),
+                    )
+                    if sources and all(row["times"] == 1 for row in sources):
+                        continue
                 days = _overlap(
                     first.period_start, first.period_end, second.period_start, second.period_end
                 )
@@ -66,12 +80,8 @@ def overlapping(tx: Transaction) -> list[DoubleBill]:
 
 
 def _overlap(first_start: date, first_end: date, second_start: date, second_end: date) -> int:
-    """How many days two periods share, counting both ends, or zero when they do not meet."""
-    start = max(first_start, second_start)
-    end = min(first_end, second_end)
-    if end < start:
-        return 0
-    return (end - start).days + 1
+    """How many days two periods share. Neither of them charges its end day."""
+    return max(0, (min(first_end, second_end) - max(first_start, second_start)).days)
 
 
 def _period(start: date, end: date) -> str:

@@ -6,10 +6,8 @@ warehouse held. The billable quantity is quantity-days: one unit held for one da
 is one, ten units held for three days are thirty, and a unit that arrived halfway
 through the period counts from when it arrived.
 
-A period is billed once. Two periods that overlap would bill the same days
-twice, and a period that has not finished yet would bill days the warehouse has
-not held stock for, so both are refused. A day starts at the warehouse's own
-offset, not at UTC: the facility closes its books on its own midnight.
+A retry fills missing rate spans in the same period. Other overlapping windows
+are refused. A day starts at the warehouse's own offset.
 
 Each change of tariff starts a new line within the same billing period.
 
@@ -34,7 +32,7 @@ from baywright.quantity import Quantity
 from baywright.scaled import Rounding, whole_units
 from baywright.spec.billing import StorageRateSpec
 from baywright.spec.enums import LocationKind, RecordStatus
-from baywright.store import support, tariff, tiers
+from baywright.store import partners, support, tariff, tiers
 from baywright.store import warehouse as warehouse_store
 from baywright.store.tiers import RateTier, price_of, tiers_of
 
@@ -86,6 +84,8 @@ class StorageCharge:
     segment_start: date | None = None
     segment_end: date | None = None
     rate_id: str | None = None
+    receipt_id: str = ""
+    created_at: str = ""
 
 
 def _row_of(tx: Transaction, table: str, identifier: str, entity: str) -> sqlite3.Row:
@@ -124,6 +124,8 @@ def _to_charge(row: sqlite3.Row) -> StorageCharge:
         segment_start=date.fromisoformat(str(row["segment_start"] or row["period_start"])),
         segment_end=date.fromisoformat(str(row["segment_end"] or row["period_end"])),
         rate_id=support.text_or_none(row["rate_id"]),
+        receipt_id=row["receipt_id"],
+        created_at=row["created_at"],
     )
 
 
@@ -229,15 +231,17 @@ def _held_key(row: sqlite3.Row) -> HeldKey:
     )
 
 
-def quantity_days(
+def stretches(
     tx: Transaction,
     *,
     start: datetime,
     end: datetime,
     adjusted: HeldKey | None = None,
     arrival: datetime | None = None,
-) -> dict[HeldKey, int]:
-    """Milli-unit-days each placed (location, item, lot, owner) held over the window.
+    receipt_id: str = "",
+    priced_at: str | None = None,
+) -> dict[HeldKey, list[tuple[datetime, datetime, int]]]:
+    """Stock stretches each placed (location, item, lot, owner) held over the window.
 
     Accrued in milli-unit-seconds so a move halfway through a day is exact, then
     rounded once to milli-unit-days. Moves before the window set the opening
@@ -245,24 +249,29 @@ def quantity_days(
     """
     rows = tx.query_all(
         """
-        WITH placements AS (
+        WITH included AS (
+            SELECT * FROM owned_move WHERE (?<>'' AND receipt_id=?1)
+             OR (?1='' AND (? IS NULL OR assigned_at IS NULL OR assigned_at<=?2))
+        ), placements AS (
             SELECT id, ROW_NUMBER() OVER (
                 PARTITION BY location_id,item_id,lot_id,owner_id ORDER BY occurred_at,id
             ) AS position
-            FROM stock_move WHERE quantity_milli>0 AND location_id IS NOT NULL
+            FROM included WHERE quantity_milli>0 AND location_id IS NOT NULL
         ), movements AS (
             SELECT m.location_id,m.item_id,m.lot_id,m.owner_id,m.quantity_milli,m.id,
                    CASE WHEN p.position=1
                         THEN COALESCE(CASE WHEN m.location_id=? AND m.item_id=? AND m.lot_id IS ?
                                   AND m.owner_id IS ? THEN ? END, a.arrived_at, m.occurred_at)
                         ELSE m.occurred_at END AS effective
-            FROM stock_move m LEFT JOIN placements p ON p.id=m.id
+            FROM included m LEFT JOIN placements p ON p.id=m.id
             LEFT JOIN lot_start a ON a.lot_id=m.lot_id AND m.reference_type='putaway'
             WHERE m.location_id IS NOT NULL
         )
         SELECT *,effective AS occurred_at FROM movements WHERE effective < ? ORDER BY effective,id
         """,
         (
+            receipt_id,
+            priced_at,
             *(adjusted or (None, None, None, None)),
             None if arrival is None else to_text(arrival),
             to_text(end),
@@ -270,25 +279,49 @@ def quantity_days(
     )
     held: dict[HeldKey, int] = {}
     since: dict[HeldKey, datetime] = {}
-    accrued: dict[HeldKey, int] = {}
+    spans: dict[HeldKey, list[tuple[datetime, datetime, int]]] = {}
     for row in rows:
         key = _held_key(row)
-        occurred_at = from_text(str(row["occurred_at"]))
-        quantity = int(row["quantity_milli"])
-        if occurred_at < start:
-            held[key] = held.get(key, 0) + quantity
-            since[key] = start
-            continue
+        occurred = max(start, from_text(str(row["occurred_at"])))
         previous = since.get(key, start)
-        accrued[key] = accrued.get(key, 0) + held.get(key, 0) * int(
-            (occurred_at - previous).total_seconds()
-        )
-        held[key] = held.get(key, 0) + quantity
-        since[key] = occurred_at
+        quantity = held.get(key, 0)
+        if occurred > previous:
+            spans.setdefault(key, []).append((previous, occurred, quantity))
+        held[key] = quantity + int(row["quantity_milli"])
+        since[key] = occurred
     for key, quantity in held.items():
-        previous = since.get(key, start)
-        accrued[key] = accrued.get(key, 0) + quantity * int((end - previous).total_seconds())
-    return {key: milli_days(seconds) for key, seconds in accrued.items()}
+        spans.setdefault(key, []).append((since[key], end, quantity))
+    return spans
+
+
+def quantity_days(
+    tx: Transaction,
+    *,
+    start: datetime,
+    end: datetime,
+    adjusted: HeldKey | None = None,
+    arrival: datetime | None = None,
+    by: int = 0,
+    receipt_id: str = "",
+    priced_at: str | None = None,
+) -> dict[HeldKey, int]:
+    """Apply a replacement difference only during occupied intervals."""
+    usage = {}
+    for key, spans in stretches(
+        tx,
+        start=start,
+        end=end,
+        adjusted=adjusted,
+        arrival=arrival,
+        receipt_id=receipt_id,
+        priced_at=priced_at,
+    ).items():
+        seconds = 0
+        for left, right, quantity in spans:
+            units = max(0, quantity + by) if key == adjusted and quantity > 0 else quantity
+            seconds += units * int((right - left).total_seconds())
+        usage[key] = milli_days(seconds)
+    return usage
 
 
 def milli_days(milli_seconds: int) -> int:
@@ -301,16 +334,17 @@ def milli_days(milli_seconds: int) -> int:
     )
 
 
-def first_placement(tx: Transaction, key: HeldKey) -> datetime | None:
+def first_placement(tx: Transaction, key: HeldKey, line: StorageCharge) -> datetime | None:
     """The first units on the shelf determine when a free period can begin."""
     row = tx.query_one(
         """
         SELECT COALESCE(a.arrived_at,m.occurred_at) AS stamp
-        FROM stock_move m LEFT JOIN lot_start a ON a.lot_id=m.lot_id AND m.reference_type='putaway'
+        FROM owned_move m LEFT JOIN lot_start a ON a.lot_id=m.lot_id AND m.reference_type='putaway'
         WHERE m.location_id=? AND m.item_id=? AND m.lot_id IS ? AND m.owner_id IS ?
+        AND ((?<>'' AND m.receipt_id=?5) OR (?5='' AND (m.assigned_at IS NULL OR m.assigned_at<=?)))
         AND quantity_milli>0 ORDER BY m.occurred_at,m.id LIMIT 1
     """,
-        key,
+        (*key, line.receipt_id, line.created_at),
     )
     return None if row is None else from_text(row["stamp"])
 
@@ -326,7 +360,7 @@ def run(
 ) -> list[StorageCharge]:
     """Price the storage held over a period and issue one charge per owner, place, item and lot."""
     offset = warehouse_store.offset_hours(tx)
-    tariff.check_period(
+    retry = tariff.check_period(
         tx,
         charge_table="storage_charge",
         period_start=period_start,
@@ -339,8 +373,39 @@ def run(
         for row in tx.query_all("SELECT id, kind FROM location")
     }
     issued: list[StorageCharge] = []
+    missing: list[dict[str, str]] = []
+    codes = partners.codes_by_id(tx)
+    # A missing tariff can only precede the first rate. A retry must leave all
+    # priced spans intact, including subsequently corrected quantities.
+    covered = {
+        row["kind"]: date.fromisoformat(row["first_day"])
+        for row in tx.query_all(
+            """SELECT l.kind,MIN(COALESCE(c.segment_start,c.period_start)) AS first_day
+           FROM storage_charge c JOIN location l ON l.id=c.location_id
+           WHERE c.period_start=? AND c.period_end=? GROUP BY l.kind""",
+            (period_start.isoformat(), period_end.isoformat()),
+        )
+    }
     for kind in sorted(set(kinds.values()), key=lambda k: k.value):
-        spans = segments(tx, kind, period_start, period_end)
+        until = covered.get(kind.value, period_end)
+        if until <= period_start:
+            continue
+        spans = segments(tx, kind, period_start, until)
+        first = spans[0][0] if spans else until
+        if first > period_start:
+            totals: dict[str, int] = {}
+            for key, qty in quantity_days(
+                tx,
+                start=day_start(period_start, offset_hours=offset),
+                end=day_start(first, offset_hours=offset),
+            ).items():
+                if kinds.get(key[0]) == kind and qty > 0:
+                    customer = codes.get(key[3] or "", "unassigned")
+                    totals[customer] = totals.get(customer, 0) + qty
+            missing.extend(
+                tariff.missing_rate("storage", kind.value, code, qty, period_start, period_end)
+                for code, qty in sorted(totals.items())
+            )
         usage = [
             quantity_days(
                 tx,
@@ -374,6 +439,9 @@ def run(
                 )
                 for key in sorted(keys, key=lambda k: tuple(value or "" for value in k))
             )
+    if retry and not issued and not missing:
+        raise ConflictError("this period is already billed")
+    tariff.save_run(tx, clock, "storage", period_start, period_end, missing)
     return issued
 
 
@@ -477,12 +545,10 @@ def charges(
     """Issued charges, optionally narrowed to one period."""
     support.check_page_size(limit)
     rows = tx.query_page(
-        CHARGES + " WHERE (? IS NULL OR period_start = ?) AND (? IS NULL OR period_end = ?) "
+        CHARGES + " WHERE (?1 IS NULL OR period_start = ?1) AND (?2 IS NULL OR period_end = ?2) "
         "ORDER BY period_start DESC, location_id, item_id, segment_start LIMIT ?",
         (
             None if period_start is None else period_start.isoformat(),
-            None if period_start is None else period_start.isoformat(),
-            None if period_end is None else period_end.isoformat(),
             None if period_end is None else period_end.isoformat(),
         ),
         limit=limit,

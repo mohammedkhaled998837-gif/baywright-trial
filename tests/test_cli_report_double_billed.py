@@ -78,22 +78,13 @@ def test_a_book_where_nobody_is_billed_twice_says_so(invoke: Invoke) -> None:
     assert "no customer has been billed twice for the same days" in result.stdout
 
 
-def test_two_periods_that_touch_on_one_day_overlap() -> None:
-    assert (
-        double_billed._overlap(
-            date(2026, 3, 1), date(2026, 3, 31), date(2026, 3, 31), date(2026, 4, 30)
-        )
-        == 1
-    )
-
-
-def test_two_periods_that_do_not_meet_do_not_overlap() -> None:
-    assert (
-        double_billed._overlap(
-            date(2026, 3, 1), date(2026, 3, 31), date(2026, 4, 1), date(2026, 4, 30)
-        )
-        == 0
-    )
+@pytest.mark.parametrize(
+    ("second_start", "days"), [(date(2026, 3, 31), 1), (date(2026, 4, 1), 0), (date(2026, 4, 2), 0)]
+)
+def test_only_a_day_that_both_bills_charge_overlaps(second_start: date, days: int) -> None:
+    """March is billed from 1 March to 1 April, and April starts with that day."""
+    march = date(2026, 3, 1), date(2026, 4, 1)
+    assert double_billed._overlap(*march, second_start, date(2026, 5, 1)) == days
 
 
 def test_a_voided_bill_is_not_a_double_bill(

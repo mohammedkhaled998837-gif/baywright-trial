@@ -18,6 +18,8 @@ def _second_lot(invoke: Invoke) -> None:
     placed = ("putaway", "place", "--item", "MILK-1", "--quantity", "6", "--lot", "L-2")
     assert invoke(*placed, "--location", "B-02-02").exit_code == 0
     moved = ("stock", "move", "--item", "MILK-1", "--quantity", "6", "--from", "B-02-02")
+    assert "cannot take" in invoke(*moved, "--to", "A-01-01", "--lot", "L-2").stderr
+    assert invoke("location", "max-lots", "A-01-01", "--lots", "2").exit_code == 0
     assert invoke(*moved, "--to", "A-01-01", "--lot", "L-2").exit_code == 0
 
 

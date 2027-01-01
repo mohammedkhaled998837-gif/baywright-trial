@@ -131,7 +131,7 @@ def test_place_refuses_a_named_location_that_is_too_small(invoke: Invoke) -> Non
         "putaway", "place", "--item", "BOLT-M8", "--quantity", "20", "--location", "B-01-01"
     )
     assert result.exit_code == 1
-    assert "cannot take this quantity" in result.stderr
+    assert "B-01-01 cannot take this quantity: it has room for" in result.stderr
 
 
 def test_place_puts_the_same_item_back_in_the_same_location(invoke: Invoke) -> None:

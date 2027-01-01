@@ -17,7 +17,7 @@ import click
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.commands.invoice import invoice_dict, invoice_group
 from baywright.cli.context import AppContext
-from baywright.cli.options import CSV_OPTION, LIMIT_OPTION
+from baywright.cli.options import CSV_OPTION, LIMIT_OPTION, SEPARATE_ENTRY
 from baywright.cli.render import emit_csv, emit_json, emit_line, emit_records, render_table
 from baywright.cli.render.statement import STATEMENT_HEADERS, entry_dict, entry_row
 from baywright.money import Money
@@ -277,6 +277,7 @@ def credit_row(credit: credit_notes.Credit) -> list[str]:
     "--includes-tax/--excludes-tax", default=True, help="The amount includes tax by default."
 )
 @click.option("--credited-on", "credited_on", default=None, help="Day of the credit, YYYY-MM-DD.")
+@SEPARATE_ENTRY
 @click.pass_obj
 def credit_command(
     app: AppContext,
@@ -285,23 +286,26 @@ def credit_command(
     reason: str,
     credited_on: str | None,
     includes_tax: bool,
+    separate: bool,
 ) -> int:
     """Take an amount off an invoice, recording why and on which day."""
     credit = app.write(
         credit_notes.record_credit,
         includes_tax=includes_tax,
+        separate=separate,
         number=number,
         amount=Money.parse(amount_text, field="amount"),
         reason=reason,
         on=None if credited_on is None else day_from_text(credited_on, field="credited-on"),
     )
     outstanding = app.read(balance.outstanding_of, invoice_id=credit.invoice_id)
+    held = app.read(balance.held_of, invoice_id=credit.invoice_id)
     if app.json_output:
         emit_json(
             {
                 **credit_dict(credit),
                 "outstanding": outstanding.format(),
-                "held_money": Money(max(0, -outstanding.cents)).format(),
+                "held_money": held.format(),
             }
         )
         return 0
@@ -310,8 +314,8 @@ def credit_command(
         f"{credit.invoice_number} including {credit.tax.format()} tax for {credit.reason}, "
         f"{outstanding.format()} still open"
     )
-    if outstanding.cents < 0:
-        emit_line(f"held money {Money(-outstanding.cents).format()}")
+    if held.cents:
+        emit_line(f"held money {held.format()}")
     return 0
 
 
@@ -366,19 +370,21 @@ def writeoff_row(entry: writeoff.WriteOff) -> list[str]:
 @click.pass_obj
 def void_command(app: AppContext, number: str, reason: str, replace: bool) -> int:
     """Mark an invoice void, keeping the number and recording why."""
+    owed = app.read(lambda tx: balance.amounts(tx, invoicing.require_by_number(tx, number)).open)
     invoice = app.write(invoicing.void, number=number, reason=reason, replace=replace)
     if app.json_output:
         emit_json(
             {
                 **invoice_dict(invoice),
                 "voided_at": invoice.voided_at,
+                "open_before_void": owed.format(),
                 "void_reason": invoice.void_reason,
             }
         )
         return 0
     emit_line(
         f"invoice {invoice.number} void for {invoice.void_reason}; "
-        f"{invoice.total.format()} {invoice.currency} no longer owed"
+        f"{owed.format()} {invoice.currency} no longer owed"
     )
     return 0
 
@@ -562,6 +568,7 @@ def statement_command(app: AppContext, number: str, csv_target: str | None) -> i
     database = app.require_database()
     invoice = invoicing.require_by_number(database.read(), number)
     entries = ledger.statement(database.read(), number=number)
+    total = balance.amounts(database.read(), invoice)
     if csv_target is not None:
         return emit_csv(
             headers=STATEMENT_HEADERS,
@@ -577,19 +584,19 @@ def statement_command(app: AppContext, number: str, csv_target: str | None) -> i
                 "currency": invoice.currency,
                 "total": invoice.total.format(),
                 "entries": [entry_dict(entry, invoice.currency) for entry in entries],
-                "outstanding": entries[-1].balance_after.format(),
-                "held_money": Money(max(0, -entries[-1].balance_after.cents)).format(),
+                "outstanding": total.open.format(),
+                "held_money": total.held_money.format(),
                 "count": len(entries),
             }
         )
         return 0
-    if entries[-1].balance_after.cents < 0:
-        emit_line(f"held money {Money(-entries[-1].balance_after.cents).format()}")
+    if total.held_money.cents:
+        emit_line(f"held money {total.held_money.format()}")
     rows = [entry_row(entry) for entry in entries]
     emit_line(render_table(STATEMENT_HEADERS, rows))
     emit_line(
         f"invoice {invoice.number} for {invoice.customer_code}: "
-        f"{entries[-1].balance_after.format()} {invoice.currency} still open"
+        f"{total.open.format()} {invoice.currency} still open"
     )
     return 0
 
@@ -607,7 +614,7 @@ def _action(app: AppContext, entry: actions.Action) -> int:
                 "at": entry.at,
                 "reason": entry.reason,
                 "outstanding": owed.format(),
-                "held_money": Money(max(0, -owed.cents)).format(),
+                "held_money": app.read(balance.held_of, invoice_id=invoice.id).format(),
             }
         )
     else:
@@ -641,14 +648,18 @@ def cancel_command(app: AppContext, entry: str, reason: str, on: str | None) -> 
 @click.option("--amount", required=True)
 @click.option("--reason", default="money returned")
 @click.option("--on", "--refunded-on", "on", default=None)
+@SEPARATE_ENTRY
 @click.pass_obj
-def refund_command(app: AppContext, number: str, amount: str, reason: str, on: str | None) -> int:
+def refund_command(
+    app: AppContext, number: str, amount: str, reason: str, on: str | None, separate: bool
+) -> int:
     """Return money held on a bill."""
     return _action(
         app,
         app.write(
             actions.spend,
             number=number,
+            separate=separate,
             amount=Money.parse(amount, field="amount"),
             reason=reason,
             on=None if on is None else day_from_text(on, field="on"),

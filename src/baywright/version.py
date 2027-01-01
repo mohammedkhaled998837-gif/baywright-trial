@@ -8,4 +8,4 @@ one that prints none.
 
 from typing import Final
 
-__version__: Final = "0.104.0"
+__version__: Final = "0.105.0"

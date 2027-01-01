@@ -18,13 +18,13 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
-from baywright.clock import Clock
+from baywright.clock import Clock, expiry_day
 from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.ids import IdFactory
 from baywright.quantity import Quantity
 from baywright.spec.enums import MoveKind, OrderStatus
-from baywright.store import orders, packing, picking, stock, support
+from baywright.store import orders, packing, picking, stock, support, warehouse
 
 REFERENCE: str = "order"
 LATEST: datetime = datetime.max.replace(tzinfo=timezone.utc)
@@ -102,6 +102,8 @@ def ship(
                     staged=staged.format(),
                     ordered=Quantity(amount).format(),
                 )
+    offset = warehouse.offset_hours(tx)
+    today = warehouse.calendar_day(tx, clock.now())
     moved = Quantity(0)
     moves = 0
     for item_id, amount in demand.items():
@@ -109,6 +111,12 @@ def ship(
         for entry in _staged(tx, order=order, staging_id=staging.id, item_id=item_id):
             if remaining <= 0:
                 break
+            if entry.expires_at is not None:
+                expiry = expiry_day(entry.expires_at, offset_hours=offset)
+                if expiry < today:
+                    raise ConflictError(
+                        f"cannot ship a lot that expired on {expiry}", lot_id=entry.lot_id
+                    )
             taken = min(remaining, entry.quantity.milli)
             stock.record(
                 tx,

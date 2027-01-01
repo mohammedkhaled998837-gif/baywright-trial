@@ -327,7 +327,7 @@ Shipping now:
 - operations: lots on hold, which is sellable stock waiting for a decision nobody made
 - money: held customers with orders in the book, which ship or fail where nobody looks
 - operations: items spread over many lots, which cost a walk on every pick
-- operations: expired lots still available, which the allocator will pick and ship
+- operations: expired lots still marked available, which cannot be picked or shipped
 - operations: open orders due this week, which is the last chance to move stock for them
 - buying: suppliers that ever brought one item, whose whole relationship hangs on one line
 - selling: customers who only ever bought one item, which is where the second sale is cheapest
@@ -430,10 +430,26 @@ For an existing warehouse, run `bay migrate` before using these commands.
 A receipt's `--customer` names the stock owner. When the same lot has several
 owners, use `--customer` on putaway, moves and write-offs to select the balance.
 Stock with no known owner appears as `unassigned`. It cannot fill an order
-or be billed to a customer.
+or be billed to a customer. If the receipt missed its owner, run
+`bay receipt assign DN-1001 --customer C1`. This traces putaway and transfers,
+assigns earlier unbilled storage and receipt handling, and names units already
+lost or removed. When identical unassigned units mix, the oldest receipt
+at that place supplies the next move first.
+
+A count keeps each owner and lot on its own line. On a shared line use
+`bay count record K1 --item BOLT-M8 --counted 12 --customer C1`.
+Use `--customer unassigned` for stock awaiting an owner. Putaway, stock
+moves, returned picks and count surpluses respect the same capacity,
+storage conditions and mixing rules.
 
 `bay allocate` reserves a fully covered order. Cancelling releases the hold.
 Picking moves the reserved stock to staging for that order to ship.
+Use `bay order cancel SO --put-back A-01-01` to return the remaining picks.
+After a manual return, use `bay order cancel SO`. Other picked orders must
+still be covered. A short shipment closes the order and `bay order show SO`
+gives the shipped quantity. The expiry date is the last day a lot can ship.
+Only `bay partner release C1` lifts a manual hold. `--allow-over-limit`
+applies to the numerical credit limit.
 Shortened lists show a truncation notice or `"truncated": true` in JSON.
 
 Every command accepts `--json` for machine-readable output and returns a
@@ -444,7 +460,7 @@ or partial answer, `2` when the input or environment could not be used.
 
 Suppose customer C1 stored ten units in a pick location throughout November.
 The period includes 1 November and ends just before 1 December. At 0.11 per
-unit-day for fourteen days and 0.20 for sixteen, the bill is 47.40 before
+unit-day for fourteen days and 0.20 for sixteen, the bill is 47.40 USD before
 tax and 54.04 with 14% tax.
 
 ```bash
@@ -473,9 +489,26 @@ changes ten units to eight across both rates. This reduces the bill by
 It already posts the difference on a live invoice. Before issue it
 changes the unbilled price directly.
 
+When stock changed, read the quantities in the refusal and run
+`bay billing correct CHARGE_ID --by -1 --reason "Count checked"`.
+The difference replaces the previous difference. It affects only occupied
+stretches and stops at zero units. Use `--by 0` to restore ledger quantities.
+
+Both runs list missing rates by customer and kind. Check `bay report unbilled`,
+add the missing rate, then rerun the same dates. A bill warns about a run
+that has yet to happen. To bill newly priced or newly assigned work after I1,
+use `bay invoice issue --number I1B --customer C1 --from 2026-11-01 --to 2026-12-01 --tax-percent 14 --supplement`.
+Only charges without a live bill are eligible. `bay invoice show I1B` gives
+the details of the service and its current price after corrections.
+
+For a second intentional credit, batch credit or refund with the same bill,
+day, amount and reason, repeat the command with `--separate`. A cancelled
+refund can be entered again. Bank imports flag future dates by line number
+both in preview and with `--record`.
+
 Service reports group a period by its first day. Cash movements use the
-warehouse day they happened. A negative balance means money held for
-the customer. Use `bay report aging --as-of 2026-12-01` for the closing
+warehouse day they happened. Reports show open and held money separately.
+An unapplied credit on one bill leaves the other bills open. Use `bay report aging --as-of 2026-12-01` for the closing
 position on that day. An event entered with an earlier effective date
 counts from that date.
 
@@ -540,8 +573,11 @@ uv run mypy                   # strict type check
 python scripts/duplication_report.py  # duplication measurement
 ```
 
-Tests run against a real SQLite database in a temporary directory, never a
-mock, and assert exit codes and exact output rather than shapes.
+The CLI tests use temporary SQLite databases. On pull requests and pushes to
+`main`, CI checks lint, formatting, types, commit subjects, tests with 96%
+coverage, runtime dependencies, security rules, a fresh install and a
+container smoke test. The duplication measurement is informational.
+See CONTRIBUTING for the separate local checks and the workflow for tags.
 
 ## Contributing
 

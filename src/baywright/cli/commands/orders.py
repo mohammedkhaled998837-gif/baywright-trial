@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 
 import click
 
@@ -200,10 +201,14 @@ def order_open(app: AppContext, number: str) -> int:
 
 @order_group.command("cancel")
 @click.argument("number")
+@click.option("--put-back", metavar="PLACE", help="Return outstanding picks here.")
 @click.pass_obj
-def order_cancel(app: AppContext, number: str) -> int:
-    """Cancel a draft or open order that will not be shipped."""
-    return _announce(app, app.write(_advance_order, number=number, step=orders.cancel))
+def order_cancel(app: AppContext, number: str, put_back: str | None) -> int:
+    """Cancel an order, returning any units still in staging."""
+    return _announce(
+        app,
+        app.write(_advance_order, number=number, step=partial(orders.cancel, put_back=put_back)),
+    )
 
 
 @order_group.command("show")
@@ -216,12 +221,18 @@ def order_show(app: AppContext, number: str) -> int:
     lines = orders.lines_of(database.read(), order.id)
     customer = partner_store.require(database.read(), order.customer_id)
     skus = item_store.skus_by_id(database.read())
+    shipped = orders.shipped_quantity(database.read(), order.id).format()
     return show_document(
         app,
         key="order",
-        headers=ORDER_HEADERS,
-        header_row=order_row(order, customer_label=customer.code),
-        header_dict=order_dict(order),
+        headers=(*ORDER_HEADERS, "SHIPPED")
+        if order.status == OrderStatus.SHIPPED
+        else ORDER_HEADERS,
+        header_row=[
+            *order_row(order, customer_label=customer.code),
+            *([shipped] if order.status == OrderStatus.SHIPPED else []),
+        ],
+        header_dict={**order_dict(order), "shipped": shipped},
         line_headers=ORDER_LINE_HEADERS,
         lines=lines,
         line_row=lambda line: order_line_row(line, item_label=skus.get(line.item_id)),

@@ -181,13 +181,14 @@ def record(
         raise ConflictError("a move must change the quantity", item_id=request.item_id)
     owner_id = request.owner_id
     if request.quantity.milli < 0 and request.location_id is not None:
-        owner_id = source_owner(
-            tx,
-            item_id=request.item_id,
-            lot_id=request.lot_id,
-            location_id=request.location_id,
-            owner_id=owner_id,
-        )
+        if request.kind != MoveKind.COUNT_CORRECTION:
+            owner_id = source_owner(
+                tx,
+                item_id=request.item_id,
+                lot_id=request.lot_id,
+                location_id=request.location_id,
+                owner_id=owner_id,
+            )
         require_held(
             tx,
             item_id=request.item_id,

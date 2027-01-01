@@ -26,12 +26,8 @@ before merging.
 
 ## Quality gates
 
-Every merge must pass:
-
-- `ruff check` and `ruff format --check`
-- `mypy` in strict mode over `src`, `tests` and `scripts`
-- the duplication report at or under its current ceiling
-- the full test suite with the coverage floor in `pyproject.toml`
+The CI workflow runs on pull requests and pushes to `main`. See Gates below
+for the blocking checks. Duplication is reported with `continue-on-error: true`.
 
 ## Tests
 
@@ -74,31 +70,26 @@ in-process and not from the shell is broken for the person typing it.
 
 ## Gates
 
-A gate is a check that can stop a tag or a build, and there are two kinds:
+The local release script `scripts/release.py` runs three test shards with combined
+coverage of at least 96%, Ruff lint and format checks, strict mypy on `src`,
+Ruff security rules on `src` and commit subject checks.
 
-- **Local** gates need no network and no docker: the tests with their coverage
-  floor, lint, format, strict types, the security rules, the commit names. They
-  block the tag (`scripts/release.py`) *and* the build (`.github/workflows/ci.yml`)
-  with the same numbers, because a build that can be red while a tag is green is a
-  contradiction.
-- **CI-only** gates need the network or docker: the dependency audit of the
-  runtime set, and the container build and smoke test. They block the build and
-  are not release gates, because the machine that makes a tag has neither. They
-  are never `continue-on-error`: if they fail, that is a result to fix.
+The CI quality job checks lint, format, commit subjects and strict mypy
+over `src`, `tests` and `scripts`. Duplication is monitored only. Its
+ceilings are 2% in shipped code, two repeated blocks and two near-duplicate
+pairs involving shipped code. See `release.MONITORED_ONLY` and `tests/test_gates.py`.
 
-`continue-on-error` is for one thing only: a gate that is red by a recorded
-decision and monitored rather than blocking. Those are listed in
-`release.MONITORED_ONLY` and the reason is in the changelog. `tests/test_gates.py`
-checks all of it - every local gate in both places, every CI-only gate out of the
-release script, and no silent `continue-on-error`.
+The CI test matrix runs Python 3.10 through 3.12 on Ubuntu and macOS with
+96% coverage, a runtime dependency audit and security lint. Separate Ubuntu
+jobs run the suite with the same floor in a clean Python 3.12 virtual
+environment with the dev and telemetry extras, and build and smoke-test the
+container with version, init and health. The audit, fresh install and
+container checks run outside the local tag script.
 
 ## Dependencies
 
-The dependency audit is `pip-audit`, run over the runtime set the package ships
-(`scripts/audit_runtime.py`, exported with `uv export --no-dev`). It is a CI-only
-gate: it needs the network to ask PyPI for advisories, and a machine that makes a
-tag has none. Development-only advisories with no fix on this package's Python
-floor are recorded in `SECURITY.md` rather than skipped quietly.
+The CI dependency audit uses `scripts/audit_runtime.py` and `pip-audit`
+on the exported runtime set. It needs network access.
 
 Updating a dependency:
 
@@ -117,22 +108,21 @@ Bump `src/baywright/version.py` and `pyproject.toml`, add the changelog entry,
 commit, and then run the release script:
 
 ```bash
-make release-dry VERSION=0.11.0   # every check, no tag, no log left behind
-make check VERSION=0.11.0         # every check, and the gate log in .git
+make release-dry VERSION=0.11.0   # local gates, no tag, no log left behind
+make check VERSION=0.11.0         # local gates, and the gate log in .git
 make release VERSION=0.11.0       # the tag, if that log still holds
 ```
 
-The gates run longer than one call is allowed to, so they are split into shards and
-recorded: the log names the commit it was written for, the gate list it ran, and a
-hash over both. `make release` refuses a log for another commit, a log older than
-thirty minutes, a gate list that has changed since, a hash that does not match, and
-any gate that failed. `make release-all` runs both in one process, for a tree fast
-enough to check twice.
+The log records the commit, gate list and results. `make release` rejects a
+changed commit or gate list, a mismatched hash, a failed check or a log
+older than thirty minutes. `make release-all` checks and tags in one process.
+The script requires a clean tree, matching versions in the package, metadata
+and changelog, and an unused tag. After making the annotated tag, the script
+writes a history bundle in the temporary directory. A bundle failure leaves
+the tag in place. Keep existing tags and fix forward.
 
-`scripts/release.py` is the only way a tag is made. It refuses a dirty tree, a
-version that disagrees between the module, the metadata and the changelog, a tag
-that already exists, and any red gate: the full test suite, lint, format, strict
-types and the security rules. A tag is never moved and never recreated; if one
-was made on a red tree, fix forward in a commit after it and record the incident
-in the changelog. The release workflow then verifies the tag against the version
-before building artifacts.
+A push of a `v*` tag triggers the release workflow. It checks the tag against
+the package version, runs the suite with a 96% coverage floor, builds the
+distributions and uploads them as a workflow artifact. After verification it
+builds the container locally and checks version, init, health and metrics
+export. The workflow has no registry push or package publication step.

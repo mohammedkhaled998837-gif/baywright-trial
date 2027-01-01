@@ -1,10 +1,8 @@
 """Commands for storage billing: the tariff, and the bill it produces.
 
 A rate is dated, so the command that sets one names the day it starts and refuses
-to overwrite an earlier price for the same kind of location. A run prices one
-period from the ledger and issues the charges; running the same period twice is
-refused, because a bill that can be reissued silently is a bill nobody can
-reconcile.
+to overwrite an earlier price for the same kind of location. A run issues charges
+from the ledger. A retry of the same dates can fill gaps in the tariff.
 """
 
 from __future__ import annotations
@@ -12,14 +10,16 @@ from __future__ import annotations
 import click
 
 from baywright.cli.context import AppContext
-from baywright.cli.options import LIMIT_OPTION
-from baywright.cli.render import emit_json, emit_line, emit_outcome, emit_records
+from baywright.cli.options import LIMIT_OPTION, PERIOD_END, PERIOD_START, RATE_CURRENCY, RATE_FROM
+from baywright.cli.render import emit_outcome, emit_records
 from baywright.cli.render.billing_records import (
     CHARGE_HEADERS,
     RATE_HEADERS,
     charge_dict,
     charge_row,
+    emit_run,
     rate_dict,
+    rate_effects,
     rate_row,
     tier_dict,
 )
@@ -55,8 +55,8 @@ def rate_group() -> None:
     help="Kind of location the rate applies to.",
 )
 @click.option("--rate", "rate_text", required=True, help="Per unit per day, for example 0.05.")
-@click.option("--currency", default=None, help="Three-letter currency. Default: configured one.")
-@click.option("--from", "effective_from", required=True, help="Day the rate starts, YYYY-MM-DD.")
+@RATE_CURRENCY
+@RATE_FROM
 @click.pass_obj
 def rate_set_command(
     app: AppContext, kind: str, rate_text: str, currency: str | None, effective_from: str
@@ -89,21 +89,18 @@ def rate_set_command(
 def rate_list_command(app: AppContext, kind: str | None) -> int:
     """List the storage rates, newest first."""
     found = app.read(billing.list_rates, kind=None if kind is None else LocationKind(kind))
-    today = app.today()
-
-    def state(rate: billing.StorageRate) -> str:
-        if rate.effective_from > today:
-            return "not yet in force"
-        current = billing.rate_on(app.require_database().read(), rate.location_kind, today)
-        return "in force" if current and current.id == rate.id else "past"
-
+    effects = rate_effects(app, found)
     emit_records(
         app,
         found,
         key="rates",
         headers=(*RATE_HEADERS, "EFFECT"),
-        row=lambda r: [*rate_row(r), state(r)],
-        as_dict=lambda r: {**rate_dict(r), "effect": state(r), "in_force": state(r) == "in force"},
+        row=lambda r: [*rate_row(r), effects[r.id]],
+        as_dict=lambda r: {
+            **rate_dict(r),
+            "effect": effects[r.id],
+            "in_force": effects[r.id] == "in force",
+        },
         empty="no storage rates",
     )
     return 0
@@ -158,37 +155,15 @@ def rate_tier_command(
 
 
 @billing_group.command("run")
-@click.option("--from", "period_start", required=True, help="First day billed, YYYY-MM-DD.")
-@click.option("--to", "period_end", required=True, help="Day the period ends, YYYY-MM-DD.")
+@PERIOD_START
+@PERIOD_END
 @click.pass_obj
 def run_command(app: AppContext, period_start: str, period_end: str) -> int:
     """Price the storage held over a period and issue the charges."""
     start = day_from_text(period_start, field="from")
     end = day_from_text(period_end, field="to")
     issued = app.write(billing.run, period_start=start, period_end=end)
-    total = billing.total_of(issued)
-    if app.json_output:
-        emit_json(
-            {
-                "period_start": start.isoformat(),
-                "period_end": end.isoformat(),
-                "charges": [charge_dict(charge) for charge in issued],
-                "count": len(issued),
-                "total": total.format(),
-                "currency": issued[0].currency if issued else app.config.currency,
-            }
-        )
-        return 0
-    if not issued:
-        emit_line("nothing to bill for this period")
-        return 0
-    for charge in issued:
-        emit_line(
-            f"{charge.id} {charge.segment_start} to {charge.segment_end} "
-            f"at {Money(charge.cents_per_unit_day).format()} = {charge.amount.format()}"
-        )
-    emit_line(f"{len(issued)} charges, total {total.format()} {issued[0].currency}")
-    return 0
+    return emit_run(app, "storage", start, end, issued, billing.total_of(issued))
 
 
 @billing_group.command("show")
@@ -229,6 +204,7 @@ def show_command(
 @billing_group.command("correct")
 @click.argument("charge")
 @click.option("--quantity")
+@click.option("--by", help="Difference from the stock ledger while occupied.")
 @click.option("--start")
 @click.option("--free-days", type=int)
 @click.option("--discount", help="Percentage off storage.")
@@ -239,6 +215,7 @@ def correct_command(
     app: AppContext,
     charge: str,
     quantity: str | None,
+    by: str | None,
     start: str | None,
     free_days: int | None,
     discount: str | None,
@@ -253,6 +230,7 @@ def correct_command(
             raise InputError("discount needs a percent from 0 to 100 with at most two decimals")
         points = int(value * 100)
     terms = corrections.Terms(
+        by=None if by is None else Quantity.parse(by),
         quantity=None if quantity is None else Quantity.parse(quantity),
         start=None if start is None else day_from_text(start, field="start"),
         free_days=free_days,

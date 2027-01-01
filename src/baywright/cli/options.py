@@ -52,3 +52,21 @@ QUANTITY_OPTION = click.option("--quantity", required=True, help="Quantity, for 
 LOT_OPTION = click.option(
     "--lot", "lot_code", default=None, help="Lot code, when the stock carries one."
 )
+
+RATE_CURRENCY = click.option(
+    "--currency", default=None, help="Three-letter currency. Default: configured one."
+)
+RATE_FROM = click.option(
+    "--from", "effective_from", required=True, help="Day the rate starts, YYYY-MM-DD."
+)
+PERIOD_START = click.option(
+    "--from", "period_start", required=True, help="First day billed, YYYY-MM-DD."
+)
+PERIOD_END = click.option(
+    "--to", "period_end", required=True, help="Day the period ends, YYYY-MM-DD."
+)
+SEPARATE_ENTRY = click.option(
+    "--separate",
+    is_flag=True,
+    help="Confirm a second entry with the same bill, day, amount and reason.",
+)

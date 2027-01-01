@@ -126,7 +126,7 @@ def aging_command(
             }
         )
         return 0
-    if not found:
+    if not found and not held.cents:
         emit_line("no invoice owes anything")
         return 0
     emit_line(render_table(headers, rows))
@@ -149,8 +149,10 @@ def _aging_shift(
 ) -> int:
     """Each band now against the same band that many days ago."""
     found = aging.shift(tx, as_of=day, days=days, bands=edges)
+    held = any(entry.held_before.cents or entry.held_after.cents for entry in found)
     rows = [
         [entry.label, entry.before.format(), entry.after.format(), entry.moved.format()]
+        + ([entry.held_before.format(), entry.held_after.format()] if held else [])
         for entry in found
     ]
 
@@ -160,7 +162,7 @@ def _aging_shift(
 
     return emit_report(
         app,
-        headers=SHIFT_HEADERS,
+        headers=SHIFT_HEADERS + (("HELD THEN", "HELD NOW") if held else ()),
         rows=rows,
         target=csv_target,
         label="bands",
@@ -174,6 +176,8 @@ def _aging_shift(
                         "then": entry.before.format(),
                         "now": entry.after.format(),
                         "moved": entry.moved.format(),
+                        "held_then": entry.held_before.format(),
+                        "held_now": entry.held_after.format(),
                     }
                     for entry in found
                 ],
@@ -196,6 +200,10 @@ def _aging_by_customer(
     found = aging.by_customer(tx, as_of=day, bands=edges, promised=promised)
     labels = [label for label, _low, _high in edges]
     held = any(entry.held_money.cents for entry in found)
+    debtors = [entry for entry in found if entry.open.cents]
+    held_only = {
+        entry.customer: entry.held_money.format() for entry in found if not entry.open.cents
+    }
     headers = (
         ("CUSTOMER", *labels, "TOTAL", "DISPUTED")
         + (("PROMISED",) if promised else ())
@@ -231,15 +239,20 @@ def _aging_by_customer(
                             for label, amount in zip(labels, entry.amounts, strict=True)
                         },
                     }
-                    for entry in found
+                    for entry in debtors
                 ],
-                "count": len(found),
+                "held_only": held_only,
+                "held_money": Money(sum(e.held_money.cents for e in found)).format(),
+                "count": len(debtors),
             }
         )
         return 0
     if not found:
         emit_line("no customer owes anything")
         return 0
-    emit_line(render_table(headers, rows))
-    emit_line(f"{len(found)} customers owe money as of {day.isoformat()}")
+    if debtors:
+        emit_line(render_table(headers, rows[: len(debtors)]))
+    for code, value in held_only.items():
+        emit_line(f"{code} held money {value}")
+    emit_line(f"{len(debtors)} customers owe money as of {day.isoformat()}")
     return 0

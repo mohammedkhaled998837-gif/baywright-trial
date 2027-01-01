@@ -433,7 +433,8 @@ def test_held_money_moves_without_a_second_cash_receipt(
     december = ("--from", "2026-12-01", "--to", "2027-01-01")
     assert result(invoke, "billing", "run", *december)["total"] == "62.00"
     result(invoke, "invoice", "issue", "--number", "II", "--customer", "CUS-1", *december)
-    assert result(invoke, "report", "ar")["open_money"] == "50.00"
+    assert result(invoke, "report", "ar")["open_money"] == "62.00"
+    assert result(invoke, "report", "ar")["held_money"] == "12.00"
     result(invoke, "invoice", "apply", "I", "--to", "II", "--amount", "12")
     assert result(invoke, "invoice", "show", "II")["outstanding"] == "50.00"
     assert result(invoke, "invoice", "show", "I")["held_money"] == "0.00"
@@ -481,7 +482,7 @@ def test_upgrade_of_an_existing_paid_and_disputed_book(tmp_path: Path, clock: Fi
                   VALUES (?,?, 'desk',?, 'invoice','old')""",
                     (action, f"2026-03-{day}T09:00:00.000000+00:00", action),
                 )
-        assert apply_migrations(db, clock=clock, migrations=MIGRATIONS) == [30, 31]
+        assert apply_migrations(db, clock=clock, migrations=MIGRATIONS) == [30, 31, 32]
         tx = db.read()
         assert tx.query_all("PRAGMA foreign_key_check") == []
         bill = invoicing.require_by_number(tx, "I")
@@ -605,18 +606,24 @@ def test_reports_and_csv_preserve_both_held_and_open_money(
     result(invoke, "invoice", "pay", "I", "--amount", "47.40")
     result(invoke, "invoice", "credit", "I", "--amount", "12", "--reason", "wrong")
     assert result(invoke, "partner", "show", "CUS-1")["account"]["held_money"] == "12.00"
-    assert result(invoke, "statement", "CUS-1")["outstanding"] == "-12.00"
+    assert result(invoke, "statement", "CUS-1")["outstanding"] == "0.00"
     for cmd, page in [
         (("aging", "--by-customer"), "customers"),
         (("balances",), "customers"),
         (("revenue",), "months"),
     ]:
-        row = result(invoke, "report", *cmd)[page][0]
-        assert (row["open"], row["held_money"]) == ("-12.00", "12.00")
+        report = result(invoke, "report", *cmd)
+        if cmd[0] == "aging":
+            assert report[page] == []
+            assert report["held_only"] == {"CUS-1": "12.00"}
+        else:
+            row = report[page][0]
+            assert (row["open"], row["held_money"]) == ("0.00", "12.00")
         out = tmp_path / (cmd[0] + ".csv")
         assert invoke("report", *cmd, "--csv", str(out)).exit_code == 0
         assert out.read_text(encoding="utf-8-sig").splitlines()[1].endswith(",12.00")
-    assert result(invoke, "report", "bill-unpaid-month")["months"][0]["unpaid"] == "-12.00"
+    month = result(invoke, "report", "bill-unpaid-month")["months"][0]
+    assert (month["unpaid"], month["held_money"]) == ("0.00", "12.00")
 
 
 def test_two_months_reconcile_the_original_customer_example(
@@ -869,6 +876,11 @@ def test_limit_and_late_fees_follow_the_corrected_bill(
     assert (
         result(invoke, *account)["account"]["headroom"]
         == result(invoke, *file)["headroom"]
-        == "62.00"
+        == "50.00"
+    )
+    assert (
+        result(invoke, *account)["account"]["held_money"]
+        == result(invoke, *file)["held_money"]
+        == "12.00"
     )
     assert result(invoke, *quote)["quotes"] == []

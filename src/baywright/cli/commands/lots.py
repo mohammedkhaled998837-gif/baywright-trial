@@ -8,7 +8,7 @@ carton.
 
 from __future__ import annotations
 
-from datetime import datetime, time, timezone
+from datetime import datetime, timezone
 
 import click
 
@@ -16,7 +16,7 @@ from baywright.cli.context import AppContext
 from baywright.cli.options import LIMIT_OPTION
 from baywright.cli.render import emit_outcome, emit_records
 from baywright.cli.render.master_records import LOT_HEADERS, lot_dict, lot_row
-from baywright.clock import Clock, day_from_text, day_start
+from baywright.clock import LAST_MOMENT, Clock, day_from_text, day_start
 from baywright.db.connection import Transaction
 from baywright.ids import IdFactory
 from baywright.spec.base import validate_spec
@@ -27,8 +27,6 @@ from baywright.store import lots as lot_store
 from baywright.store import partners as partner_store
 from baywright.store import warehouse
 from baywright.store.lots import Lot
-
-LAST_MOMENT = time(23, 59, 59)
 
 
 def expiry_from_date(text: str, *, field: str = "expires") -> datetime:

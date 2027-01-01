@@ -13,16 +13,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
-from baywright.clock import day_of
+from baywright.clock import day_of, expiry_day
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items as item_store
 from baywright.store import lots, stock, warehouse
 from baywright.store.history import historical
-
-DEFAULT_OLDER_THAN: Final[int] = 90
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +71,9 @@ def report(
         days = max(0, (as_of - arrived).days)
         if older_than is not None and days < older_than:
             continue
-        expires_on = None if lot.expires_at is None else day_of(lot.expires_at, offset_hours=offset)
+        expires_on = (
+            None if lot.expires_at is None else expiry_day(lot.expires_at, offset_hours=offset)
+        )
         if expiring_within is not None and (
             expires_on is None or (expires_on - as_of).days > expiring_within
         ):
@@ -86,9 +85,7 @@ def report(
                 quantity=Quantity(held),
                 arrived_on=arrived,
                 days_held=days,
-                expires_on=(
-                    None if lot.expires_at is None else day_of(lot.expires_at, offset_hours=offset)
-                ),
+                expires_on=expires_on,
             )
         )
     return sorted(found, key=lambda entry: (-entry.days_held, entry.lot))

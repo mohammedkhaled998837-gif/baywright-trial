@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from baywright.clock import day_of
+from baywright.clock import day_of, expiry_day
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, lots, partners, stock, warehouse
@@ -57,7 +57,7 @@ def detail(tx: Transaction, *, reference: str, as_of: date) -> LotDetail:
     expires_on = ""
     days_left: int | None = None
     if lot.expires_at is not None:
-        expires = day_of(lot.expires_at, offset_hours=offset)
+        expires = expiry_day(lot.expires_at, offset_hours=offset)
         expires_on = expires.isoformat()
         days_left = (expires - as_of).days
     return LotDetail(

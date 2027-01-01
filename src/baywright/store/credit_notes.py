@@ -22,7 +22,7 @@ from baywright.db.connection import Transaction
 from baywright.errors import ConflictError
 from baywright.ids import IdFactory
 from baywright.money import Money, Rounding
-from baywright.store import balance, invoicing, payments, support, warehouse, writeoff
+from baywright.store import actions, balance, invoicing, payments, support, warehouse, writeoff
 
 CREDIT_PREFIX: Final[str] = "ivc"
 # One page of invoices is what a credit walks; a bigger book wants a window.
@@ -72,6 +72,7 @@ def record_credit(
     reason: str,
     on: date | None = None,
     includes_tax: bool = True,
+    separate: bool = False,
 ) -> Credit:
     """Take an amount off an invoice, retaining the tax split.
 
@@ -97,6 +98,11 @@ def record_credit(
             number=number,
             issued_on=day_of(from_text(invoice.issued_at), offset_hours=offset).isoformat(),
         )
+    stamp = support.stamp_on(clock, on, offset_hours=offset, field="credited-on")
+    if not separate:
+        actions.check_repeat(
+            tx, kind="credit", invoice=invoice, amount=amount, reason=reason, stamp=stamp
+        )
     outstanding = balance.outstanding_of(tx, invoice.id)
     covered = balance.service(tx, invoice)
     base = covered.gross if includes_tax else covered.net
@@ -110,7 +116,6 @@ def record_credit(
             tax = Money(max(0, covered.tax.cents - new_tax.cents))
     if not includes_tax:
         amount = amount + tax
-    stamp = support.stamp_on(clock, on, offset_hours=offset, field="credited-on")
     loss = balance.written_off_of(tx, invoice.id)
     restored = min(amount.cents, loss.cents)
     if amount.cents > covered.gross.cents:
@@ -201,6 +206,7 @@ def apply_credit(
     amount: Money,
     reason: str,
     on: date | None = None,
+    separate: bool = False,
 ) -> list[Credit]:
     """Take one credit note off a customer's open bills, oldest first.
 
@@ -237,6 +243,7 @@ def apply_credit(
                 amount=Money(take),
                 reason=reason,
                 on=on,
+                separate=separate,
             )
         )
         left -= take

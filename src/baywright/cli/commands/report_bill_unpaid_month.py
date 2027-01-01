@@ -18,13 +18,15 @@ def bill_unpaid_month_command(app: AppContext, csv_target: str | None) -> int:
     """What part of each month's billing is still unpaid."""
     found = app.read(bill_unpaid_month.by_month)
 
+    held = any(r.held_money.cents for r in found)
+
     def closing() -> str:
         worst = min(found, key=lambda month: (-month.share_basis_points, month.month))
         return f"{len(found)} months, {worst.month} is {percent(worst.share_basis_points)}% unpaid"
 
     return emit_report(
         app,
-        headers=("MONTH", "BILLED", "PAID", "UNPAID", "SHARE %"),
+        headers=("MONTH", "BILLED", "PAID", "UNPAID", "SHARE %") + (("HELD",) if held else ()),
         rows=[
             [
                 month.month,
@@ -33,6 +35,7 @@ def bill_unpaid_month_command(app: AppContext, csv_target: str | None) -> int:
                 month.unpaid.format(),
                 percent(month.share_basis_points),
             ]
+            + ([month.held_money.format()] if held else [])
             for month in found
         ],
         target=csv_target,
@@ -45,6 +48,7 @@ def bill_unpaid_month_command(app: AppContext, csv_target: str | None) -> int:
                     "billed": month.billed.format(),
                     "paid": month.paid.format(),
                     "unpaid": month.unpaid.format(),
+                    "held_money": month.held_money.format(),
                     "share_basis_points": month.share_basis_points,
                 }
                 for month in found

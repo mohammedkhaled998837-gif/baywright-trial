@@ -1,4 +1,4 @@
-"""The invoice commands: one numbered bill per period, built from stored charges.
+"""The invoice commands: numbered bills built from stored charges.
 
 An invoice is issued, not edited. It collects what the storage and handling runs
 already recorded, adds the tax the operator names, and `show` prints it back with
@@ -14,12 +14,13 @@ import click
 
 from baywright.cli.commands.billing import day_from_text
 from baywright.cli.context import AppContext
+from baywright.cli.options import PERIOD_END, PERIOD_START
 from baywright.cli.render import emit_json, emit_line, emit_records, render_table
 from baywright.clock import Clock
 from baywright.db.connection import Transaction
 from baywright.errors import InputError
 from baywright.ids import IdFactory
-from baywright.store import balance, invoice_issue, invoicing
+from baywright.store import balance, invoice_issue, invoicing, tariff
 
 INVOICE_HEADERS = ("NUMBER", "FROM", "TO", "LINES", "SUBTOTAL", "TAX", "TOTAL", "CURRENCY")
 BASIS_POINTS: int = 10_000
@@ -96,6 +97,7 @@ def _issue(
     period_end: str,
     tax_basis_points: int,
     customer: str,
+    supplement: bool,
 ) -> invoicing.Invoice:
     """Issue the invoice for this period at this tax rate."""
     return invoice_issue.issue(
@@ -108,24 +110,28 @@ def _issue(
         period_end=day_from_text(period_end, field="to"),
         tax_basis_points=tax_basis_points,
         customer=customer,
+        supplement=supplement,
     )
 
 
 @click.group("invoice")
 def invoice_group() -> None:
-    """Invoices: one numbered bill per period."""
+    """Invoices for priced storage and handling."""
 
 
 @invoice_group.command("issue")
 @click.option("--number", required=True, help="Invoice number, for example INV-1.")
 @click.option("--customer", required=True, help="Partner code the bill is addressed to.")
-@click.option("--from", "period_start", required=True, help="First day billed, YYYY-MM-DD.")
-@click.option("--to", "period_end", required=True, help="Day the period ends, YYYY-MM-DD.")
+@PERIOD_START
+@PERIOD_END
 @click.option(
     "--tax-percent",
     "tax_percent",
     default="0",
     help="Tax on the charges, as a percentage, for example 7.25. Default: 0.",
+)
+@click.option(
+    "--supplement", is_flag=True, help="Bill only additional charges for an invoiced period."
 )
 @click.pass_obj
 def issue_command(
@@ -135,6 +141,7 @@ def issue_command(
     period_end: str,
     tax_percent: str,
     customer: str,
+    supplement: bool,
 ) -> int:
     """Issue one invoice for a period that has already been priced."""
     invoice = app.write(
@@ -144,10 +151,16 @@ def issue_command(
         period_end=period_end,
         tax_basis_points=basis_points_of(tax_percent),
         customer=customer,
+        supplement=supplement,
+    )
+    warnings = tariff.not_run(
+        app.require_database().read(), invoice.period_start, invoice.period_end
     )
     if app.json_output:
-        emit_json(invoice_dict(invoice, with_lines=True))
+        emit_json({**invoice_dict(invoice, with_lines=True), "warnings": warnings})
         return 0
+    for warning in warnings:
+        emit_line(f"{warning}. Bill later charges with invoice issue --supplement")
     emit_line(
         f"invoice {invoice.number} for {invoice.customer_code} issued for "
         f"{invoice.period_start.isoformat()}.."
@@ -170,10 +183,20 @@ def show_command(app: AppContext, number: str) -> int:
     open_amount = amounts.open
     service = balance.taxable(database.read(), invoice)
     held = amounts.held_money
+    details = [invoicing.line_details(database.read(), line) for line in invoice.lines]
     if app.json_output:
         emit_json(
             {
-                **invoice_dict(invoice, with_lines=True),
+                **invoice_dict(invoice),
+                "lines": [
+                    {
+                        "source": line.source,
+                        "source_id": line.source_id,
+                        "amount": line.amount.format(),
+                        **detail,
+                    }
+                    for line, detail in zip(invoice.lines, details, strict=True)
+                ],
                 "paid": paid.format(),
                 "adjustments": amounts.adjustments.format(),
                 "held_money": held.format(),
@@ -187,10 +210,41 @@ def show_command(app: AppContext, number: str) -> int:
         )
         return 0
     rows = [
-        [line.source, line.source_id, line.amount.format(), invoice.currency]
-        for line in invoice.lines
+        [
+            line.source,
+            line.source_id,
+            detail.get("item", ""),
+            detail.get("place", ""),
+            f"{detail['from']} to {detail['to']}"
+            if "from" in detail
+            else detail.get("document", ""),
+            detail.get("days", ""),
+            detail.get("quantity_days", ""),
+            detail.get("rate", ""),
+            line.amount.format(),
+            detail.get("current", ""),
+            invoice.currency,
+        ]
+        for line, detail in zip(invoice.lines, details, strict=True)
     ]
-    emit_line(render_table(["SOURCE", "CHARGE", "AMOUNT", "CURRENCY"], rows))
+    emit_line(
+        render_table(
+            [
+                "SOURCE",
+                "CHARGE",
+                "ITEM",
+                "PLACE",
+                "PERIOD OR DOCUMENT",
+                "DAYS",
+                "UNIT-DAYS",
+                "RATE",
+                "ISSUED",
+                "CURRENT",
+                "CURRENCY",
+            ],
+            rows,
+        )
+    )
     if invoice.voided_at is not None:
         emit_line(
             f"invoice {invoice.number} is void since {invoice.voided_at}: {invoice.void_reason}"
@@ -229,21 +283,24 @@ def list_command(app: AppContext, only_open: bool, customer: str | None) -> int:
         found = [invoice for invoice in found if invoice.customer_code == customer]
     # What is still open belongs on the list: a bill with its total but not its balance
     # is a number a person has to go and look up somewhere else.
-    open_of = {invoice.id: balance.outstanding_of(database.read(), invoice.id) for invoice in found}
-    rows = [(invoice, open_of[invoice.id]) for invoice in found]
+    rows = [(invoice, balance.amounts(database.read(), invoice)) for invoice in found]
     if only_open:
-        rows = [
-            (invoice, owed)
-            for invoice, owed in rows
-            if invoice.voided_at is None and owed.cents > 0
-        ]
+        rows = [pair for pair in rows if pair[1].open.cents]
+    held = any(amounts.held_money.cents for _, amounts in rows)
     emit_records(
         app,
         rows,
         key="invoices",
-        headers=(*INVOICE_HEADERS, "OPEN"),
-        row=lambda pair: [*invoice_row(pair[0]), pair[1].format()],
-        as_dict=lambda pair: {**invoice_dict(pair[0]), "open": pair[1].format()},
+        headers=(*INVOICE_HEADERS, "OPEN") + (("HELD",) if held else ()),
+        row=lambda pair: (
+            [*invoice_row(pair[0]), pair[1].open.format()]
+            + ([pair[1].held_money.format()] if held else [])
+        ),
+        as_dict=lambda pair: {
+            **invoice_dict(pair[0]),
+            "open": pair[1].open.format(),
+            "held_money": pair[1].held_money.format(),
+        },
         empty="no invoices",
     )
     return 0

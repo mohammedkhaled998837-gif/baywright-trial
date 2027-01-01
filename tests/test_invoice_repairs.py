@@ -355,7 +355,7 @@ def test_version_30_keeps_its_application_fee_and_write_off(
                 ('loss','B',800,'USD','closed',?,?,?)""",
                 (stamp, stamp, stamp),
             )
-        assert apply_migrations(db, clock=clock, migrations=MIGRATIONS) == [31]
+        assert apply_migrations(db, clock=clock, migrations=MIGRATIONS) == [31, 32]
         tx = db.read()
         assert tx.query_all("PRAGMA foreign_key_check") == []
         assert balance.outstanding_of(tx, "A") == balance.outstanding_of(tx, "B") == Money(0)

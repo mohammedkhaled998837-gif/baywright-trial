@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from baywright.clock import day_of
+from baywright.clock import day_of, expiry_day
 from baywright.db.connection import Transaction
 from baywright.quantity import Quantity
 from baywright.store import items, lots, stock, warehouse
@@ -81,7 +81,9 @@ def report(
                 sku=row_sku,
                 age_days=max((as_of - arrived).days, 0),
                 days_left=(
-                    None if expires is None else (day_of(expires, offset_hours=offset) - as_of).days
+                    None
+                    if expires is None
+                    else (expiry_day(expires, offset_hours=offset) - as_of).days
                 ),
                 quantity=Quantity(quantity),
             )

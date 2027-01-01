@@ -19,7 +19,7 @@ from typing import Concatenate, ParamSpec, TypeVar
 from baywright.clock import day_start, to_text
 from baywright.db.connection import Transaction
 from baywright.db.schema.corrections import ACTIVE_PAYMENTS, VERSIONED
-from baywright.db.schema.ownership import ON_HAND
+from baywright.db.schema.repairs import OWNED_MOVES, OWNED_STOCK
 from baywright.db.schema.reversals import LOSS_ENTRIES, REMAINING_LOSSES, REVISED_ACTIONS
 from baywright.store import warehouse
 
@@ -37,7 +37,9 @@ _EVENTS = {
     "invoice_promise": "noted_at",
     "invoice_reminder": "sent_at",
     "invoice_line": "created_at",
+    "move_assignment": "assigned_at",
     "stock_move": "occurred_at",
+    "pricing_run": "run_at",
     "audit_log": "occurred_at",
     "storage_rate": "created_at",
     "handling_rate": "created_at",
@@ -73,7 +75,14 @@ def _views(tx: Transaction) -> None:
         tx.execute(_EVENT.substitute(table=table, stamp=stamp))
     tx.execute("""CREATE TEMP VIEW invoice_fee AS SELECT * FROM main.invoice_fee
         WHERE charged_on <= (SELECT day FROM report_day ORDER BY rowid DESC LIMIT 1)""")
-    for view in (ON_HAND, ACTIVE_PAYMENTS, REVISED_ACTIONS, LOSS_ENTRIES, REMAINING_LOSSES):
+    for view in (
+        OWNED_MOVES,
+        OWNED_STOCK,
+        ACTIVE_PAYMENTS,
+        REVISED_ACTIONS,
+        LOSS_ENTRIES,
+        REMAINING_LOSSES,
+    ):
         tx.execute(view.replace("CREATE VIEW", "CREATE TEMP VIEW"))
 
 
@@ -106,6 +115,7 @@ def at_close(tx: Transaction | None, day: date) -> Iterator[None]:
                 "action_entry",
                 "active_payment",
                 "stock_on_hand",
+                "owned_move",
                 "invoice_fee",
                 *_EVENTS,
                 *VERSIONED,

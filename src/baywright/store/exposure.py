@@ -177,14 +177,6 @@ def hold_for(tx: Transaction, *, customer: str) -> CreditHold:
     )
 
 
-def for_customer(tx: Transaction, *, customer: str) -> CustomerExposure | None:
-    """One customer's exposure, or nothing when they hold no open money."""
-    for entry in report(tx).customers:
-        if entry.customer == customer:
-            return entry
-    return None
-
-
 def report(tx: Transaction, *, over_only: bool = False) -> ExposureReport:
     """Every customer with open money, the ones over their limit first.
 

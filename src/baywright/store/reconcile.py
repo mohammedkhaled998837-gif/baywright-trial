@@ -22,7 +22,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import Final
 
-from baywright.clock import Clock, day_from_text, day_of
+from baywright.clock import Clock, SystemClock, day_from_text, day_of, local_date
 from baywright.csvio import read_csv
 from baywright.db.connection import Transaction
 from baywright.errors import InputError
@@ -197,7 +197,12 @@ def _judge(
 
 
 def plan(
-    tx: Transaction, *, text: str, customer: str | None = None, separate: bool = False
+    tx: Transaction,
+    *,
+    text: str,
+    customer: str | None = None,
+    separate: bool = False,
+    today: date | None = None,
 ) -> ImportPlan:
     """Judge every line of a statement, without writing anything.
 
@@ -205,12 +210,15 @@ def plan(
     that customer's open bills, oldest first, which is what a bank statement usually needs
     because the bank does not know invoice numbers.
     """
+    today = today or local_date(SystemClock(), offset_hours=warehouse.offset_hours(tx))
     rows: list[ImportRow] = []
     total = Money(0)
     seen: dict[tuple[str | None, str], str] = {}
     for line, values in read_csv(text, COLUMNS, source="statement"):
         judged = _judge(tx, values, line, customer=customer, separate=separate)
-        if judged.reference and not separate:
+        if judged.paid_on and judged.paid_on > today:
+            judged = replace(judged, problem=f"line {line}: {judged.paid_on} is in the future")
+        elif judged.reference and not separate:
             invoice = invoicing.find_by_number(tx, values["invoice"].strip())
             code = invoice.customer_code if invoice else customer
             key = (code, judged.reference)

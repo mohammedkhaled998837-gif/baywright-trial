@@ -23,7 +23,7 @@ from baywright.quantity import Quantity
 from baywright.spec.base import validate_spec
 from baywright.spec.enums import OrderStatus, PartnerRole
 from baywright.spec.order import OrderLineSpec, OrderSpec
-from baywright.store import exposure, partners, records, support
+from baywright.store import exposure, locations, partners, records, stock_transfer, support
 from baywright.store import items as item_store
 
 ORDER_PREFIX: Final[str] = "ord"
@@ -122,16 +122,14 @@ def _refuse_a_held_customer(tx: Transaction, *, customer: str, allow: bool) -> N
     where the goods are already picked. ``allow`` is the deliberate exception: somebody
     with the authority to take the risk says so on the command that takes it.
     """
-    if allow:
-        return
     hold = exposure.hold_for(tx, customer=customer)
     if hold.manual:
         raise ConflictError(
             f"{customer} is on credit hold: {hold.reason or 'no reason recorded'}",
             customer=customer,
-            hint="lift it with `bay partner release` once the money is arranged",
+            hint=f"bay partner release {customer}",
         )
-    if not hold.over_limit:
+    if allow or not hold.over_limit:
         return
     raise ConflictError(
         f"{customer} is over their credit limit",
@@ -268,15 +266,94 @@ def ensure_status(order: Order, *, expected: OrderStatus, purpose: str) -> Order
     return order
 
 
-def cancel(tx: Transaction, *, ids: IdFactory, clock: Clock, actor: str, order_id: str) -> Order:
-    """Cancel an order that has not been shipped, reading its current status."""
+def shipped_quantity(tx: Transaction, order_id: str) -> Quantity:
+    return Quantity(
+        tx.count(
+            """SELECT COALESCE(-SUM(quantity_milli),0) FROM stock_move
+        WHERE reference_type='order' AND reference_id=? AND kind='shipment'""",
+            (order_id,),
+        )
+    )
+
+
+def _return_picks(
+    tx: Transaction, *, ids: IdFactory, clock: Clock, actor: str, order: Order, put_back: str | None
+) -> None:
+    """Release only the stock not needed by other picks of the same owner and lot."""
+    rows = tx.query_all(
+        """
+        SELECT l.code, i.sku, m.item_id,m.lot_id,
+          SUM(CASE WHEN o.id=? THEN m.quantity_milli ELSE 0 END) AS picked,
+          SUM(CASE WHEN o.id<>? THEN m.quantity_milli ELSE 0 END) AS others,
+          COALESCE(s.quantity_milli,0) AS held
+        FROM stock_move m JOIN location l ON l.id=m.location_id
+        JOIN item i ON i.id=m.item_id JOIN outbound_order o ON o.id=m.reference_id
+        LEFT JOIN stock_on_hand s ON s.location_id=l.id AND s.item_id=m.item_id
+          AND s.lot_id IS m.lot_id AND s.owner_id=m.owner_id
+        WHERE m.reference_type='order' AND o.status='picked' AND l.kind='staging'
+          AND m.owner_id=?
+        GROUP BY m.location_id,m.item_id,m.lot_id HAVING picked>0
+    """,
+        (order.id, order.id, order.customer_id),
+    )
+    for row in rows:
+        spare = row["held"] - row["others"]
+        if spare < 0:
+            raise ConflictError(
+                f"{row['code']} does not cover other picked orders for {row['sku']}"
+            )
+        if not spare:
+            continue
+        if put_back is None:
+            original = tx.query_one(
+                """SELECT l.code FROM stock_move m JOIN location l
+               ON l.id=m.location_id WHERE m.reference_type='order' AND m.reference_id=?
+               AND m.quantity_milli<0 AND m.kind='pick' AND m.item_id=? AND m.lot_id IS ?
+               ORDER BY m.occurred_at LIMIT 1""",
+                (order.id, row["item_id"], row["lot_id"]),
+            )
+            place = "PLACE" if original is None else original["code"]
+            raise ConflictError(
+                "only a draft or open order can be cancelled without returning picked stock",
+                hint=f"bay order cancel {order.number} --put-back {place}",
+            )
+        if not locations.require_by_code(tx, put_back).kind.stores_stock:
+            raise ConflictError("put picked stock back on a storage shelf")
+        stock_transfer.transfer(
+            tx,
+            ids=ids,
+            clock=clock,
+            actor=actor,
+            item_id=row["item_id"],
+            sku=row["sku"],
+            lot_id=row["lot_id"],
+            infer_lot=False,  # The pick records an exact lot, including an unlabelled balance.
+            owner_id=order.customer_id,
+            quantity=Quantity(min(spare, row["picked"])),
+            source_code=row["code"],
+            target_code=put_back,
+            note=f"cancel order {order.number}",
+        )
+
+
+def cancel(
+    tx: Transaction,
+    *,
+    ids: IdFactory,
+    clock: Clock,
+    actor: str,
+    order_id: str,
+    put_back: str | None = None,
+) -> Order:
+    """Close an unshipped order once any outstanding picks have been returned."""
     order = require(tx, order_id)
-    if order.status not in {OrderStatus.DRAFT, OrderStatus.OPEN}:
+    if order.status is OrderStatus.PICKED:
+        _return_picks(tx, ids=ids, clock=clock, actor=actor, order=order, put_back=put_back)
+    elif order.status not in {OrderStatus.DRAFT, OrderStatus.OPEN}:
         raise ConflictError(
-            "only a draft or open order can be cancelled",
+            "only a draft or open order can be cancelled after picking is closed",
             status=order.status.value,
             order_id=order.id,
-            hint="an order that has been picked has to be shipped, or its stock moved back",
         )
     tx.execute("DELETE FROM reservation WHERE order_id = ?", (order.id,))
     return _set_status(

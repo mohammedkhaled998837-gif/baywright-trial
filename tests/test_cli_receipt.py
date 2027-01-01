@@ -97,7 +97,10 @@ def test_posting_reports_what_it_put_into_stock(invoke: Invoke) -> None:
     add_line(invoke, "--quantity", "8")
     result = invoke("receipt", "post", "DN-1001")
     assert result.exit_code == 0
-    assert result.stdout.strip() == "receipt DN-1001 posted (2 lines, 20 units into stock)"
+    assert result.stdout.splitlines() == [
+        "receipt DN-1001 posted (2 lines, 20 units into stock)",
+        "Nobody will be billed for this stock. Use bay receipt assign DN-1001 --customer CODE",
+    ]
 
 
 def test_posting_creates_the_lot_the_lines_named(invoke: Invoke) -> None:

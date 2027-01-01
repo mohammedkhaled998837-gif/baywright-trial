@@ -24,7 +24,7 @@ PICKABLE: Final[str] = (
     "(SELECT COALESCE(SUM(r.quantity_milli), 0) FROM reservation r "
     " JOIN outbound_order o ON r.order_id = o.id JOIN location l ON l.id = r.location_id "
     " WHERE r.item_id = ? AND o.customer_id = ? AND r.order_id != ? AND l.kind = 'pick') "
-    "AS total FROM stock_move m JOIN location loc ON loc.id = m.location_id "
+    "AS total FROM owned_move m JOIN location loc ON loc.id = m.location_id "
     "WHERE m.item_id = ? AND m.owner_id = ? AND loc.kind = 'pick'"
 )
 

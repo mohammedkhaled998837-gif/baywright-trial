@@ -81,6 +81,7 @@ class OpenInvoice:
     open: Money
     customer: str = ""
     disputed: bool = False
+    held_money: Money = Money(0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,7 +106,7 @@ def label_for(days: int, bands: Bands = BUCKETS) -> str:
 
 @historical
 def open_invoices(
-    tx: Transaction, *, as_of: date, customer: str | None = None
+    tx: Transaction, *, as_of: date, customer: str | None = None, include_held: bool = False
 ) -> list[OpenInvoice]:
     """Every invoice that still owes money, oldest first, aged to one day.
 
@@ -118,8 +119,9 @@ def open_invoices(
     for invoice in invoicing.list_invoices(tx):
         if customer is not None and invoice.customer_code != customer:
             continue
-        open_money = balance.outstanding_of(tx, invoice.id)
-        if open_money.cents == 0:
+        totals = balance.amounts(tx, invoice)
+        open_money = totals.open
+        if not open_money.cents and not (include_held and totals.held_money.cents):
             continue
         issued_on = day_of(from_text(invoice.issued_at), offset_hours=offset)
         found.append(
@@ -129,6 +131,7 @@ def open_invoices(
                 days_open=max(0, (as_of - issued_on).days),
                 currency=invoice.currency,
                 open=open_money,
+                held_money=totals.held_money,
                 customer=invoice.customer_code or "",
                 disputed=invoice.disputed_at is not None,
             )
@@ -152,11 +155,11 @@ def buckets(
     """
     totals: dict[str, list[int]] = {label: [0, 0, 0, 0] for label, _low, _high in bands}
     currency = ""
-    for invoice in open_invoices(tx, as_of=as_of, customer=customer):
+    for invoice in open_invoices(tx, as_of=as_of, customer=customer, include_held=True):
         band = label_for(invoice.days_open, bands)
-        totals[band][0] += 1
+        totals[band][0] += int(invoice.open.cents > 0)
         totals[band][1] += invoice.open.cents
-        totals[band][3] += max(0, -invoice.open.cents)
+        totals[band][3] += invoice.held_money.cents
         if promised is not None:
             totals[band][2] += promised.get(invoice.number, 0)
         currency = currency or invoice.currency
@@ -180,6 +183,8 @@ class BandShift:
     label: str
     before: Money
     after: Money
+    held_before: Money
+    held_after: Money
 
     @property
     def moved(self) -> Money:
@@ -204,17 +209,11 @@ def shift(
     if days < 1:
         raise ConflictError("the comparison needs at least one day", days=days)
     earlier = as_of - timedelta(days=days)
-    # Only the bills that existed then count: a bill issued since would otherwise appear in
-    # both photographs, and the comparison would say the old money never moved.
-    before: dict[str, Money] = {label: Money(0) for label, _low, _high in bands}
-    for invoice in open_invoices(tx, as_of=earlier):
-        if invoice.issued_on > earlier:
-            continue
-        before[label_for(invoice.days_open, bands)] += invoice.open
-    after = {bucket.label: bucket.open for bucket in buckets(tx, as_of=as_of, bands=bands)}
+    before = buckets(tx, as_of=earlier, bands=bands)
+    after = buckets(tx, as_of=as_of, bands=bands)
     return [
-        BandShift(label=label, before=before.get(label, Money(0)), after=after.get(label, Money(0)))
-        for label in [label for label, _low, _high in bands]
+        BandShift(right.label, left.open, right.open, left.held_money, right.held_money)
+        for left, right in zip(before, after, strict=True)
     ]
 
 
@@ -250,10 +249,10 @@ def by_customer(
     labels = [label for label, _low, _high in bands]
     totals: dict[str, list[int]] = {}
     currency = ""
-    for invoice in open_invoices(tx, as_of=as_of):
+    for invoice in open_invoices(tx, as_of=as_of, include_held=True):
         row = totals.setdefault(invoice.customer, [0] * (len(labels) + 4))
         row[labels.index(label_for(invoice.days_open, bands))] += invoice.open.cents
-        row[-4] += max(0, -invoice.open.cents)
+        row[-4] += invoice.held_money.cents
         row[-3] += invoice.open.cents
         if invoice.disputed:
             row[-2] += invoice.open.cents

@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Final
 
-MIN_WIDTH: Final[int] = 3
 GAP: Final[str] = "  "
 
 

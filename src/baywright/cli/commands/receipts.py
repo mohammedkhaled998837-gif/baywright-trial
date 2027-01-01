@@ -33,8 +33,8 @@ from baywright.spec.base import validate_spec
 from baywright.spec.enums import ReceiptStatus
 from baywright.spec.receipt import ReceiptSpec
 from baywright.store import items as item_store
+from baywright.store import ownership, receiving
 from baywright.store import partners as partner_store
-from baywright.store import receiving
 
 
 @click.group("receipt")
@@ -194,14 +194,37 @@ def _cancel_receipt(
 def receipt_post(app: AppContext, number: str) -> int:
     """Post a draft receipt into stock."""
     receipt, line_count, total = app.write(_post_receipt, number=number)
+    warning = (
+        ""
+        if receipt.customer_id
+        else "Nobody will be billed for this stock. "
+        f"Use bay receipt assign {number} --customer CODE"
+    )
     emit_outcome(
         app,
         receipt,
         message=(
             f"receipt {receipt.number} posted "
             f"({line_count} lines, {total.format()} units into stock)"
+            + (f"\n{warning}" if warning else "")
         ),
-        as_dict=receipt_dict,
+        as_dict=lambda row: {**receipt_dict(row), **({"warning": warning} if warning else {})},
+    )
+    return 0
+
+
+@receipt_group.command("assign")
+@click.argument("number")
+@click.option("--customer", required=True)
+@click.pass_obj
+def receipt_assign(app: AppContext, number: str, customer: str) -> int:
+    """Give an unassigned posted receipt and its storage a customer."""
+    receipt, departed = app.write(ownership.assign, number=number, customer=customer)
+    emit_outcome(
+        app,
+        receipt,
+        message="\n".join([f"receipt {number} assigned to {customer}", *departed]),
+        as_dict=lambda row: {**receipt_dict(row), "customer": customer, "departed": departed},
     )
     return 0
 

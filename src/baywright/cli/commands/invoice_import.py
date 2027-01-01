@@ -71,7 +71,9 @@ def import_command(
     """Match a statement of receipts to the bills it pays, and record it."""
     text = file_path.read_text(encoding="utf-8")
     database = app.require_database()
-    plan = reconcile.plan(database.read(), text=text, customer=customer, separate=separate)
+    plan = reconcile.plan(
+        database.read(), text=text, customer=customer, separate=separate, today=app.today()
+    )
     written = 0
     if record and plan.payable:
         written = app.write(reconcile.apply, plan_in=plan)

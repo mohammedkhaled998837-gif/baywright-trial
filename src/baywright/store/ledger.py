@@ -231,13 +231,14 @@ def customer_statement(
         )
     if not entries:
         closing = opening
+    held = Money(sum(balance.held_of(tx, i.id).cents for i in invoices))
     return CustomerStatement(
         customer=found.code,
         currency=currency,
         entries=entries,
         invoiced=Money(invoiced),
-        outstanding=Money(running),
+        outstanding=Money(running) + held,
         opening=Money(opening),
         closing=Money(closing),
-        held_money=Money(sum(balance.held_of(tx, i.id).cents for i in invoices)),
+        held_money=held,
     )

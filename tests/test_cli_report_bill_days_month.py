@@ -13,11 +13,11 @@ from tests.test_cli_invoice import price_a_period
 YESTERDAY = (TODAY - timedelta(days=1)).isoformat()
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()
 THIS_MONTH = f"{TODAY.year:04d}-{TODAY.month:02d}"
-PERIOD_DAYS = 3
+PERIOD_DAYS = 2  # Yesterday and today. The next bill starts with tomorrow.
 
 
 def a_bill(invoke: Invoke) -> float:
-    """A priced period over three days, invoiced to one customer, with the subtotal."""
+    """A priced period over two days, invoiced to one customer, with the subtotal."""
     price_a_period(invoke)
     issued = json.loads(
         invoke(

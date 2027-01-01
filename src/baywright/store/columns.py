@@ -315,6 +315,7 @@ TABLE_COLUMNS: Final[dict[str, frozenset[str]]] = {
             "line_no",
             "item_id",
             "lot_id",
+            "owner_id",
             "expected_milli",
             "counted_milli",
             "created_at",

@@ -19,7 +19,7 @@ from baywright.cli.context import AppContext
 from baywright.cli.options import CSV_OPTION
 from baywright.cli.render import emit_csv, emit_json, emit_line
 from baywright.cli.render.report import emit_report
-from baywright.money import sum_money
+from baywright.money import Money, sum_money
 from baywright.store import ar
 
 CUSTOMER_HEADERS = ("CUSTOMER", "NAME", "OPEN", "OVERDUE", "PROMISED", "BROKEN", "EXPECTED")
@@ -216,6 +216,11 @@ def _open_bills(app: AppContext, day: date, csv_target: str | None) -> int:
 def _by_customer(app: AppContext, day: date, weeks: int, csv_target: str | None) -> int:
     """The same page, one line per customer."""
     books = app.read(ar.by_customer, as_of=day, weeks=weeks)
+    if not app.json_output and csv_target is None:
+        for book in books:
+            if not book.open_money.cents:
+                emit_line(f"{book.customer} held money {book.held_money.format()}")
+        books = [b for b in books if b.open_money.cents]
     held = any(b.held_money.cents for b in books)
     rows = [
         [
@@ -251,7 +256,14 @@ def _by_customer(app: AppContext, day: date, weeks: int, csv_target: str | None)
                         "expected": book.expected_money.format(),
                     }
                     for book in books
+                    if book.open_money.cents
                 ],
+                "held_only": {
+                    book.customer: book.held_money.format()
+                    for book in books
+                    if not book.open_money.cents
+                },
+                "held_money": Money(sum(book.held_money.cents for book in books)).format(),
             }
         ),
         empty=f"no customer holds open money as of {day.isoformat()}",
